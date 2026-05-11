@@ -1,0 +1,244 @@
+# 데이터베이스 스키마
+
+## 1. 기본 원칙
+
+- DB는 Supabase PostgreSQL을 사용한다.
+- MVP는 개인 단일 사용자 기준이다.
+- 향후 Supabase Auth 확장을 위해 주요 테이블에 `user_id` nullable 컬럼을 둔다.
+- 금액 계산의 기준 통화는 VND이다.
+- KRW 금액은 저장 시점의 환율로 계산해 함께 저장한다.
+- 과거 거래는 이후 환율 변경으로 자동 재계산하지 않는다.
+- 원격 Supabase 적용 전에는 `supabase/migrations/20260511000000_initial_schema.sql`을 기준으로 검토한다.
+
+## 2. MVP 포함 테이블
+
+MVP 스키마에는 다음 테이블을 포함한다.
+
+- `transactions`
+- `electric_meter_readings`
+- `exchange_rate_logs`
+
+`app_settings`, `import_jobs`, soft delete, 가족 공유 테이블은 MVP에서 생략한다.
+
+## 3. 공통 허용값
+
+### 카테고리
+
+- `쇼핑`
+- `유흥`
+- `깨비`
+- `주거`
+- `기타`
+
+### 통화
+
+- `VND`
+- `KRW`
+
+### 환율 상태
+
+- `정상`
+- `이상`
+
+## 4. `transactions`
+
+소비 탭에서 입력한 소비 내역을 저장한다. 사용자가 입력한 원본 금액과 저장 시점 환산 결과를 함께 보존한다.
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | `uuid primary key default gen_random_uuid()` | 거래 ID |
+| `user_id` | `uuid null` | 향후 Auth 확장용 |
+| `spent_date` | `date not null` | 소비일자 |
+| `category` | `text not null` | 카테고리 |
+| `amount_vnd` | `numeric(18,0) not null` | 저장 기준 VND 금액 |
+| `amount_krw` | `numeric(18,0) not null` | 저장 시점 환율로 계산된 KRW 금액 |
+| `input_currency` | `text not null` | 사용자가 직접 입력한 통화 |
+| `input_amount` | `numeric(18,0) not null` | 사용자가 직접 입력한 원본 금액 |
+| `vnd_to_krw` | `numeric(18,8) not null` | 저장 당시 1 VND당 KRW |
+| `exchange_rate_status` | `text not null` | 저장 당시 환율 refresh 상태 |
+| `memo` | `text null` | 선택 메모 |
+| `created_at` | `timestamptz not null default now()` | 생성 시각 |
+| `updated_at` | `timestamptz not null default now()` | 수정 시각 |
+
+제약:
+
+- `category in ('쇼핑','유흥','깨비','주거','기타')`
+- `input_currency in ('VND','KRW')`
+- `exchange_rate_status in ('정상','이상')`
+- `amount_vnd > 0`
+- `amount_krw > 0`
+- `input_amount > 0`
+- `vnd_to_krw > 0`
+
+인덱스:
+
+```sql
+create index transactions_spent_date_idx on public.transactions (spent_date);
+create index transactions_category_spent_date_idx on public.transactions (category, spent_date);
+create index transactions_user_spent_date_idx on public.transactions (user_id, spent_date);
+```
+
+조회 적합성:
+
+- 날짜별 조회: `spent_date`
+- 월별 조회: `spent_date` 범위 조건
+- 카테고리별 분석: `(category, spent_date)`
+- 향후 로그인 사용자별 조회: `(user_id, spent_date)`
+
+## 5. `electric_meter_readings`
+
+전기 탭의 계량기 입력값을 저장한다. 당일금액과 누적금액은 저장하지 않고 조회 시 계산한다.
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | `uuid primary key default gen_random_uuid()` | 계량기 기록 ID |
+| `user_id` | `uuid null` | 향후 Auth 확장용 |
+| `reading_date` | `date not null` | 입력 일자 |
+| `meter_value` | `numeric(18,2) not null` | 계량기 수치 |
+| `rate_vnd_per_unit` | `numeric(18,0) not null default 4400` | 계산 당시 전기 단가 |
+| `vnd_to_krw` | `numeric(18,8) not null` | 표시 환산용 저장 당시 환율 |
+| `created_at` | `timestamptz not null default now()` | 생성 시각 |
+| `updated_at` | `timestamptz not null default now()` | 수정 시각 |
+
+제약:
+
+- `meter_value >= 0`
+- `rate_vnd_per_unit > 0`
+- `vnd_to_krw > 0`
+
+인덱스:
+
+```sql
+create index electric_meter_readings_date_idx on public.electric_meter_readings (reading_date);
+create index electric_meter_readings_user_date_idx on public.electric_meter_readings (user_id, reading_date);
+create unique index electric_meter_readings_user_date_unique_idx
+  on public.electric_meter_readings (
+    coalesce(user_id, '00000000-0000-0000-0000-000000000000'::uuid),
+    reading_date
+  );
+```
+
+계산 정책:
+
+- 월 기준값 `a`: 해당 월의 첫 `reading_date` 행
+- 현재값 `b`: 선택 월의 최신 `reading_date` 행
+- 월 사용량: `b - a`
+- 월 사용금액: `(b - a) * rate_vnd_per_unit`
+- history 당일금액: `(현재 meter_value - 이전 meter_value) * rate_vnd_per_unit`
+- history 누적금액: `(현재 meter_value - 월 첫 meter_value) * rate_vnd_per_unit`
+- 같은 날짜 중복 입력은 unique index를 기준으로 update 처리한다.
+
+## 6. `exchange_rate_logs`
+
+VND/KRW 환율 조회 결과를 저장한다. 화면에는 `정상` 또는 `이상`만 표시하지만, 로그는 디버깅과 과거 계산 재현성을 위해 보존한다.
+
+| 컬럼 | 타입 | 설명 |
+|---|---|---|
+| `id` | `uuid primary key default gen_random_uuid()` | 환율 로그 ID |
+| `vnd_to_krw` | `numeric(18,8) not null` | 1 VND당 KRW |
+| `status` | `text not null` | `정상` 또는 `이상` |
+| `source` | `text null` | 환율 제공자 |
+| `published_at` | `timestamptz null` | 고시 시각 |
+| `fetched_at` | `timestamptz not null default now()` | 앱 조회 시각 |
+| `error_message` | `text null` | 실패 원인, 화면에는 미표시 |
+| `created_at` | `timestamptz not null default now()` | 생성 시각 |
+
+제약:
+
+- `vnd_to_krw > 0`
+- `status in ('정상','이상')`
+
+인덱스:
+
+```sql
+create index exchange_rate_logs_fetched_at_idx on public.exchange_rate_logs (fetched_at desc);
+create index exchange_rate_logs_status_fetched_at_idx on public.exchange_rate_logs (status, fetched_at desc);
+```
+
+UI 표시 정책:
+
+- 표시: `status`
+- 미표시: `source`, `published_at`, `fetched_at`, `error_message`
+
+## 7. Excel 다운로드/업로드 적합성
+
+MVP 기본 Excel 컬럼:
+
+```text
+spent_date
+category
+amount_vnd
+amount_krw
+input_currency
+input_amount
+vnd_to_krw
+exchange_rate_status
+memo
+```
+
+검증 규칙:
+
+- `spent_date`는 날짜 형식이어야 한다.
+- `category`는 허용된 5개 값 중 하나여야 한다.
+- `amount_vnd`, `amount_krw`, `input_amount`는 0보다 커야 한다.
+- `input_currency`는 `VND` 또는 `KRW`여야 한다.
+- `vnd_to_krw`는 0보다 큰 숫자이며 소수 8자리 이하여야 한다.
+- `exchange_rate_status`는 `정상` 또는 `이상`이어야 한다.
+- 업로드 파일의 모든 소비일자는 지정 기간 안에 있어야 한다.
+
+보류 사항:
+
+- `amount_vnd`, `amount_krw`, `input_currency`, `input_amount` 충돌 시 우선순위
+- Excel 업로드 구현 시 `import_jobs` 또는 업로드 로그 테이블 추가 여부
+
+## 8. RLS와 Auth
+
+MVP에서는 서버 API를 통해 DB에 접근하는 구조를 기본으로 한다.
+
+- MVP에서는 RLS 정책 전체 구현을 생략한다.
+- 공개 URL 배포 전에는 Vercel Deployment Protection, 앱 비밀번호, Supabase Auth 중 하나를 결정해야 한다.
+- 향후 Supabase Auth 도입 시 `user_id = auth.uid()` 기준 RLS를 추가한다.
+
+향후 RLS 방향:
+
+- `user_id = auth.uid()`인 행만 조회 가능
+- `user_id = auth.uid()`인 행만 생성/수정/삭제 가능
+- 서버 API에서 로그인 사용자의 `user_id`를 자동 주입
+
+## 9. 나중에 추가할 수 있는 테이블
+
+### `app_settings`
+
+MVP에서는 생략한다. 전기 단가, 기본 통화, 접근 제어, 사용자 설정을 화면에서 바꾸게 될 때 추가한다.
+
+후보 컬럼:
+
+- `key text primary key`
+- `value jsonb not null`
+- `updated_at timestamptz not null default now()`
+
+### `import_jobs`
+
+MVP 첫 DB 스키마에서는 생략한다. Excel 업로드 구현 시 미리보기/반영 기록이 필요하면 추가한다.
+
+후보 컬럼:
+
+- `id uuid primary key default gen_random_uuid()`
+- `user_id uuid null`
+- `target_from date not null`
+- `target_to date not null`
+- `mode text not null default 'replace_period'`
+- `status text not null`
+- `file_name text null`
+- `rows_total integer not null default 0`
+- `rows_valid integer not null default 0`
+- `rows_invalid integer not null default 0`
+- `created_at timestamptz not null default now()`
+
+## 10. 마이그레이션 파일
+
+현재 추천 스키마는 다음 파일에 구현되어 있다.
+
+```text
+supabase/migrations/20260511000000_initial_schema.sql
+```

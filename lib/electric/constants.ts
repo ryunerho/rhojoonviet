@@ -1,0 +1,1 @@
+export const ELECTRIC_RATE_VND_PER_KWH = 4400;

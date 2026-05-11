@@ -1,0 +1,199 @@
+# 아키텍처 문서
+
+## 1. 기술 스택
+
+- Next.js App Router
+- TypeScript
+- Supabase PostgreSQL
+- Vercel
+- 모바일 우선 UI
+- PWA 우선 확장 구조
+
+MVP는 웹 앱으로 구현하지만, 화면 구조와 도메인 로직은 향후 모바일 앱으로 옮기기 쉽게 분리한다.
+
+## 2. 전체 구조
+
+권장 구조는 다음과 같다.
+
+```text
+src/
+  app/
+    page.tsx
+    api/
+      transactions/
+      exchange-rate/
+      analytics/
+      calendar/
+      electricity/
+      export/
+      import/
+  components/
+    app-shell/
+    bottom-tabs/
+    forms/
+    calendar/
+    analytics/
+    database/
+    electricity/
+    ui/
+  lib/
+    supabase/
+    domain/
+    services/
+    validation/
+    format/
+    constants/
+  types/
+```
+
+## 3. 라우팅 전략
+
+MVP에서는 모바일 앱형 단일 화면 경험을 우선한다.
+
+- `/`에서 앱 셸을 렌더링한다.
+- 하단 탭 상태에 따라 소비, 달력, 분석, DB, 전기 화면을 전환한다.
+- 필요하면 내부적으로 쿼리 파라미터를 사용해 탭 상태를 보존한다.
+  - 예: `/?tab=calendar`
+- 향후 화면별 URL이 필요하면 `/spending`, `/calendar`, `/analytics`, `/database`, `/electricity`로 분리할 수 있다.
+
+## 4. 데이터 접근 전략
+
+클라이언트에서 Supabase 테이블에 직접 쓰는 구조보다 Next.js API Route 또는 Server Action을 통해 접근하는 구조를 기본으로 한다.
+
+이유:
+
+- MVP에서 로그인 없는 개인용 앱을 운영할 수 있다.
+- DB 서비스 키와 정책을 서버에 숨길 수 있다.
+- Excel 업로드 같은 위험 작업을 서버 트랜잭션으로 처리할 수 있다.
+- 향후 Supabase Auth를 붙일 때 `user_id` 필터링을 서버 계층에 추가하기 쉽다.
+
+## 5. 서버 API 초안
+
+### 거래
+
+- `GET /api/transactions`
+  - 기간, 카테고리, 페이지 조건으로 소비 내역 조회
+- `POST /api/transactions`
+  - 소비 내역 생성
+- `PATCH /api/transactions/:id`
+  - 소비 내역 수정
+- `DELETE /api/transactions/:id`
+  - 후속 단계에서 지원 검토
+
+### 달력
+
+- `GET /api/calendar?month=YYYY-MM&currency=VND`
+  - 선택 월의 날짜별 합계와 항목 목록 조회
+
+### 분석
+
+- `GET /api/analytics?from=YYYY-MM-DD&to=YYYY-MM-DD`
+  - 기간 내 카테고리별 합계와 비율 조회
+
+### 환율
+
+- `GET /api/exchange-rate`
+  - 최신 VND/KRW 환율 조회
+- `POST /api/exchange-rate/refresh`
+  - 환율 새로고침
+
+### 전기
+
+- `GET /api/electricity?month=YYYY-MM`
+  - 선택 월 계량기 기록과 요약 조회
+- `POST /api/electricity`
+  - 계량기 입력 저장
+
+### DB 관리
+
+- `GET /api/export`
+  - Excel 다운로드
+- `POST /api/import/preview`
+  - Excel 업로드 파일 검증과 미리보기
+- `POST /api/import/commit`
+  - 미리보기된 내용을 기간교체 방식으로 반영
+
+## 6. 도메인 로직 분리
+
+다음 로직은 UI 컴포넌트에 직접 두지 않고 `lib/domain`에 분리한다.
+
+- VND/KRW 환산
+- 금액 포맷
+- 거래 입력 검증
+- 달력 월 범위 계산
+- 분석 카테고리 비율 계산
+- Excel 업로드 검증
+- 전기요금 계산
+
+예상 파일:
+
+- `lib/domain/money.ts`
+- `lib/domain/exchange-rate.ts`
+- `lib/domain/transactions.ts`
+- `lib/domain/calendar.ts`
+- `lib/domain/analytics.ts`
+- `lib/domain/electricity.ts`
+- `lib/domain/import-policy.ts`
+
+## 7. 환율 구조
+
+환율은 VND/KRW만 사용한다.
+
+- `vnd_to_krw`는 1 VND당 KRW 값이다.
+- VND에서 KRW로 변환할 때는 곱한다.
+- KRW에서 VND로 변환할 때는 나눈다.
+
+계산 예:
+
+```text
+amount_krw = amount_vnd * vnd_to_krw
+amount_vnd = amount_krw / vnd_to_krw
+```
+
+UI에는 환율 상태만 표시한다.
+
+- 성공: `정상`
+- 실패: `이상`
+
+환율 출처, 고시 기준 시각, 앱 조회 시각, 고시 단위는 저장할 수 있지만 화면에는 표시하지 않는다.
+
+## 8. 모바일 앱 확장 전략
+
+MVP는 PWA 우선으로 설계한다.
+
+- 앱 셸과 하단 탭 구조를 모바일 앱과 유사하게 유지한다.
+- 도메인 로직은 React 컴포넌트 밖으로 분리한다.
+- API 응답 타입은 명확하게 정의한다.
+- UI 컴포넌트는 기능 단위로 작게 나눈다.
+
+향후 선택지:
+
+- PWA 설치 지원
+- Capacitor 같은 웹뷰 기반 앱 래핑
+- React Native 앱으로 UI 재구현하고 도메인 로직 일부 공유
+
+## 9. 배포 전략
+
+- Vercel에 Next.js 앱을 배포한다.
+- Supabase PostgreSQL을 운영 DB로 사용한다.
+- 환경 변수는 Vercel 환경 변수로 관리한다.
+
+필수 환경 변수 예:
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `SUPABASE_DB_URL`
+- 환율 API 관련 키
+
+## 10. 보안 기본 방향
+
+MVP는 개인 단일 사용자 기준이지만, 공개 URL 배포 시 접근 제어가 필요하다.
+
+가능한 접근 방식:
+
+- Vercel Deployment Protection
+- 간단한 앱 비밀번호
+- Supabase Auth
+
+최종 접근 제어 방식은 보류 의사결정으로 둔다.

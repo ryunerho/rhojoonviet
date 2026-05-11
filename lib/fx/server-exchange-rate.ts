@@ -1,0 +1,208 @@
+import "server-only";
+
+import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import type { ExchangeRateQuote, ExchangeRateStatus } from "@/lib/fx/exchange-rate";
+
+type ProviderName = "OPENEXCHANGE" | "ERAPI";
+
+type ProviderQuote = ExchangeRateQuote & {
+  source: string;
+  publishedAt: string | null;
+};
+
+type OpenExchangeLatestResponse = {
+  timestamp?: number;
+  rates?: Record<string, number>;
+};
+
+type ErApiLatestResponse = {
+  result?: string;
+  time_last_update_unix?: number;
+  rates?: Record<string, number>;
+};
+
+type ExchangeRateLogRow = {
+  vnd_to_krw: string | number;
+  fetched_at: string;
+};
+
+const DEFAULT_OPEN_EXCHANGE_BASE_URL = "https://openexchangerates.org/api/latest.json";
+const DEFAULT_ERAPI_EXCHANGE_RATE_URL = "https://open.er-api.com/v6/latest/USD";
+const DEFAULT_PROVIDER_PRIORITY: ProviderName[] = ["OPENEXCHANGE", "ERAPI"];
+
+export async function getCurrentVndKrwRate(): Promise<ExchangeRateQuote> {
+  const failures: string[] = [];
+
+  for (const provider of getProviderPriority()) {
+    try {
+      const quote = provider === "OPENEXCHANGE"
+        ? await fetchOpenExchangeRate()
+        : await fetchErApiExchangeRate();
+
+      await saveExchangeRateLog(quote);
+
+      return {
+        vndToKrw: quote.vndToKrw,
+        status: quote.status,
+      };
+    } catch (error) {
+      failures.push(`${provider}: ${error instanceof Error ? error.message : "알 수 없는 오류"}`);
+    }
+  }
+
+  const cachedQuote = await getCachedExchangeRate();
+  if (cachedQuote) {
+    return cachedQuote;
+  }
+
+  throw new Error(`VND/KRW 환율 조회에 실패했습니다. ${failures.join(" / ")}`.trim());
+}
+
+function getProviderPriority() {
+  const configured = process.env.EXCHANGE_RATE_PROVIDER_PRIORITY
+    ?.split(",")
+    .map((value) => value.trim().toUpperCase())
+    .filter(Boolean) ?? [];
+
+  const providers = configured.filter((provider): provider is ProviderName => (
+    provider === "OPENEXCHANGE" || provider === "ERAPI"
+  ));
+
+  return providers.length > 0 ? providers : DEFAULT_PROVIDER_PRIORITY;
+}
+
+async function fetchOpenExchangeRate(): Promise<ProviderQuote> {
+  const appId = process.env.OPEN_EXCHANGE_APP_ID?.trim();
+
+  if (!appId) {
+    throw new Error("OPEN_EXCHANGE_APP_ID 환경변수가 설정되지 않았습니다.");
+  }
+
+  const endpoint = process.env.OPEN_EXCHANGE_BASE_URL?.trim() || DEFAULT_OPEN_EXCHANGE_BASE_URL;
+  const url = new URL(endpoint);
+  url.searchParams.set("app_id", appId);
+  url.searchParams.set("symbols", "KRW,VND");
+  url.searchParams.set("show_alternative", "false");
+
+  const payload = await fetchJsonWithTimeout<OpenExchangeLatestResponse>(url.toString(), "Open Exchange Rates");
+  const krwPerUsd = readPositiveRate(payload.rates?.KRW, "Open Exchange Rates KRW");
+  const vndPerUsd = readPositiveRate(payload.rates?.VND, "Open Exchange Rates VND");
+
+  return {
+    vndToKrw: formatVndToKrw(krwPerUsd / vndPerUsd),
+    status: "정상",
+    source: "Open Exchange Rates",
+    publishedAt: payload.timestamp ? new Date(payload.timestamp * 1000).toISOString() : null,
+  };
+}
+
+async function fetchErApiExchangeRate(): Promise<ProviderQuote> {
+  const endpoint = process.env.ERAPI_EXCHANGE_RATE_URL?.trim() || DEFAULT_ERAPI_EXCHANGE_RATE_URL;
+  const payload = await fetchJsonWithTimeout<ErApiLatestResponse>(endpoint, "ExchangeRate-API");
+
+  if (payload.result && payload.result !== "success") {
+    throw new Error("ExchangeRate-API 응답 상태가 success가 아닙니다.");
+  }
+
+  const krwPerUsd = readPositiveRate(payload.rates?.KRW, "ExchangeRate-API KRW");
+  const vndPerUsd = readPositiveRate(payload.rates?.VND, "ExchangeRate-API VND");
+
+  return {
+    vndToKrw: formatVndToKrw(krwPerUsd / vndPerUsd),
+    status: "정상",
+    source: "ExchangeRate-API",
+    publishedAt: payload.time_last_update_unix
+      ? new Date(payload.time_last_update_unix * 1000).toISOString()
+      : null,
+  };
+}
+
+async function fetchJsonWithTimeout<T>(url: string, providerLabel: string): Promise<T> {
+  const controller = new AbortController();
+  const timeoutMs = Number(process.env.EXCHANGE_RATE_TIMEOUT_MS ?? "5000");
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      throw new Error(`${providerLabel} 조회 실패: ${response.status}`);
+    }
+
+    return (await response.json()) as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function readPositiveRate(value: unknown, label: string) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new Error(`${label} 환율 값이 올바르지 않습니다.`);
+  }
+
+  return value;
+}
+
+function formatVndToKrw(rate: number) {
+  if (!Number.isFinite(rate) || rate <= 0) {
+    throw new Error("VND/KRW 환율 값이 올바르지 않습니다.");
+  }
+
+  return rate.toFixed(8);
+}
+
+async function saveExchangeRateLog(quote: ProviderQuote) {
+  const supabase = getSupabaseAdminClient();
+
+  if (!supabase) {
+    return;
+  }
+
+  await supabase.from("exchange_rate_logs").insert({
+    vnd_to_krw: quote.vndToKrw,
+    status: quote.status,
+    source: quote.source,
+    published_at: quote.publishedAt,
+    error_message: null,
+  });
+}
+
+async function getCachedExchangeRate(): Promise<ExchangeRateQuote | null> {
+  const supabase = getSupabaseAdminClient();
+
+  if (!supabase) {
+    return null;
+  }
+
+  const { data, error } = await supabase
+    .from("exchange_rate_logs")
+    .select("vnd_to_krw, fetched_at")
+    .eq("status", "정상" satisfies ExchangeRateStatus)
+    .order("fetched_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error || !data) {
+    return null;
+  }
+
+  const row = data as ExchangeRateLogRow;
+  const maxAgeHours = Number(process.env.EXCHANGE_RATE_CACHE_MAX_AGE_HOURS ?? "72");
+  const fetchedAtMs = new Date(row.fetched_at).getTime();
+
+  if (Number.isFinite(maxAgeHours) && maxAgeHours > 0 && Number.isFinite(fetchedAtMs)) {
+    const ageMs = Date.now() - fetchedAtMs;
+    if (ageMs > maxAgeHours * 60 * 60 * 1000) {
+      return null;
+    }
+  }
+
+  return {
+    vndToKrw: row.vnd_to_krw.toString(),
+    status: "이상",
+  };
+}

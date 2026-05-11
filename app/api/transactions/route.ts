@@ -1,0 +1,108 @@
+import { NextResponse } from "next/server";
+
+import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { SPENDING_CATEGORIES, type TransactionDraft } from "@/types/transactions";
+
+const TRANSACTION_SELECT =
+  "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, vnd_to_krw, exchange_rate_status, memo, created_at, updated_at";
+
+export async function POST(request: Request) {
+  const body = (await request.json()) as Partial<TransactionDraft>;
+  const validationError = validateTransactionDraft(body);
+
+  if (validationError) {
+    return NextResponse.json({ error: validationError }, { status: 400 });
+  }
+
+  const supabase = getSupabaseAdminClient();
+
+  if (!supabase) {
+    return NextResponse.json({ error: "Supabase 환경변수가 설정되지 않았습니다." }, { status: 503 });
+  }
+
+  const { data, error } = await supabase
+    .from("transactions")
+    .insert({
+      user_id: null,
+      spent_date: body.spentDate,
+      category: body.category,
+      amount_vnd: body.amountVnd,
+      amount_krw: body.amountKrw,
+      input_currency: body.inputCurrency,
+      input_amount: body.inputAmount,
+      vnd_to_krw: body.vndToKrw,
+      exchange_rate_status: body.exchangeRateStatus,
+      memo: body.memo ?? null,
+    })
+    .select(TRANSACTION_SELECT)
+    .single();
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ transaction: data }, { status: 201 });
+}
+
+function validateTransactionDraft(body: Partial<TransactionDraft>) {
+  if (!body.spentDate || !isIsoDate(body.spentDate)) {
+    return "소비일자를 확인해 주세요.";
+  }
+
+  if (!body.category || !SPENDING_CATEGORIES.includes(body.category)) {
+    return "카테고리를 확인해 주세요.";
+  }
+
+  if (!body.amountVnd || !isPositiveInteger(body.amountVnd)) {
+    return "VND 금액을 확인해 주세요.";
+  }
+
+  if (!body.amountKrw || !isPositiveInteger(body.amountKrw)) {
+    return "KRW 금액을 확인해 주세요.";
+  }
+
+  if (body.inputCurrency !== "VND" && body.inputCurrency !== "KRW") {
+    return "입력 통화를 확인해 주세요.";
+  }
+
+  if (!body.inputAmount || !isPositiveInteger(body.inputAmount)) {
+    return "입력 금액을 확인해 주세요.";
+  }
+
+  if (body.inputCurrency === "VND" && body.inputAmount !== body.amountVnd) {
+    return "입력 통화가 VND이면 입력 금액은 VND 금액과 같아야 합니다.";
+  }
+
+  if (body.inputCurrency === "KRW" && body.inputAmount !== body.amountKrw) {
+    return "입력 통화가 KRW이면 입력 금액은 KRW 금액과 같아야 합니다.";
+  }
+
+  if (!body.vndToKrw || !/^\d+(\.\d{1,8})?$/.test(body.vndToKrw) || Number(body.vndToKrw) <= 0) {
+    return "환율을 확인해 주세요.";
+  }
+
+  if (body.exchangeRateStatus !== "정상" && body.exchangeRateStatus !== "이상") {
+    return "환율 상태를 확인해 주세요.";
+  }
+
+  if (body.memo !== null && body.memo !== undefined && typeof body.memo !== "string") {
+    return "메모 형식을 확인해 주세요.";
+  }
+
+  return null;
+}
+
+function isPositiveInteger(value: string) {
+  return /^\d+$/.test(value) && BigInt(value) > BigInt(0);
+}
+
+function isIsoDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}

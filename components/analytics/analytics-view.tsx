@@ -1,0 +1,476 @@
+"use client";
+
+import { X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+
+import { getDefaultAnalyticsRange } from "@/lib/analytics/date";
+import {
+  filterTransactionsByCategory,
+  getTransactionAmount,
+  summarizeByCategory,
+} from "@/lib/analytics/summary";
+import type { CurrencyCode } from "@/lib/fx/currency";
+import { convertKrwToVnd, convertVndToKrw, formatIntegerAmount, sanitizeIntegerInput } from "@/lib/fx/money";
+import type { AnalyticsResponse, CategorySummary } from "@/types/analytics";
+import type { CalendarTransaction } from "@/types/calendar";
+import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
+
+export function AnalyticsView() {
+  const defaultRange = useMemo(() => getDefaultAnalyticsRange(), []);
+  const [from, setFrom] = useState(defaultRange.from);
+  const [to, setTo] = useState(defaultRange.to);
+  const [currency, setCurrency] = useState<CurrencyCode>("VND");
+  const [transactions, setTransactions] = useState<CalendarTransaction[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<SpendingCategory | null>(null);
+  const [editingTransaction, setEditingTransaction] = useState<CalendarTransaction | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [supabaseConfigured, setSupabaseConfigured] = useState(true);
+
+  useEffect(() => {
+    let ignore = false;
+
+    async function loadAnalytics() {
+      if (!from || !to || from > to) {
+        setMessage("기간을 확인해 주세요.");
+        setTransactions([]);
+        return;
+      }
+
+      setLoading(true);
+      setMessage("");
+
+      try {
+        const response = await fetch(`/api/transactions/analytics?from=${from}&to=${to}`, {
+          cache: "no-store",
+        });
+        const payload = (await response.json()) as AnalyticsResponse | { error?: string };
+
+        if (!response.ok) {
+          throw new Error("error" in payload ? payload.error : "분석 데이터를 불러오지 못했습니다.");
+        }
+
+        if (!ignore && "transactions" in payload) {
+          setTransactions(payload.transactions);
+          setSupabaseConfigured(payload.supabaseConfigured);
+        }
+      } catch (error) {
+        if (!ignore) {
+          setMessage(error instanceof Error ? error.message : "분석 데이터를 불러오지 못했습니다.");
+          setTransactions([]);
+        }
+      } finally {
+        if (!ignore) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadAnalytics();
+
+    return () => {
+      ignore = true;
+    };
+  }, [from, to]);
+
+  const summaries = useMemo(() => summarizeByCategory(transactions, currency), [transactions, currency]);
+  const totalAmount = summaries.reduce((sum, summary) => sum + BigInt(summary.amount), BigInt(0)).toString();
+  const effectiveSelectedCategory = selectedCategory && summaries.some((summary) => summary.category === selectedCategory)
+    ? selectedCategory
+    : summaries[0]?.category ?? null;
+  const selectedTransactions = useMemo(
+    () => filterTransactionsByCategory(transactions, effectiveSelectedCategory),
+    [transactions, effectiveSelectedCategory],
+  );
+
+  async function handleSaveEdit(next: EditTransactionState) {
+    if (!editingTransaction) {
+      return;
+    }
+
+    setSaving(true);
+    setMessage("");
+
+    const amount = sanitizeIntegerInput(next.amount);
+    const amountVnd = currency === "VND" ? amount : convertKrwToVnd(amount, editingTransaction.vndToKrw);
+    const amountKrw = currency === "KRW" ? amount : convertVndToKrw(amount, editingTransaction.vndToKrw);
+
+    try {
+      const response = await fetch(`/api/transactions/${editingTransaction.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          spentDate: next.spentDate,
+          category: next.category,
+          amountVnd,
+          amountKrw,
+          inputCurrency: currency,
+          inputAmount: amount,
+          memo: next.memo.trim() || null,
+        }),
+      });
+      const payload = (await response.json()) as { error?: string };
+
+      if (!response.ok) {
+        throw new Error(payload.error ?? "수정에 실패했습니다.");
+      }
+
+      setEditingTransaction(null);
+      setSelectedCategory(next.category);
+      await reloadAnalytics(from, to, setTransactions, setSupabaseConfigured);
+      setMessage("수정 완료");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "수정에 실패했습니다.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <header className="rounded-md bg-[#f3524d] px-4 pb-4 pt-3 text-white">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold text-white/80">선택 기간</p>
+            <h2 className="text-2xl font-semibold">분석</h2>
+          </div>
+          <CurrencyToggle currency={currency} onChange={setCurrency} />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <span className="mb-1 block text-xs text-white/75">시작일</span>
+            <input
+              type="date"
+              value={from}
+              onChange={(event) => setFrom(event.target.value)}
+              className="h-10 w-full rounded-md border border-white/25 bg-white/10 px-2 text-sm font-semibold text-white outline-none"
+            />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs text-white/75">종료일</span>
+            <input
+              type="date"
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
+              className="h-10 w-full rounded-md border border-white/25 bg-white/10 px-2 text-sm font-semibold text-white outline-none"
+            />
+          </label>
+        </div>
+
+        <div className="mt-4 flex items-end justify-between">
+          <div>
+            <p className="text-xs text-white/75">총 소비</p>
+            <p className="text-2xl font-semibold">{formatFullAmount(totalAmount, currency)}</p>
+          </div>
+          <p className="text-right text-xs text-white/75">
+            {transactions.length}건
+            {loading ? " / 불러오는 중" : ""}
+          </p>
+        </div>
+      </header>
+
+      {!supabaseConfigured && (
+        <div className="rounded-md bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+          Supabase 환경변수가 없어 빈 분석 화면을 표시합니다.
+        </div>
+      )}
+
+      {message && (
+        <div className="rounded-md bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700">
+          {message}
+        </div>
+      )}
+
+      <section className="rounded-md border border-[var(--border)] bg-white p-4">
+        <PieChart summaries={summaries} />
+      </section>
+
+      <section className="overflow-hidden rounded-md border border-[var(--border)] bg-white">
+        {summaries.length === 0 ? (
+          <p className="p-4 text-sm text-slate-500">선택 기간의 소비 데이터가 없습니다.</p>
+        ) : (
+          summaries.map((summary) => (
+            <button
+              key={summary.category}
+              type="button"
+              onClick={() => setSelectedCategory(summary.category)}
+              className={[
+                "flex w-full items-center justify-between border-b border-slate-100 px-4 py-3 text-left last:border-b-0",
+                effectiveSelectedCategory === summary.category ? "bg-slate-50" : "bg-white",
+              ].join(" ")}
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className="rounded-md px-2 py-1 text-xs font-semibold text-white"
+                  style={{ backgroundColor: summary.color }}
+                >
+                  {Math.round(summary.percent)}%
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900">{summary.category}</p>
+                  <p className="text-xs text-slate-500">{summary.count}건</p>
+                </div>
+              </div>
+              <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">
+                {formatFullAmount(summary.amount, currency)}
+              </p>
+            </button>
+          ))
+        )}
+      </section>
+
+      <section className="rounded-md border border-[var(--border)] bg-white p-3">
+        <div className="mb-3 flex items-center justify-between">
+          <p className="text-sm font-semibold text-slate-900">
+            {effectiveSelectedCategory ? `${effectiveSelectedCategory} 상세` : "카테고리 선택"}
+          </p>
+          <span className="text-xs text-slate-500">{selectedTransactions.length}건</span>
+        </div>
+
+        {selectedTransactions.length === 0 ? (
+          <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-500">
+            표시할 상세 소비 내역이 없습니다.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {selectedTransactions.map((transaction) => (
+              <button
+                key={transaction.id}
+                type="button"
+                onClick={() => setEditingTransaction(transaction)}
+                className="flex w-full items-center justify-between rounded-md bg-slate-50 px-3 py-3 text-left"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900">{transaction.spentDate}</p>
+                  <p className="truncate text-xs text-slate-500">{transaction.memo || "메모 없음"}</p>
+                </div>
+                <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">
+                  {formatFullAmount(getTransactionAmount(transaction, currency), currency)}
+                </p>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {editingTransaction && (
+        <EditTransactionSheet
+          transaction={editingTransaction}
+          currency={currency}
+          saving={saving}
+          onClose={() => setEditingTransaction(null)}
+          onSave={handleSaveEdit}
+        />
+      )}
+    </div>
+  );
+}
+
+type EditTransactionState = {
+  spentDate: string;
+  category: SpendingCategory;
+  amount: string;
+  memo: string;
+};
+
+function PieChart({ summaries }: { summaries: CategorySummary[] }) {
+  const segments = summaries.reduce<Array<CategorySummary & { dash: number; offset: number }>>((acc, summary) => {
+    const previousOffset = acc.at(-1)?.offset ?? 25;
+    const previousDash = acc.at(-1)?.dash ?? 0;
+    const offset = previousOffset - previousDash;
+    const dash = (summary.percent / 100) * 238.761;
+
+    return [...acc, { ...summary, dash, offset }];
+  }, []);
+
+  if (summaries.length === 0) {
+    return (
+      <div className="mx-auto grid h-48 w-48 place-items-center rounded-full border-[24px] border-slate-100 text-sm font-semibold text-slate-400">
+        데이터 없음
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-4">
+      <svg viewBox="0 0 120 120" className="h-52 w-52 -rotate-90">
+        <circle cx="60" cy="60" r="38" fill="transparent" stroke="#f1f5f9" strokeWidth="28" />
+        {segments.map((summary) => (
+          <circle
+            key={summary.category}
+            cx="60"
+            cy="60"
+            r="38"
+            fill="transparent"
+            stroke={summary.color}
+            strokeWidth="28"
+            strokeDasharray={`${summary.dash} 238.761`}
+            strokeDashoffset={summary.offset}
+          />
+        ))}
+      </svg>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+        {summaries.map((summary) => (
+          <div key={summary.category} className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: summary.color }} />
+            <span className="font-semibold text-slate-700">{summary.category}</span>
+            <span className="text-slate-500">{summary.percent.toFixed(1)}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function EditTransactionSheet({
+  transaction,
+  currency,
+  saving,
+  onClose,
+  onSave,
+}: {
+  transaction: CalendarTransaction;
+  currency: CurrencyCode;
+  saving: boolean;
+  onClose: () => void;
+  onSave: (next: EditTransactionState) => void;
+}) {
+  const [form, setForm] = useState<EditTransactionState>({
+    spentDate: transaction.spentDate,
+    category: transaction.category,
+    amount: currency === "VND" ? transaction.amountVnd : transaction.amountKrw,
+    memo: transaction.memo ?? "",
+  });
+
+  return (
+    <div className="absolute inset-0 z-20 flex items-end bg-slate-950/35">
+      <div className="safe-bottom w-full rounded-t-2xl bg-white p-4 shadow-2xl">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-semibold text-[#f3524d]">소비 수정</p>
+            <h2 className="text-xl font-semibold text-slate-950">{transaction.spentDate}</h2>
+          </div>
+          <button
+            type="button"
+            aria-label="닫기"
+            onClick={onClose}
+            className="grid h-9 w-9 place-items-center rounded-md bg-slate-100 text-slate-600"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-slate-600">카테고리</span>
+            <select
+              value={form.category}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, category: event.target.value as SpendingCategory }))
+              }
+              className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#f3524d]"
+            >
+              {SPENDING_CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-slate-600">금액 ({currency})</span>
+            <input
+              inputMode="numeric"
+              value={formatIntegerAmount(form.amount)}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, amount: sanitizeIntegerInput(event.target.value) }))
+              }
+              className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold outline-none focus:border-[#f3524d]"
+            />
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-slate-600">소비일자</span>
+            <input
+              type="date"
+              value={form.spentDate}
+              onChange={(event) => setForm((prev) => ({ ...prev, spentDate: event.target.value }))}
+              className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#f3524d]"
+            />
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-slate-600">메모</span>
+            <textarea
+              rows={3}
+              value={form.memo}
+              onChange={(event) => setForm((prev) => ({ ...prev, memo: event.target.value }))}
+              className="w-full resize-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#f3524d]"
+            />
+          </label>
+        </div>
+
+        <button
+          type="button"
+          disabled={saving || !form.amount || !form.spentDate}
+          onClick={() => onSave(form)}
+          className="mt-4 h-11 w-full rounded-md bg-[#f3524d] text-sm font-semibold text-white disabled:bg-slate-300 disabled:text-slate-500"
+        >
+          {saving ? "저장 중" : "수정 저장"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CurrencyToggle({
+  currency,
+  onChange,
+}: {
+  currency: CurrencyCode;
+  onChange: (currency: CurrencyCode) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 rounded-md bg-white/15 p-1 text-xs font-semibold">
+      {(["VND", "KRW"] as const).map((option) => (
+        <button
+          key={option}
+          type="button"
+          onClick={() => onChange(option)}
+          className={[
+            "rounded px-2 py-1.5",
+            currency === option ? "bg-white text-[#d83d39]" : "text-white/80",
+          ].join(" ")}
+        >
+          {option}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+async function reloadAnalytics(
+  from: string,
+  to: string,
+  setTransactions: (transactions: CalendarTransaction[]) => void,
+  setSupabaseConfigured: (configured: boolean) => void,
+) {
+  const response = await fetch(`/api/transactions/analytics?from=${from}&to=${to}`, {
+    cache: "no-store",
+  });
+  const payload = (await response.json()) as AnalyticsResponse;
+
+  if (response.ok) {
+    setTransactions(payload.transactions);
+    setSupabaseConfigured(payload.supabaseConfigured);
+  }
+}
+
+function formatFullAmount(value: string, currency: CurrencyCode) {
+  return `${formatIntegerAmount(value)} ${currency}`;
+}
