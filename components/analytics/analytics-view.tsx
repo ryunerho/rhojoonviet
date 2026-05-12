@@ -280,14 +280,16 @@ type EditTransactionState = {
 };
 
 function PieChart({ summaries }: { summaries: CategorySummary[] }) {
-  const segments = summaries.reduce<Array<CategorySummary & { dash: number; offset: number }>>((acc, summary) => {
-    const previousOffset = acc.at(-1)?.offset ?? 25;
-    const previousDash = acc.at(-1)?.dash ?? 0;
-    const offset = previousOffset - previousDash;
-    const dash = (summary.percent / 100) * 238.761;
+  const circumference = 238.761;
+  const segments = summaries.reduce<Array<CategorySummary & { dash: number; offset: number }>>((acc, summary, index) => {
+    const usedDash = acc.reduce((total, segment) => total + segment.dash, 0);
+    const dash = index === summaries.length - 1
+      ? Math.max(circumference - usedDash, 0)
+      : (summary.percent / 100) * circumference;
 
-    return [...acc, { ...summary, dash, offset }];
+    return [...acc, { ...summary, dash, offset: -usedDash }];
   }, []);
+  const centerLabels = summaries.slice(0, 4);
 
   if (summaries.length === 0) {
     return (
@@ -298,31 +300,38 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
   }
 
   return (
-    <div className="flex flex-col items-center gap-4">
-      <svg viewBox="0 0 120 120" className="h-52 w-52 -rotate-90">
-        <circle cx="60" cy="60" r="38" fill="transparent" stroke="#f1f5f9" strokeWidth="28" />
-        {segments.map((summary) => (
-          <circle
-            key={summary.category}
-            cx="60"
-            cy="60"
-            r="38"
-            fill="transparent"
-            stroke={summary.color}
-            strokeWidth="28"
-            strokeDasharray={`${summary.dash} 238.761`}
-            strokeDashoffset={summary.offset}
-          />
-        ))}
-      </svg>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-        {summaries.map((summary) => (
-          <div key={summary.category} className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: summary.color }} />
-            <span className="font-semibold text-slate-700">{summary.category}</span>
-            <span className="text-slate-500">{summary.percent.toFixed(1)}%</span>
+    <div className="flex justify-center">
+      <div className="relative h-52 w-52">
+        <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
+          {segments.map((summary) => (
+            <circle
+              key={summary.category}
+              cx="60"
+              cy="60"
+              r="38"
+              fill="transparent"
+              stroke={summary.color}
+              strokeWidth="28"
+              strokeDasharray={`${summary.dash} ${circumference}`}
+              strokeDashoffset={summary.offset}
+            />
+          ))}
+        </svg>
+        <div className="absolute inset-0 grid place-items-center text-center">
+          <div className="max-w-28 rounded-full bg-white/90 px-3 py-2 shadow-sm">
+            <p className="text-xl font-semibold text-slate-950">100%</p>
+            <div className="mt-1 space-y-0.5 text-[10px] leading-3 text-slate-600">
+              {centerLabels.map((summary) => (
+                <p key={summary.category} className="truncate">
+                  <span className="font-semibold" style={{ color: summary.color }}>
+                    {summary.category}
+                  </span>{" "}
+                  {summary.percent.toFixed(1)}%
+                </p>
+              ))}
+            </div>
           </div>
-        ))}
+        </div>
       </div>
     </div>
   );
