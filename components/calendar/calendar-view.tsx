@@ -136,7 +136,7 @@ export function CalendarView() {
             <ChevronLeft className="h-5 w-5" />
           </button>
           <label className="text-center">
-            <span className="block text-xs text-white/75">선택 월</span>
+            <span className="block text-xs text-white/75">월도</span>
             <input
               type="month"
               value={month}
@@ -144,7 +144,7 @@ export function CalendarView() {
                 setSelectedDate(null);
                 setMonth(event.target.value);
               }}
-              className="mt-1 w-32 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-sm font-semibold text-white outline-none"
+              className="mt-1 w-28 rounded-md border border-white/30 bg-white/10 px-1.5 py-1 text-center text-xs font-semibold text-white outline-none"
             />
           </label>
           <button

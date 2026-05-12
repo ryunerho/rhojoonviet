@@ -74,6 +74,7 @@ export function SpendingForm() {
 
   const formattedVnd = useMemo(() => formatIntegerAmount(amountVnd), [amountVnd]);
   const formattedKrw = useMemo(() => formatIntegerAmount(amountKrw), [amountKrw]);
+  const displayRate = useMemo(() => formatRatePerHundredVnd(quote?.vndToKrw), [quote]);
 
   function handleVndChange(value: string) {
     const nextAmount = sanitizeIntegerInput(value);
@@ -186,11 +187,18 @@ export function SpendingForm() {
 
   return (
     <form className="space-y-5" onSubmit={handleSubmit}>
-      <div className="flex items-center justify-between rounded-md bg-[var(--accent-soft)] px-3 py-2">
+      <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-2">
         <span className="text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
-        <span className="rounded-md bg-white px-2 py-1 text-sm font-semibold text-[var(--accent-strong)]">
-          {rateStatus}
-        </span>
+        <div className="flex items-center gap-2">
+          {displayRate && (
+            <span className="text-xs font-semibold text-[var(--accent-strong)]">
+              {displayRate}
+            </span>
+          )}
+          <span className="rounded-md bg-white px-2 py-1 text-sm font-semibold text-[var(--accent-strong)]">
+            {rateStatus}
+          </span>
+        </div>
       </div>
 
       <fieldset className="space-y-3">
@@ -288,4 +296,18 @@ export function SpendingForm() {
       )}
     </form>
   );
+}
+
+function formatRatePerHundredVnd(vndToKrw: string | undefined) {
+  if (!vndToKrw) {
+    return "";
+  }
+
+  const rate = Number(vndToKrw);
+
+  if (!Number.isFinite(rate) || rate <= 0) {
+    return "";
+  }
+
+  return (rate * 100).toFixed(2);
 }
