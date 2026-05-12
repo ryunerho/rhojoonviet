@@ -7,7 +7,7 @@ import type { CurrencyCode } from "@/lib/fx/currency";
 import type { ExchangeRateQuote, ExchangeRateStatus } from "@/lib/fx/exchange-rate";
 import { formatIntegerString } from "@/lib/fx/money";
 import { apiExchangeRateProvider } from "@/lib/fx/api-provider";
-import type { ElectricReadingsResponse } from "@/types/electric";
+import type { ElectricMeterReading, ElectricReadingsResponse } from "@/types/electric";
 
 type SaveState =
   | { type: "idle"; message: "" }
@@ -31,6 +31,10 @@ export function ElectricPlaceholder() {
   const [data, setData] = useState<ElectricReadingsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [mutatingId, setMutatingId] = useState<string | null>(null);
+  const [selectedReadingId, setSelectedReadingId] = useState<string | null>(null);
+  const [editingReadingId, setEditingReadingId] = useState<string | null>(null);
+  const [editMeterValue, setEditMeterValue] = useState("");
   const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
 
   useEffect(() => {
@@ -162,6 +166,84 @@ export function ElectricPlaceholder() {
     }
   }
 
+  async function handleUpdateReading(reading: ElectricMeterReading) {
+    setSaveState({ type: "idle", message: "" });
+
+    if (!editMeterValue) {
+      setSaveState({ type: "error", message: "계량기 수치를 입력해 주세요." });
+      return;
+    }
+
+    setMutatingId(reading.id);
+
+    try {
+      const response = await fetch(`/api/electric-readings/${reading.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          meterValue: editMeterValue,
+        }),
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json()) as { error?: string };
+        throw new Error(payload.error ?? "수정에 실패했습니다.");
+      }
+
+      const payload = (await response.json()) as ElectricReadingsResponse;
+      setData(payload);
+      setSelectedReadingId(null);
+      setEditingReadingId(null);
+      setEditMeterValue("");
+      setSaveState({ type: "success", message: "수정 완료" });
+    } catch (error) {
+      setSaveState({
+        type: "error",
+        message: error instanceof Error ? error.message : "수정에 실패했습니다.",
+      });
+    } finally {
+      setMutatingId(null);
+    }
+  }
+
+  async function handleDeleteReading(reading: ElectricMeterReading) {
+    const confirmed = window.confirm("정말 삭제하시겠습니까?");
+
+    if (!confirmed) {
+      return;
+    }
+
+    setSaveState({ type: "idle", message: "" });
+    setMutatingId(reading.id);
+
+    try {
+      const response = await fetch(`/api/electric-readings/${reading.id}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json()) as { error?: string };
+        throw new Error(payload.error ?? "삭제에 실패했습니다.");
+      }
+
+      const payload = (await response.json()) as ElectricReadingsResponse;
+      setData(payload);
+      setSelectedReadingId(null);
+      setEditingReadingId(null);
+      setEditMeterValue("");
+      setSaveState({ type: "success", message: "삭제 완료" });
+    } catch (error) {
+      setSaveState({
+        type: "error",
+        message: error instanceof Error ? error.message : "삭제에 실패했습니다.",
+      });
+    } finally {
+      setMutatingId(null);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <form className="space-y-4" onSubmit={handleSave}>
@@ -286,31 +368,118 @@ export function ElectricPlaceholder() {
           </p>
         ) : (
           <div className="space-y-2">
-            {readings.map((reading) => (
-              <div key={reading.id} className="rounded-md border border-slate-200 bg-white p-3">
-                <div className="mb-2 flex items-center justify-between gap-3">
-                  <p className="text-sm font-semibold text-slate-950">{reading.readingDate}</p>
-                  <p className="text-sm font-semibold text-slate-700">{formatMeterDisplay(reading.meterValue)}</p>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="rounded-md bg-slate-50 px-2 py-2">
-                    <p className="text-slate-500">당일금액</p>
-                    <p className="mt-1 font-semibold text-slate-950">
-                      {formatAmount(currency === "VND" ? reading.dailyAmountVnd : reading.dailyAmountKrw, currency)}
-                    </p>
-                  </div>
-                  <div className="rounded-md bg-slate-50 px-2 py-2">
-                    <p className="text-slate-500">누적금액</p>
-                    <p className="mt-1 font-semibold text-slate-950">
-                      {formatAmount(
-                        currency === "VND" ? reading.cumulativeAmountVnd : reading.cumulativeAmountKrw,
-                        currency,
+            {readings.map((reading) => {
+              const isSelected = selectedReadingId === reading.id;
+              const isEditing = editingReadingId === reading.id;
+              const isMutating = mutatingId === reading.id;
+
+              return (
+                <div
+                  key={reading.id}
+                  className={[
+                    "rounded-md border bg-white p-3 transition",
+                    isSelected ? "border-[var(--accent)] ring-2 ring-[var(--accent-soft)]" : "border-slate-200",
+                  ].join(" ")}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedReadingId((current) => current === reading.id ? null : reading.id);
+                      setEditingReadingId(null);
+                      setEditMeterValue("");
+                      setSaveState({ type: "idle", message: "" });
+                    }}
+                    className="w-full text-left"
+                  >
+                    <div className="mb-2 flex items-center justify-between gap-3">
+                      <p className="text-sm font-semibold text-slate-950">{reading.readingDate}</p>
+                      <p className="text-sm font-semibold text-slate-700">{formatMeterDisplay(reading.meterValue)}</p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="rounded-md bg-slate-50 px-2 py-2">
+                        <p className="text-slate-500">당일금액</p>
+                        <p className="mt-1 font-semibold text-slate-950">
+                          {formatAmount(currency === "VND" ? reading.dailyAmountVnd : reading.dailyAmountKrw, currency)}
+                        </p>
+                      </div>
+                      <div className="rounded-md bg-slate-50 px-2 py-2">
+                        <p className="text-slate-500">누적금액</p>
+                        <p className="mt-1 font-semibold text-slate-950">
+                          {formatAmount(
+                            currency === "VND" ? reading.cumulativeAmountVnd : reading.cumulativeAmountKrw,
+                            currency,
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+
+                  {isSelected && (
+                    <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                      {isEditing ? (
+                        <div className="space-y-2">
+                          <label className="block w-full min-w-0">
+                            <span className="mb-1 block text-xs font-semibold text-slate-600">계량기 수치</span>
+                            <input
+                              inputMode="decimal"
+                              value={formatMeterDisplay(editMeterValue)}
+                              onChange={(event) => {
+                                setEditMeterValue(sanitizeMeterInput(event.target.value));
+                                setSaveState({ type: "idle", message: "" });
+                              }}
+                              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+                            />
+                          </label>
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              disabled={isMutating || !editMeterValue}
+                              onClick={() => handleUpdateReading(reading)}
+                              className="h-11 rounded-md bg-[var(--accent)] text-sm font-semibold text-white disabled:bg-slate-300 disabled:text-slate-500"
+                            >
+                              {isMutating ? "저장 중" : "수정 저장"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isMutating}
+                              onClick={() => {
+                                setEditingReadingId(null);
+                                setEditMeterValue("");
+                              }}
+                              className="h-11 rounded-md bg-slate-100 text-sm font-semibold text-slate-600 disabled:text-slate-400"
+                            >
+                              취소
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            disabled={isMutating}
+                            onClick={() => {
+                              setEditingReadingId(reading.id);
+                              setEditMeterValue(reading.meterValue);
+                            }}
+                            className="h-11 rounded-md bg-slate-100 text-sm font-semibold text-slate-700 disabled:text-slate-400"
+                          >
+                            수정
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isMutating}
+                            onClick={() => handleDeleteReading(reading)}
+                            className="h-11 rounded-md bg-red-50 text-sm font-semibold text-red-600 disabled:text-slate-400"
+                          >
+                            {isMutating ? "삭제 중" : "삭제"}
+                          </button>
+                        </div>
                       )}
-                    </p>
-                  </div>
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
