@@ -210,6 +210,9 @@ export function CalendarView() {
               dailyAverageBasis.monthTotal,
               dailyAverageBasis.activeDateCount,
             );
+            const displayAmountToneClass = day.isCurrentMonth
+              ? amountToneClass
+              : "bg-slate-300/70 text-slate-600 opacity-70";
 
             return (
               <button
@@ -218,14 +221,18 @@ export function CalendarView() {
                 onClick={() => setSelectedDate(day.date)}
                 className={[
                   "flex min-h-16 flex-col items-start border-b border-r border-slate-100 p-1 text-left transition",
-                  day.isCurrentMonth ? "bg-white" : "bg-slate-50 text-slate-300",
+                  day.isCurrentMonth ? "bg-white" : "bg-slate-200/80 text-slate-500 saturate-50",
                   isSelected ? "ring-2 ring-inset ring-[var(--accent)]" : "",
                 ].join(" ")}
               >
                 <span
                   className={[
                     "inline-flex h-6 min-w-6 items-center justify-start rounded-md px-1 text-xs font-semibold",
-                    day.isToday ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "text-slate-600",
+                    day.isToday
+                      ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                      : day.isCurrentMonth
+                        ? "text-slate-600"
+                        : "text-slate-500 opacity-70",
                   ].join(" ")}
                 >
                   {day.dayNumber}
@@ -235,7 +242,7 @@ export function CalendarView() {
                     <p
                       className={[
                         "block w-full max-w-full overflow-hidden whitespace-nowrap rounded px-px text-center text-[9px] font-semibold leading-4 tracking-[-0.02em]",
-                        amountToneClass,
+                        displayAmountToneClass,
                       ].join(" ")}
                     >
                       {formatCalendarAmount(dailyTotal, currency)}

@@ -12,7 +12,7 @@ export function BottomTabNav({ activeTab, tabs, onTabChange }: BottomTabNavProps
   return (
     <nav
       aria-label="하단 탭"
-      className="absolute inset-x-4 rounded-2xl border border-[var(--border)] bg-white/95 px-2 py-1.5 shadow-[0_-14px_34px_rgba(15,23,42,0.16)] backdrop-blur"
+      className="absolute inset-x-4 z-30 rounded-2xl border border-[var(--border)] bg-white/95 px-2 py-1.5 shadow-[0_-14px_34px_rgba(15,23,42,0.16)] backdrop-blur"
       style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
     >
       <div className="grid grid-cols-5 gap-0.5">
