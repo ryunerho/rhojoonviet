@@ -17,7 +17,7 @@ import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions
 
 export function AnalyticsView() {
   const [month, setMonth] = useState(getCurrentMonthValue);
-  const [currency, setCurrency] = useState<CurrencyCode>("KRW");
+  const [currency, setCurrency] = useState<CurrencyCode>("VND");
   const [transactions, setTransactions] = useState<CalendarTransaction[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<SpendingCategory | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<CalendarTransaction | null>(null);

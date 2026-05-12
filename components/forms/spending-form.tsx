@@ -185,7 +185,7 @@ export function SpendingForm() {
 
   return (
     <>
-    <form className="space-y-5" onSubmit={handleSubmit}>
+    <form className="w-full min-w-0 space-y-5" onSubmit={handleSubmit}>
       <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-2">
         <span className="text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
         <div className="flex items-center gap-2">
@@ -203,25 +203,25 @@ export function SpendingForm() {
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold text-slate-900">사용금액</legend>
         <div className="grid grid-cols-2 gap-3">
-          <label className="block">
+          <label className="block w-full min-w-0">
             <span className="mb-1 block text-xs font-medium text-slate-500">VND</span>
             <input
               inputMode="numeric"
               value={formattedVnd}
               disabled={activeCurrency === "KRW"}
               onChange={(event) => handleVndChange(event.target.value)}
-              className="h-12 w-full rounded-md border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] disabled:bg-slate-100 disabled:text-slate-500"
+              className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] disabled:bg-slate-100 disabled:text-slate-500"
               placeholder="0"
             />
           </label>
-          <label className="block">
+          <label className="block w-full min-w-0">
             <span className="mb-1 block text-xs font-medium text-slate-500">KRW</span>
             <input
               inputMode="numeric"
               value={formattedKrw}
               disabled={activeCurrency === "VND"}
               onChange={(event) => handleKrwChange(event.target.value)}
-              className="h-12 w-full rounded-md border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] disabled:bg-slate-100 disabled:text-slate-500"
+              className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] disabled:bg-slate-100 disabled:text-slate-500"
               placeholder="0"
             />
           </label>
@@ -229,7 +229,7 @@ export function SpendingForm() {
         {errors.amount && <p className="text-xs font-medium text-red-600">{errors.amount}</p>}
       </fieldset>
 
-      <label className="block">
+      <label className="block w-full min-w-0">
         <span className="mb-1 block text-sm font-semibold text-slate-900">카테고리</span>
         <select
           value={category}
@@ -237,7 +237,7 @@ export function SpendingForm() {
             setCategory(event.target.value as SpendingCategory);
             setErrors((prev) => ({ ...prev, category: undefined }));
           }}
-          className="h-12 w-full rounded-md border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+          className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
         >
           {SPENDING_CATEGORIES.map((option) => (
             <option key={option} value={option}>
@@ -248,7 +248,7 @@ export function SpendingForm() {
         {errors.category && <p className="mt-1 text-xs font-medium text-red-600">{errors.category}</p>}
       </label>
 
-      <label className="block">
+      <label className="block w-full min-w-0">
         <span className="mb-1 block text-sm font-semibold text-slate-900">소비일자</span>
         <input
           type="date"
@@ -257,18 +257,18 @@ export function SpendingForm() {
             setSpentDate(event.target.value);
             setErrors((prev) => ({ ...prev, spentDate: undefined }));
           }}
-          className="h-12 w-full rounded-md border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+          className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
         />
         {errors.spentDate && <p className="mt-1 text-xs font-medium text-red-600">{errors.spentDate}</p>}
       </label>
 
-      <label className="block">
+      <label className="block w-full min-w-0">
         <span className="mb-1 block text-sm font-semibold text-slate-900">메모</span>
         <textarea
           value={memo}
           onChange={(event) => setMemo(event.target.value)}
           rows={3}
-          className="w-full resize-none rounded-md border border-slate-300 bg-white px-3 py-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+          className="w-full min-w-0 resize-none appearance-none rounded-md border border-slate-300 bg-white px-3 py-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
           placeholder="선택 입력"
         />
       </label>

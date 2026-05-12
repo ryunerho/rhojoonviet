@@ -14,9 +14,9 @@ const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 
 export function CalendarView() {
   const [month, setMonth] = useState(getCurrentMonthValue);
-  const [currency, setCurrency] = useState<CurrencyCode>("KRW");
+  const [currency, setCurrency] = useState<CurrencyCode>("VND");
   const [transactions, setTransactions] = useState<CalendarTransaction[]>([]);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(getTodayDateValue);
   const [editingTransaction, setEditingTransaction] = useState<CalendarTransaction | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -549,6 +549,15 @@ async function reloadMonth(
 
 function formatFullAmount(value: string, currency: CurrencyCode) {
   return `${formatIntegerAmount(value)} ${currency}`;
+}
+
+function getTodayDateValue() {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, "0");
+  const day = `${date.getDate()}`.padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
 }
 
 function getDailyAmountToneClass(dailyTotal: string, monthTotal: string, activeDateCount: number) {
