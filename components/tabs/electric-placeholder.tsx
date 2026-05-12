@@ -179,7 +179,7 @@ export function ElectricPlaceholder() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3">
           <label className="block">
             <span className="mb-1 block text-sm font-semibold text-slate-900">일자</span>
             <input
@@ -261,12 +261,12 @@ export function ElectricPlaceholder() {
           <Metric label="일평균" value={formatAmount(displayedAverageAmount, currency)} />
         </div>
 
-        <div className="rounded-md bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
-          <p>
-            기준: {summary?.baseDate ?? "-"} / {formatMeterDisplay(summary?.baseMeterValue) || "-"}
+        <div className="flex items-center gap-2 overflow-hidden rounded-md bg-slate-50 px-2 py-2 text-[10px] font-medium leading-4 text-slate-600">
+          <p className="min-w-0 flex-1 truncate whitespace-nowrap">
+            기준 {summary?.baseDate ?? "-"} / {formatMeterDisplay(summary?.baseMeterValue) || "-"}
           </p>
-          <p>
-            최근: {summary?.latestDate ?? "-"} / {formatMeterDisplay(summary?.latestMeterValue) || "-"}
+          <p className="min-w-0 flex-1 truncate whitespace-nowrap text-right">
+            최근 {summary?.latestDate ?? "-"} / {formatMeterDisplay(summary?.latestMeterValue) || "-"}
           </p>
         </div>
       </section>

@@ -289,12 +289,12 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
 
     return [...acc, { ...summary, dash, offset: -usedDash }];
   }, []);
-  const labels = summaries.reduce<Array<CategorySummary & { left: number; top: number; usedPercent: number }>>((acc, summary) => {
+  const labels = summaries.reduce<Array<CategorySummary & { left: number; top: number; usedPercent: number }>>((acc, summary, index) => {
     const previousUsedPercent = acc.at(-1)?.usedPercent ?? 0;
     const nextUsedPercent = previousUsedPercent + summary.percent;
     const midPercent = previousUsedPercent + summary.percent / 2;
     const angle = (midPercent / 100) * Math.PI * 2 - Math.PI / 2;
-    const radius = 43;
+    const radius = 40 + (index % 3) * 4 + (summary.percent < 8 ? 5 : 0);
 
     return [...acc, {
       ...summary,

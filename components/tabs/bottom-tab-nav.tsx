@@ -12,7 +12,8 @@ export function BottomTabNav({ activeTab, tabs, onTabChange }: BottomTabNavProps
   return (
     <nav
       aria-label="하단 탭"
-      className="safe-bottom absolute inset-x-0 bottom-0 border-t border-[var(--border)] bg-white/96 px-2 pt-1.5 shadow-[0_-10px_30px_rgba(15,23,42,0.08)] backdrop-blur"
+      className="absolute inset-x-4 rounded-2xl border border-[var(--border)] bg-white/95 px-2 py-1.5 shadow-[0_-14px_34px_rgba(15,23,42,0.16)] backdrop-blur"
+      style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
     >
       <div className="grid grid-cols-5 gap-0.5">
         {tabs.map((tab) => {
@@ -26,7 +27,7 @@ export function BottomTabNav({ activeTab, tabs, onTabChange }: BottomTabNavProps
               aria-current={isActive ? "page" : undefined}
               onClick={() => onTabChange(tab.id)}
               className={[
-                "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-[10px] font-medium transition",
+                "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-center text-[10px] font-medium leading-none transition",
                 isActive
                   ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                   : "text-slate-500 hover:bg-slate-100 hover:text-slate-800",
