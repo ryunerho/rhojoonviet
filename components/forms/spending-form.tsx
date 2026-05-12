@@ -20,11 +20,6 @@ type SaveState =
   | { type: "success"; message: string }
   | { type: "error"; message: string };
 
-type SavedTransactionResult = Pick<
-  TransactionDraft,
-  "spentDate" | "category" | "amountVnd" | "amountKrw" | "inputCurrency" | "inputAmount" | "memo"
->;
-
 const today = () => {
   const date = new Date();
   const year = date.getFullYear();
@@ -46,7 +41,7 @@ export function SpendingForm() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
-  const [savedResult, setSavedResult] = useState<SavedTransactionResult | null>(null);
+  const [showSavedPopup, setShowSavedPopup] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -171,7 +166,7 @@ export function SpendingForm() {
         throw new Error(payload.error ?? "저장에 실패했습니다.");
       }
 
-      setSavedResult(draft);
+      setShowSavedPopup(true);
       setSaveState({ type: "idle", message: "" });
       setActiveCurrency(null);
       setAmountVnd("");
@@ -299,49 +294,18 @@ export function SpendingForm() {
       )}
     </form>
 
-    {savedResult && (
-      <div className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
-        <div className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-[var(--accent-strong)]">저장 결과</p>
-              <h2 className="text-xl font-semibold text-slate-950">소비 저장 완료</h2>
-            </div>
-            <button
-              type="button"
-              aria-label="닫기"
-              onClick={() => setSavedResult(null)}
-              className="grid h-9 w-9 place-items-center rounded-md bg-slate-100 text-slate-600"
-            >
-              ×
-            </button>
-          </div>
-
-          <dl className="space-y-2 rounded-md bg-slate-50 p-3 text-sm">
-            <ResultRow label="소비일자" value={savedResult.spentDate} />
-            <ResultRow label="카테고리" value={savedResult.category} />
-            <ResultRow label="입력 통화" value={savedResult.inputCurrency} />
-            <ResultRow
-              label="입력 금액"
-              value={`${formatIntegerAmount(savedResult.inputAmount)} ${savedResult.inputCurrency}`}
-            />
-            <ResultRow label="VND 금액" value={`${formatIntegerAmount(savedResult.amountVnd)} VND`} />
-            <ResultRow label="KRW 금액" value={`${formatIntegerAmount(savedResult.amountKrw)} KRW`} />
-            {savedResult.memo && <ResultRow label="메모" value={savedResult.memo} />}
-          </dl>
-        </div>
+    {showSavedPopup && (
+      <div className="absolute inset-0 z-40 grid place-items-center bg-slate-950/35 px-8">
+        <button
+          type="button"
+          onClick={() => setShowSavedPopup(false)}
+          className="w-full rounded-2xl bg-white px-5 py-8 text-center text-xl font-semibold text-slate-950 shadow-2xl"
+        >
+          저장 완료
+        </button>
       </div>
     )}
     </>
-  );
-}
-
-function ResultRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <dt className="shrink-0 text-slate-500">{label}</dt>
-      <dd className="min-w-0 text-right font-semibold text-slate-950">{value}</dd>
-    </div>
   );
 }
 

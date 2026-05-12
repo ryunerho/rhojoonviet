@@ -91,6 +91,33 @@ export async function PATCH(request: Request, context: RouteContext) {
   return NextResponse.json({ transaction: data });
 }
 
+export async function DELETE(_request: Request, context: RouteContext) {
+  const { id } = await context.params;
+  const supabase = getSupabaseAdminClient();
+
+  if (!supabase) {
+    return NextResponse.json({ error: "Supabase 환경변수가 설정되지 않았습니다." }, { status: 503 });
+  }
+
+  const { data, error } = await supabase
+    .from("transactions")
+    .delete()
+    .eq("id", id)
+    .is("user_id", null)
+    .select("id")
+    .maybeSingle();
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  if (!data) {
+    return NextResponse.json({ error: "삭제할 소비 내역을 찾을 수 없습니다." }, { status: 404 });
+  }
+
+  return NextResponse.json({ deleted: true });
+}
+
 function validateUpdateBody(body: UpdateTransactionBody) {
   if (!body.spentDate || !isIsoDate(body.spentDate)) {
     return "소비일자를 입력해 주세요.";
