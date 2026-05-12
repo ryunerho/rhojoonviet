@@ -261,8 +261,8 @@ function parseTransactionRow(
 
   const spentDate = parseDateCell(getCell(row, headerIndexes.spent_date));
   const category = stringifyCell(getCell(row, headerIndexes.category)).trim();
-  const amountVnd = parsePositiveIntegerCell(getCell(row, headerIndexes.amount_vnd));
-  const amountKrw = parsePositiveIntegerCell(getCell(row, headerIndexes.amount_krw));
+  const amountVnd = parsePositiveNumericCell(getCell(row, headerIndexes.amount_vnd));
+  const amountKrw = parsePositiveNumericCell(getCell(row, headerIndexes.amount_krw));
   const inputCurrency = stringifyCell(getCell(row, headerIndexes.input_currency)).trim().toUpperCase();
   const inputAmount = parsePositiveIntegerCell(getCell(row, headerIndexes.input_amount));
   const vndToKrw = parsePositiveDecimalCell(getCell(row, headerIndexes.vnd_to_krw));
@@ -295,7 +295,7 @@ function parseTransactionRow(
     errors.push({
       row: rowNumber,
       column: "amount_vnd",
-      message: "VND 금액은 0보다 큰 정수여야 합니다.",
+      message: "VND 금액은 0보다 큰 숫자여야 합니다.",
     });
   }
 
@@ -303,7 +303,7 @@ function parseTransactionRow(
     errors.push({
       row: rowNumber,
       column: "amount_krw",
-      message: "KRW 금액은 0보다 큰 정수여야 합니다.",
+      message: "KRW 금액은 0보다 큰 숫자여야 합니다.",
     });
   }
 
@@ -487,6 +487,18 @@ function parsePositiveIntegerCell(cell: unknown) {
   return BigInt(withoutLeadingZeroes) > BigInt(0) ? withoutLeadingZeroes : null;
 }
 
+function parsePositiveNumericCell(cell: unknown) {
+  if (typeof cell === "number") {
+    if (!Number.isFinite(cell) || cell <= 0) {
+      return null;
+    }
+
+    return normalizePositiveNumericString(cell.toString());
+  }
+
+  return normalizePositiveNumericString(stringifyCell(cell).trim().replace(/,/g, ""));
+}
+
 function parsePositiveDecimalCell(cell: unknown) {
   if (typeof cell === "number") {
     if (!Number.isFinite(cell) || cell <= 0) {
@@ -512,6 +524,24 @@ function parsePositiveDecimalCell(cell: unknown) {
   }
 
   return fractionPart ? `${normalizedInteger}.${fractionPart}` : normalizedInteger;
+}
+
+function normalizePositiveNumericString(value: string) {
+  if (!/^\d+(\.\d+)?$/.test(value)) {
+    return null;
+  }
+
+  const [integerPart, fractionPart] = value.split(".");
+  const normalizedInteger = integerPart.replace(/^0+(?=\d)/, "") || "0";
+  const normalizedFraction = fractionPart?.replace(/0+$/, "") ?? "";
+  const hasPositiveInteger = BigInt(normalizedInteger) > BigInt(0);
+  const hasPositiveFraction = /[1-9]/.test(normalizedFraction);
+
+  if (!hasPositiveInteger && !hasPositiveFraction) {
+    return null;
+  }
+
+  return normalizedFraction ? `${normalizedInteger}.${normalizedFraction}` : normalizedInteger;
 }
 
 function isIsoDate(value: string) {
