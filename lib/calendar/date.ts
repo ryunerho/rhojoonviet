@@ -49,10 +49,14 @@ export function isMonthValue(monthValue: string) {
 export function buildCalendarDays(monthValue: string) {
   const [year, month] = parseMonthValue(monthValue);
   const firstDay = new Date(year, month - 1, 1);
+  const lastDay = new Date(year, month, 0);
   const gridStart = new Date(firstDay);
+  const gridEnd = new Date(lastDay);
   gridStart.setDate(firstDay.getDate() - firstDay.getDay());
+  gridEnd.setDate(lastDay.getDate() + (6 - lastDay.getDay()));
+  const dayCount = Math.round((gridEnd.getTime() - gridStart.getTime()) / 86_400_000) + 1;
 
-  return Array.from({ length: 42 }, (_, index): CalendarDay => {
+  return Array.from({ length: dayCount }, (_, index): CalendarDay => {
     const current = new Date(gridStart);
     current.setDate(gridStart.getDate() + index);
 

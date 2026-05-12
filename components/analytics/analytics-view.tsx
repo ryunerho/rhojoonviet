@@ -1,14 +1,14 @@
 "use client";
 
-import { X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { getDefaultAnalyticsRange } from "@/lib/analytics/date";
 import {
   filterTransactionsByCategory,
   getTransactionAmount,
   summarizeByCategory,
 } from "@/lib/analytics/summary";
+import { addMonths, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { convertKrwToVnd, convertVndToKrw, formatIntegerAmount, sanitizeIntegerInput } from "@/lib/fx/money";
 import type { AnalyticsResponse, CategorySummary } from "@/types/analytics";
@@ -16,10 +16,8 @@ import type { CalendarTransaction } from "@/types/calendar";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
 export function AnalyticsView() {
-  const defaultRange = useMemo(() => getDefaultAnalyticsRange(), []);
-  const [from, setFrom] = useState(defaultRange.from);
-  const [to, setTo] = useState(defaultRange.to);
-  const [currency, setCurrency] = useState<CurrencyCode>("VND");
+  const [month, setMonth] = useState(getCurrentMonthValue);
+  const [currency, setCurrency] = useState<CurrencyCode>("KRW");
   const [transactions, setTransactions] = useState<CalendarTransaction[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<SpendingCategory | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<CalendarTransaction | null>(null);
@@ -32,17 +30,13 @@ export function AnalyticsView() {
     let ignore = false;
 
     async function loadAnalytics() {
-      if (!from || !to || from > to) {
-        setMessage("기간을 확인해 주세요.");
-        setTransactions([]);
-        return;
-      }
+      const range = getAnalyticsMonthRange(month);
 
       setLoading(true);
       setMessage("");
 
       try {
-        const response = await fetch(`/api/transactions/analytics?from=${from}&to=${to}`, {
+        const response = await fetch(`/api/transactions/analytics?from=${range.from}&to=${range.to}`, {
           cache: "no-store",
         });
         const payload = (await response.json()) as AnalyticsResponse | { error?: string };
@@ -72,7 +66,7 @@ export function AnalyticsView() {
     return () => {
       ignore = true;
     };
-  }, [from, to]);
+  }, [month]);
 
   const summaries = useMemo(() => summarizeByCategory(transactions, currency), [transactions, currency]);
   const totalAmount = summaries.reduce((sum, summary) => sum + BigInt(summary.amount), BigInt(0)).toString();
@@ -120,7 +114,14 @@ export function AnalyticsView() {
 
       setEditingTransaction(null);
       setSelectedCategory(next.category);
-      await reloadAnalytics(from, to, setTransactions, setSupabaseConfigured);
+      const nextMonth = next.spentDate.slice(0, 7);
+
+      if (nextMonth !== month) {
+        setMonth(nextMonth);
+      } else {
+        await reloadAnalytics(month, setTransactions, setSupabaseConfigured);
+      }
+
       setMessage("수정 완료");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "수정에 실패했습니다.");
@@ -133,43 +134,44 @@ export function AnalyticsView() {
     <div className="space-y-4">
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
         <div className="mb-4 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold text-white/80">선택 기간</p>
-            <h2 className="text-2xl font-semibold">분석</h2>
-          </div>
-          <CurrencyToggle currency={currency} onChange={setCurrency} />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <label className="block">
-            <span className="mb-1 block text-xs text-white/75">시작일</span>
+          <button
+            type="button"
+            aria-label="이전 월"
+            onClick={() => setMonth((current) => addMonths(current, -1))}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-white/15"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <label className="min-w-0 flex-1 px-3 text-center">
             <input
-              type="date"
-              value={from}
-              onChange={(event) => setFrom(event.target.value)}
-              className="h-10 w-full rounded-md border border-white/25 bg-white/10 px-2 text-sm font-semibold text-white outline-none"
+              type="month"
+              value={month}
+              onChange={(event) => setMonth(event.target.value)}
+              className="h-9 w-full max-w-40 min-w-0 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-[11px] font-semibold leading-none text-white outline-none"
             />
           </label>
-          <label className="block">
-            <span className="mb-1 block text-xs text-white/75">종료일</span>
-            <input
-              type="date"
-              value={to}
-              onChange={(event) => setTo(event.target.value)}
-              className="h-10 w-full rounded-md border border-white/25 bg-white/10 px-2 text-sm font-semibold text-white outline-none"
-            />
-          </label>
+          <button
+            type="button"
+            aria-label="다음 월"
+            onClick={() => setMonth((current) => addMonths(current, 1))}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-white/15"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
         </div>
 
         <div className="mt-4 flex items-end justify-between">
           <div>
-            <p className="text-xs text-white/75">총 소비</p>
+            <p className="text-xs text-white/75">{getMonthLabel(month)} 총 소비</p>
             <p className="text-2xl font-semibold">{formatFullAmount(totalAmount, currency)}</p>
           </div>
-          <p className="text-right text-xs text-white/75">
-            {transactions.length}건
-            {loading ? " / 불러오는 중" : ""}
-          </p>
+          <div className="flex flex-col items-end gap-2">
+            <p className="text-right text-xs text-white/75">
+              {transactions.length}건
+              {loading ? " / 불러오는 중" : ""}
+            </p>
+            <CurrencyToggle currency={currency} onChange={setCurrency} />
+          </div>
         </div>
       </header>
 
@@ -455,12 +457,12 @@ function CurrencyToggle({
 }
 
 async function reloadAnalytics(
-  from: string,
-  to: string,
+  month: string,
   setTransactions: (transactions: CalendarTransaction[]) => void,
   setSupabaseConfigured: (configured: boolean) => void,
 ) {
-  const response = await fetch(`/api/transactions/analytics?from=${from}&to=${to}`, {
+  const range = getAnalyticsMonthRange(month);
+  const response = await fetch(`/api/transactions/analytics?from=${range.from}&to=${range.to}`, {
     cache: "no-store",
   });
   const payload = (await response.json()) as AnalyticsResponse;
@@ -473,4 +475,23 @@ async function reloadAnalytics(
 
 function formatFullAmount(value: string, currency: CurrencyCode) {
   return `${formatIntegerAmount(value)} ${currency}`;
+}
+
+function getAnalyticsMonthRange(month: string) {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const start = new Date(year, monthNumber - 1, 1);
+  const end = new Date(year, monthNumber, 0);
+
+  return {
+    from: formatDateValue(start),
+    to: formatDateValue(end),
+  };
+}
+
+function formatDateValue(date: Date) {
+  const year = date.getFullYear();
+  const month = `${date.getMonth() + 1}`.padStart(2, "0");
+  const day = `${date.getDate()}`.padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
 }

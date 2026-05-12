@@ -14,7 +14,7 @@ const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 
 export function CalendarView() {
   const [month, setMonth] = useState(getCurrentMonthValue);
-  const [currency, setCurrency] = useState<CurrencyCode>("VND");
+  const [currency, setCurrency] = useState<CurrencyCode>("KRW");
   const [transactions, setTransactions] = useState<CalendarTransaction[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<CalendarTransaction | null>(null);
@@ -67,6 +67,16 @@ export function CalendarView() {
   const byDate = useMemo(() => groupTransactionsByDate(transactions), [transactions]);
   const selectedTransactions = selectedDate ? byDate[selectedDate] ?? [] : [];
   const monthTotal = sumTransactions(transactions, currency);
+  const dailyAverageBasis = useMemo(() => {
+    const dailyTotals = Object.values(byDate)
+      .map((dailyTransactions) => sumTransactions(dailyTransactions, currency))
+      .filter((total) => total !== "0");
+
+    return {
+      monthTotal,
+      activeDateCount: dailyTotals.length,
+    };
+  }, [byDate, currency, monthTotal]);
 
   async function handleSaveEdit(next: EditTransactionState) {
     if (!editingTransaction) {
@@ -195,6 +205,11 @@ export function CalendarView() {
             const dailyTransactions = byDate[day.date] ?? [];
             const dailyTotal = sumTransactions(dailyTransactions, currency);
             const isSelected = day.date === selectedDate;
+            const amountToneClass = getDailyAmountToneClass(
+              dailyTotal,
+              dailyAverageBasis.monthTotal,
+              dailyAverageBasis.activeDateCount,
+            );
 
             return (
               <button
@@ -202,7 +217,7 @@ export function CalendarView() {
                 type="button"
                 onClick={() => setSelectedDate(day.date)}
                 className={[
-                  "flex min-h-20 flex-col items-start border-b border-r border-slate-100 p-1 text-left transition",
+                  "flex min-h-16 flex-col items-start border-b border-r border-slate-100 p-1 text-left transition",
                   day.isCurrentMonth ? "bg-white" : "bg-slate-50 text-slate-300",
                   isSelected ? "ring-2 ring-inset ring-[var(--accent)]" : "",
                 ].join(" ")}
@@ -225,7 +240,12 @@ export function CalendarView() {
                         />
                       ))}
                     </div>
-                    <p className="truncate text-[11px] font-semibold text-[var(--warning)]">
+                    <p
+                      className={[
+                        "max-w-full truncate rounded px-1 text-[11px] font-semibold",
+                        amountToneClass,
+                      ].join(" ")}
+                    >
                       {formatCalendarAmount(dailyTotal, currency)}
                     </p>
                   </div>
@@ -436,4 +456,25 @@ async function reloadMonth(
 
 function formatFullAmount(value: string, currency: CurrencyCode) {
   return `${formatIntegerAmount(value)} ${currency}`;
+}
+
+function getDailyAmountToneClass(dailyTotal: string, monthTotal: string, activeDateCount: number) {
+  if (activeDateCount <= 0 || dailyTotal === "0" || monthTotal === "0") {
+    return "text-slate-400";
+  }
+
+  const daily = BigInt(dailyTotal);
+  const total = BigInt(monthTotal);
+  const count = BigInt(activeDateCount);
+  const indexedDaily = daily * count * BigInt(100);
+
+  if (indexedDaily > total * BigInt(120)) {
+    return "bg-red-50 text-red-600";
+  }
+
+  if (indexedDaily < total * BigInt(80)) {
+    return "bg-emerald-50 text-emerald-600";
+  }
+
+  return "bg-amber-50 text-amber-600";
 }

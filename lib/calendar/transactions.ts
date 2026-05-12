@@ -24,13 +24,7 @@ export function formatCalendarAmount(value: string, currency: CurrencyCode) {
   }
 
   if (currency === "VND") {
-    if (amount >= BigInt(1000000)) {
-      return `${formatCompactAmount(amount, BigInt(1000000))}M`;
-    }
-
-    if (amount >= BigInt(1000)) {
-      return `${roundDivide(amount, BigInt(1000))}k`;
-    }
+    return `${formatIntegerString(roundDivide(amount, BigInt(1000)).toString())}k`;
   }
 
   if (amount >= BigInt(1000000)) {
