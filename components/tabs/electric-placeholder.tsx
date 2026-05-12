@@ -179,8 +179,8 @@ export function ElectricPlaceholder() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3">
-          <label className="block">
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block min-w-0">
             <span className="mb-1 block text-sm font-semibold text-slate-900">일자</span>
             <input
               type="date"
@@ -189,11 +189,11 @@ export function ElectricPlaceholder() {
                 setReadingDate(event.target.value);
                 setSaveState({ type: "idle", message: "" });
               }}
-              className="h-12 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+              className="h-11 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 text-[12px] text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
             />
           </label>
 
-          <label className="block">
+          <label className="block min-w-0">
             <span className="mb-1 block text-sm font-semibold text-slate-900">계량기</span>
             <input
               inputMode="decimal"
@@ -202,7 +202,7 @@ export function ElectricPlaceholder() {
                 setMeterValue(sanitizeMeterInput(event.target.value));
                 setSaveState({ type: "idle", message: "" });
               }}
-              className="h-12 w-full rounded-md border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+              className="h-11 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
               placeholder="0"
             />
           </label>

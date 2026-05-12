@@ -370,8 +370,8 @@ function EditTransactionSheet({
   });
 
   return (
-    <div className="absolute inset-0 z-20 flex items-end bg-slate-950/35">
-      <div className="safe-bottom w-full rounded-t-2xl bg-white p-4 shadow-2xl">
+    <div className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
+      <div className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-[var(--accent-strong)]">소비 수정</p>
