@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { AnalyticsView } from "@/components/analytics/analytics-view";
 import { CalendarView } from "@/components/calendar/calendar-view";
@@ -13,12 +13,20 @@ import { TabPlaceholder } from "@/components/tabs/tab-placeholder";
 import type { AppTabId } from "@/types/navigation";
 
 export function AppShell() {
-  const [activeTab, setActiveTab] = useState<AppTabId>("spending");
+  const [activeTab, setActiveTab] = useState<AppTabId>(getInitialTab);
 
   const activeConfig = useMemo(
     () => APP_TABS.find((tab) => tab.id === activeTab) ?? APP_TABS[0],
     [activeTab],
   );
+
+  const handleTabChange = useCallback((tab: AppTabId) => {
+    setActiveTab(tab);
+
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", tab);
+    window.history.replaceState(null, "", url);
+  }, []);
 
   return (
     <main className="min-h-dvh bg-[var(--background)] text-[var(--foreground)] sm:flex sm:items-center sm:justify-center sm:p-6">
@@ -37,8 +45,22 @@ export function AppShell() {
           </TabPlaceholder>
         </div>
 
-        <BottomTabNav activeTab={activeTab} tabs={APP_TABS} onTabChange={setActiveTab} />
+        <BottomTabNav activeTab={activeTab} tabs={APP_TABS} onTabChange={handleTabChange} />
       </div>
     </main>
   );
+}
+
+function getInitialTab(): AppTabId {
+  if (typeof window === "undefined") {
+    return "spending";
+  }
+
+  const tab = new URLSearchParams(window.location.search).get("tab");
+
+  return isAppTabId(tab) ? tab : "spending";
+}
+
+function isAppTabId(value: string | null): value is AppTabId {
+  return APP_TABS.some((tab) => tab.id === value);
 }

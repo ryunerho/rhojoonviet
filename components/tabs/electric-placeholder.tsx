@@ -248,7 +248,7 @@ export function ElectricPlaceholder() {
         )}
 
         <div className="grid grid-cols-3 gap-2">
-          <Metric label="총 사용량" value={`${summary?.totalUsage ?? "0"}`} suffix="unit" />
+          <Metric label="총 사용량" value={`${summary?.totalUsage ?? "0"}`} suffix="kWh" />
           <Metric label="사용금액" value={formatAmount(displayedTotalAmount, currency)} />
           <Metric label="일평균" value={formatAmount(displayedAverageAmount, currency)} />
         </div>

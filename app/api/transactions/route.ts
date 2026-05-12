@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { SPENDING_CATEGORIES, type TransactionDraft } from "@/types/transactions";
 
@@ -83,6 +84,18 @@ function validateTransactionDraft(body: Partial<TransactionDraft>) {
 
   if (body.exchangeRateStatus !== "정상" && body.exchangeRateStatus !== "이상") {
     return "환율 상태를 확인해 주세요.";
+  }
+
+  const consistencyError = validateConvertedTransactionAmounts({
+    amountVnd: body.amountVnd,
+    amountKrw: body.amountKrw,
+    inputCurrency: body.inputCurrency,
+    inputAmount: body.inputAmount,
+    vndToKrw: body.vndToKrw,
+  });
+
+  if (consistencyError) {
+    return consistencyError;
   }
 
   if (body.memo !== null && body.memo !== undefined && typeof body.memo !== "string") {

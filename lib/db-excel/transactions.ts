@@ -2,6 +2,7 @@ import "server-only";
 
 import ExcelJS from "exceljs";
 
+import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 import type { DbExcelRowError, DbExcelScope } from "@/types/db-excel";
 
@@ -352,6 +353,30 @@ function parseTransactionRow(
       column: "input_amount",
       message: "입력 통화가 KRW이면 입력 금액은 amount_krw와 같아야 합니다.",
     });
+  }
+
+  if (
+    amountVnd &&
+    amountKrw &&
+    inputAmount &&
+    vndToKrw &&
+    (inputCurrency === "VND" || inputCurrency === "KRW")
+  ) {
+    const consistencyError = validateConvertedTransactionAmounts({
+      amountVnd,
+      amountKrw,
+      inputCurrency,
+      inputAmount,
+      vndToKrw,
+    });
+
+    if (consistencyError) {
+      errors.push({
+        row: rowNumber,
+        column: "amount_krw",
+        message: consistencyError,
+      });
+    }
   }
 
   if (errors.length > 0 || !spentDate || !amountVnd || !amountKrw || !inputAmount || !vndToKrw) {

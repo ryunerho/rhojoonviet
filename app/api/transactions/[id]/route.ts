@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { SPENDING_CATEGORIES } from "@/types/transactions";
 
@@ -32,6 +33,33 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   if (!supabase) {
     return NextResponse.json({ error: "Supabase 환경변수가 설정되지 않았습니다." }, { status: 503 });
+  }
+
+  const { data: currentTransaction, error: currentError } = await supabase
+    .from("transactions")
+    .select("vnd_to_krw")
+    .eq("id", id)
+    .is("user_id", null)
+    .maybeSingle();
+
+  if (currentError) {
+    return NextResponse.json({ error: currentError.message }, { status: 500 });
+  }
+
+  if (!currentTransaction) {
+    return NextResponse.json({ error: "수정할 소비 내역을 찾을 수 없습니다." }, { status: 404 });
+  }
+
+  const consistencyError = validateConvertedTransactionAmounts({
+    amountVnd: body.amountVnd as string,
+    amountKrw: body.amountKrw as string,
+    inputCurrency: body.inputCurrency as "VND" | "KRW",
+    inputAmount: body.inputAmount as string,
+    vndToKrw: currentTransaction.vnd_to_krw.toString(),
+  });
+
+  if (consistencyError) {
+    return NextResponse.json({ error: consistencyError }, { status: 400 });
   }
 
   const { data, error } = await supabase

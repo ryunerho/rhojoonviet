@@ -19,13 +19,15 @@ export function buildElectricReadingsResponse(
   supabaseConfigured: boolean,
 ): ElectricReadingsResponse {
   const sortedRows = [...rows].sort((a, b) => a.reading_date.localeCompare(b.reading_date));
-  const baseRow = sortedRows[0] ?? null;
+  const monthStartDate = `${month}-01`;
+  const baseRow = sortedRows.find((row) => row.reading_date === monthStartDate) ?? null;
   const latestRow = sortedRows[sortedRows.length - 1] ?? null;
-  const baseMeter = baseRow ? parseMeterToCenti(baseRow.meter_value.toString()) : BigInt(0);
+  const hasMonthStartBasis = Boolean(baseRow);
+  const baseMeter = baseRow ? parseMeterToCenti(baseRow.meter_value.toString()) : null;
   const latestMeter = latestRow ? parseMeterToCenti(latestRow.meter_value.toString()) : BigInt(0);
   const latestRate = latestRow?.vnd_to_krw.toString() ?? null;
-  const totalUsageCenti = latestRow ? latestMeter - baseMeter : BigInt(0);
-  const totalAmountVnd = latestRow
+  const totalUsageCenti = latestRow && baseMeter !== null ? latestMeter - baseMeter : BigInt(0);
+  const totalAmountVnd = latestRow && baseMeter !== null
     ? calculateAmountVnd(totalUsageCenti, latestRow.rate_vnd_per_unit.toString())
     : "0";
   const daysFromBase = baseRow && latestRow ? diffDays(baseRow.reading_date, latestRow.reading_date) : 0;
@@ -46,7 +48,7 @@ export function buildElectricReadingsResponse(
       averageDailyAmountKrw: latestRate ? convertVndToKrw(averageDailyAmountVnd, latestRate) : "0",
       daysFromBase,
       vndToKrw: latestRate,
-      guideMessage: getGuideMessage(sortedRows.length),
+      guideMessage: getGuideMessage(sortedRows.length, hasMonthStartBasis),
     },
     readings: sortedRows.map((row, index) => mapReading(row, sortedRows[index - 1] ?? null, baseMeter)),
     supabaseConfigured,
@@ -124,14 +126,16 @@ export function parseMeterToCenti(value: string) {
 function mapReading(
   row: ElectricReadingRow,
   previousRow: ElectricReadingRow | null,
-  baseMeter: bigint,
+  baseMeter: bigint | null,
 ): ElectricMeterReading {
   const currentMeter = parseMeterToCenti(row.meter_value.toString());
   const previousMeter = previousRow ? parseMeterToCenti(previousRow.meter_value.toString()) : currentMeter;
   const dailyUsageCenti = currentMeter - previousMeter;
-  const cumulativeUsageCenti = currentMeter - baseMeter;
+  const cumulativeUsageCenti = baseMeter === null ? BigInt(0) : currentMeter - baseMeter;
   const dailyAmountVnd = calculateAmountVnd(dailyUsageCenti, row.rate_vnd_per_unit.toString());
-  const cumulativeAmountVnd = calculateAmountVnd(cumulativeUsageCenti, row.rate_vnd_per_unit.toString());
+  const cumulativeAmountVnd = baseMeter === null
+    ? "0"
+    : calculateAmountVnd(cumulativeUsageCenti, row.rate_vnd_per_unit.toString());
   const vndToKrw = row.vnd_to_krw.toString();
 
   return {
@@ -171,9 +175,13 @@ function formatUsage(value: bigint) {
   return `${sign}${integerPart.toString()}.${fractionPart.toString().padStart(2, "0").replace(/0+$/, "")}`;
 }
 
-function getGuideMessage(rowCount: number): ElectricSummary["guideMessage"] {
+function getGuideMessage(rowCount: number, hasMonthStartBasis: boolean): ElectricSummary["guideMessage"] {
   if (rowCount === 0) {
     return "해당 월 기준 계량기 수치가 없습니다. 월초 또는 첫 기준 수치를 먼저 저장해 주세요.";
+  }
+
+  if (!hasMonthStartBasis) {
+    return "해당 월 초 기준 계량기 수치가 없습니다. 월 사용량과 요금을 계산하려면 1일 계량기 수치를 먼저 저장해 주세요.";
   }
 
   if (rowCount === 1) {

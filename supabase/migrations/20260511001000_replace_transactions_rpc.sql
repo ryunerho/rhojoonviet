@@ -92,3 +92,4 @@ $$;
 revoke execute on function public.replace_transactions(text, date, date, jsonb) from public;
 revoke execute on function public.replace_transactions(text, date, date, jsonb) from anon;
 revoke execute on function public.replace_transactions(text, date, date, jsonb) from authenticated;
+grant execute on function public.replace_transactions(text, date, date, jsonb) to service_role;

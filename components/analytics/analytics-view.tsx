@@ -131,7 +131,7 @@ export function AnalyticsView() {
 
   return (
     <div className="space-y-4">
-      <header className="rounded-md bg-[#f3524d] px-4 pb-4 pt-3 text-white">
+      <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <p className="text-xs font-semibold text-white/80">선택 기간</p>
@@ -351,7 +351,7 @@ function EditTransactionSheet({
       <div className="safe-bottom w-full rounded-t-2xl bg-white p-4 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-[#f3524d]">소비 수정</p>
+            <p className="text-xs font-semibold text-[var(--accent-strong)]">소비 수정</p>
             <h2 className="text-xl font-semibold text-slate-950">{transaction.spentDate}</h2>
           </div>
           <button
@@ -372,7 +372,7 @@ function EditTransactionSheet({
               onChange={(event) =>
                 setForm((prev) => ({ ...prev, category: event.target.value as SpendingCategory }))
               }
-              className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#f3524d]"
+              className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--accent)]"
             >
               {SPENDING_CATEGORIES.map((category) => (
                 <option key={category} value={category}>
@@ -390,7 +390,7 @@ function EditTransactionSheet({
               onChange={(event) =>
                 setForm((prev) => ({ ...prev, amount: sanitizeIntegerInput(event.target.value) }))
               }
-              className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold outline-none focus:border-[#f3524d]"
+              className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold outline-none focus:border-[var(--accent)]"
             />
           </label>
 
@@ -400,7 +400,7 @@ function EditTransactionSheet({
               type="date"
               value={form.spentDate}
               onChange={(event) => setForm((prev) => ({ ...prev, spentDate: event.target.value }))}
-              className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[#f3524d]"
+              className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--accent)]"
             />
           </label>
 
@@ -410,7 +410,7 @@ function EditTransactionSheet({
               rows={3}
               value={form.memo}
               onChange={(event) => setForm((prev) => ({ ...prev, memo: event.target.value }))}
-              className="w-full resize-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#f3524d]"
+              className="w-full resize-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
             />
           </label>
         </div>
@@ -419,7 +419,7 @@ function EditTransactionSheet({
           type="button"
           disabled={saving || !form.amount || !form.spentDate}
           onClick={() => onSave(form)}
-          className="mt-4 h-11 w-full rounded-md bg-[#f3524d] text-sm font-semibold text-white disabled:bg-slate-300 disabled:text-slate-500"
+          className="mt-4 h-11 w-full rounded-md bg-[var(--accent)] text-sm font-semibold text-white disabled:bg-slate-300 disabled:text-slate-500"
         >
           {saving ? "저장 중" : "수정 저장"}
         </button>

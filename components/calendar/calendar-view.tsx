@@ -127,7 +127,10 @@ export function CalendarView() {
           <button
             type="button"
             aria-label="이전 월"
-            onClick={() => setMonth((current) => addMonths(current, -1))}
+            onClick={() => {
+              setSelectedDate(null);
+              setMonth((current) => addMonths(current, -1));
+            }}
             className="grid h-10 w-10 place-items-center rounded-md bg-white/15"
           >
             <ChevronLeft className="h-5 w-5" />
@@ -137,14 +140,20 @@ export function CalendarView() {
             <input
               type="month"
               value={month}
-              onChange={(event) => setMonth(event.target.value)}
+              onChange={(event) => {
+                setSelectedDate(null);
+                setMonth(event.target.value);
+              }}
               className="mt-1 w-32 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-sm font-semibold text-white outline-none"
             />
           </label>
           <button
             type="button"
             aria-label="다음 월"
-            onClick={() => setMonth((current) => addMonths(current, 1))}
+            onClick={() => {
+              setSelectedDate(null);
+              setMonth((current) => addMonths(current, 1));
+            }}
             className="grid h-10 w-10 place-items-center rounded-md bg-white/15"
           >
             <ChevronRight className="h-5 w-5" />
