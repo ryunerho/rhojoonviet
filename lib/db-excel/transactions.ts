@@ -2,7 +2,6 @@ import "server-only";
 
 import ExcelJS from "exceljs";
 
-import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 import type { DbExcelRowError, DbExcelScope } from "@/types/db-excel";
 
@@ -264,7 +263,7 @@ function parseTransactionRow(
   const amountVnd = parsePositiveNumericCell(getCell(row, headerIndexes.amount_vnd));
   const amountKrw = parsePositiveNumericCell(getCell(row, headerIndexes.amount_krw));
   const inputCurrency = stringifyCell(getCell(row, headerIndexes.input_currency)).trim().toUpperCase();
-  const inputAmount = parsePositiveIntegerCell(getCell(row, headerIndexes.input_amount));
+  const inputAmount = parsePositiveNumericCell(getCell(row, headerIndexes.input_amount));
   const vndToKrw = parsePositiveDecimalCell(getCell(row, headerIndexes.vnd_to_krw));
   const exchangeRateStatus = stringifyCell(getCell(row, headerIndexes.exchange_rate_status)).trim();
   const memo = stringifyCell(getCell(row, headerIndexes.memo)).trim() || null;
@@ -319,7 +318,7 @@ function parseTransactionRow(
     errors.push({
       row: rowNumber,
       column: "input_amount",
-      message: "입력 금액은 0보다 큰 정수여야 합니다.",
+      message: "입력 금액은 0보다 큰 숫자여야 합니다.",
     });
   }
 
@@ -362,7 +361,7 @@ function parseTransactionRow(
     vndToKrw &&
     (inputCurrency === "VND" || inputCurrency === "KRW")
   ) {
-    const consistencyError = validateConvertedTransactionAmounts({
+    const consistencyError = validateApproxConvertedTransactionAmounts({
       amountVnd,
       amountKrw,
       inputCurrency,
@@ -467,24 +466,45 @@ function parseExcelSerialDate(value: number) {
   return formatDate(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
 }
 
-function parsePositiveIntegerCell(cell: unknown) {
-  if (typeof cell === "number") {
-    if (!Number.isInteger(cell) || cell <= 0) {
-      return null;
-    }
+type ApproxTransactionAmountInput = {
+  amountVnd: string;
+  amountKrw: string;
+  inputCurrency: "VND" | "KRW";
+  inputAmount: string;
+  vndToKrw: string;
+};
 
-    return cell.toString();
+function validateApproxConvertedTransactionAmounts(input: ApproxTransactionAmountInput) {
+  const amountVnd = Number(input.amountVnd);
+  const amountKrw = Number(input.amountKrw);
+  const inputAmount = Number(input.inputAmount);
+  const vndToKrw = Number(input.vndToKrw);
+
+  if (![amountVnd, amountKrw, inputAmount, vndToKrw].every((value) => Number.isFinite(value) && value > 0)) {
+    return "금액과 환율 환산 결과를 확인해 주세요.";
   }
 
-  const normalized = stringifyCell(cell).trim().replace(/,/g, "");
+  if (input.inputCurrency === "VND") {
+    const expectedKrw = inputAmount * vndToKrw;
 
-  if (!/^\d+$/.test(normalized)) {
-    return null;
+    return roundToTenth(amountKrw) === roundToTenth(expectedKrw)
+      ? null
+      : `VND 금액과 환율로 계산한 KRW 금액이 일치하지 않습니다. 예상 KRW: ${formatRoundedTenth(expectedKrw)}`;
   }
 
-  const withoutLeadingZeroes = normalized.replace(/^0+(?=\d)/, "");
+  const expectedVnd = inputAmount / vndToKrw;
 
-  return BigInt(withoutLeadingZeroes) > BigInt(0) ? withoutLeadingZeroes : null;
+  return roundToTenth(amountVnd) === roundToTenth(expectedVnd)
+    ? null
+    : `KRW 금액과 환율로 계산한 VND 금액이 일치하지 않습니다. 예상 VND: ${formatRoundedTenth(expectedVnd)}`;
+}
+
+function roundToTenth(value: number) {
+  return Math.round((value + Number.EPSILON) * 10) / 10;
+}
+
+function formatRoundedTenth(value: number) {
+  return roundToTenth(value).toFixed(1).replace(/\.0$/, "");
 }
 
 function parsePositiveNumericCell(cell: unknown) {

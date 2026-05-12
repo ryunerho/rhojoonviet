@@ -181,11 +181,11 @@ memo
 
 - `spent_date`는 날짜 형식이어야 한다.
 - `category`는 허용된 6개 값 중 하나여야 한다.
-- `amount_vnd`, `amount_krw`는 0보다 큰 숫자여야 한다.
-- `input_amount`는 0보다 큰 정수여야 한다.
+- `amount_vnd`, `amount_krw`, `input_amount`는 0보다 큰 숫자여야 한다.
 - `input_currency`는 `VND` 또는 `KRW`여야 한다.
 - `vnd_to_krw`는 0보다 큰 숫자이며 소수 8자리 이하여야 한다.
 - `exchange_rate_status`는 `정상` 또는 `이상`이어야 한다.
+- 환산 금액 일치 검증은 계산값과 업로드값을 각각 소수점 첫째 자리에서 반올림해 비교한다.
 - 업로드 파일의 모든 소비일자는 지정 기간 안에 있어야 한다.
 
 보류 사항:
