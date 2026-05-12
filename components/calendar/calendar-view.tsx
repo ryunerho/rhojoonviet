@@ -231,18 +231,10 @@ export function CalendarView() {
                   {day.dayNumber}
                 </span>
                 {dailyTransactions.length > 0 && (
-                  <div className="mt-1 w-full min-w-0 space-y-1">
-                    <div className="flex max-w-full gap-1 overflow-hidden">
-                      {dailyTransactions.slice(0, 4).map((transaction) => (
-                        <span
-                          key={transaction.id}
-                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--warning)]"
-                        />
-                      ))}
-                    </div>
+                  <div className="mt-1 w-full min-w-0">
                     <p
                       className={[
-                        "block w-full max-w-full truncate rounded px-0.5 text-[10px] font-semibold leading-4",
+                        "block w-full max-w-full overflow-hidden whitespace-nowrap rounded px-px text-center text-[9px] font-semibold leading-4 tracking-[-0.02em]",
                         amountToneClass,
                       ].join(" ")}
                     >

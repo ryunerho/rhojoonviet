@@ -289,7 +289,20 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
 
     return [...acc, { ...summary, dash, offset: -usedDash }];
   }, []);
-  const centerLabels = summaries.slice(0, 4);
+  const labels = summaries.reduce<Array<CategorySummary & { left: number; top: number; usedPercent: number }>>((acc, summary) => {
+    const previousUsedPercent = acc.at(-1)?.usedPercent ?? 0;
+    const nextUsedPercent = previousUsedPercent + summary.percent;
+    const midPercent = previousUsedPercent + summary.percent / 2;
+    const angle = (midPercent / 100) * Math.PI * 2 - Math.PI / 2;
+    const radius = 43;
+
+    return [...acc, {
+      ...summary,
+      left: 50 + Math.cos(angle) * radius,
+      top: 50 + Math.sin(angle) * radius,
+      usedPercent: nextUsedPercent,
+    }];
+  }, []);
 
   if (summaries.length === 0) {
     return (
@@ -317,21 +330,20 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
             />
           ))}
         </svg>
-        <div className="absolute inset-0 grid place-items-center text-center">
-          <div className="max-w-28 rounded-full bg-white/90 px-3 py-2 shadow-sm">
-            <p className="text-xl font-semibold text-slate-950">100%</p>
-            <div className="mt-1 space-y-0.5 text-[10px] leading-3 text-slate-600">
-              {centerLabels.map((summary) => (
-                <p key={summary.category} className="truncate">
-                  <span className="font-semibold" style={{ color: summary.color }}>
-                    {summary.category}
-                  </span>{" "}
-                  {summary.percent.toFixed(1)}%
-                </p>
-              ))}
-            </div>
-          </div>
-        </div>
+        {labels.map((summary) => (
+          <span
+            key={summary.category}
+            className="pointer-events-none absolute max-w-16 -translate-x-1/2 -translate-y-1/2 rounded bg-white/90 px-1 py-0.5 text-center text-[9px] font-semibold leading-3 shadow-sm"
+            style={{
+              border: `1px solid ${summary.color}`,
+              color: summary.color,
+              left: `${summary.left}%`,
+              top: `${summary.top}%`,
+            }}
+          >
+            {summary.category} {summary.percent.toFixed(1)}%
+          </span>
+        ))}
       </div>
     </div>
   );
