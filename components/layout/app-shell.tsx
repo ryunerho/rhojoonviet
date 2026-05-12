@@ -33,7 +33,6 @@ export function AppShell() {
       <div className="relative min-h-dvh w-full overflow-hidden bg-[var(--app-background)] shadow-none sm:min-h-[844px] sm:max-h-[calc(100dvh-3rem)] sm:w-[402px] sm:rounded-[2rem] sm:border sm:border-white/80 sm:shadow-[var(--shadow)]">
         <div className="h-full min-h-dvh overflow-y-auto sm:min-h-[844px] sm:max-h-[calc(100dvh-3rem)]">
           <TabPlaceholder
-            eyebrow={activeConfig.eyebrow}
             title={activeConfig.title}
             description={activeConfig.description}
           >

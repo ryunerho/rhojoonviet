@@ -136,7 +136,6 @@ export function CalendarView() {
             <ChevronLeft className="h-5 w-5" />
           </button>
           <label className="min-w-0 flex-1 px-3 text-center">
-            <span className="block text-xs text-white/75">월도</span>
             <input
               type="month"
               value={month}
@@ -144,7 +143,7 @@ export function CalendarView() {
                 setSelectedDate(null);
                 setMonth(event.target.value);
               }}
-              className="mt-1 h-9 w-full max-w-40 min-w-0 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-[11px] font-semibold leading-none text-white outline-none"
+              className="h-9 w-full max-w-40 min-w-0 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-[11px] font-semibold leading-none text-white outline-none"
             />
           </label>
           <button
@@ -203,14 +202,14 @@ export function CalendarView() {
                 type="button"
                 onClick={() => setSelectedDate(day.date)}
                 className={[
-                  "min-h-20 border-b border-r border-slate-100 p-1 text-left transition",
+                  "flex min-h-20 flex-col items-start border-b border-r border-slate-100 p-1 text-left transition",
                   day.isCurrentMonth ? "bg-white" : "bg-slate-50 text-slate-300",
                   isSelected ? "ring-2 ring-inset ring-[var(--accent)]" : "",
                 ].join(" ")}
               >
                 <span
                   className={[
-                    "inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-xs font-semibold",
+                    "inline-flex h-6 min-w-6 items-center justify-start rounded-md px-1 text-xs font-semibold",
                     day.isToday ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "text-slate-600",
                   ].join(" ")}
                 >

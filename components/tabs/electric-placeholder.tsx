@@ -197,9 +197,9 @@ export function ElectricPlaceholder() {
             <span className="mb-1 block text-sm font-semibold text-slate-900">계량기</span>
             <input
               inputMode="decimal"
-              value={meterValue}
+              value={formatMeterDisplay(meterValue)}
               onChange={(event) => {
-                setMeterValue(event.target.value);
+                setMeterValue(sanitizeMeterInput(event.target.value));
                 setSaveState({ type: "idle", message: "" });
               }}
               className="h-12 w-full rounded-md border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
@@ -232,7 +232,7 @@ export function ElectricPlaceholder() {
         </div>
       )}
 
-      {!data?.supabaseConfigured && (
+      {data?.supabaseConfigured === false && (
         <div className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
           Supabase 환경변수가 없어 전기 데이터를 저장하거나 조회할 수 없습니다.
         </div>
@@ -256,17 +256,17 @@ export function ElectricPlaceholder() {
         )}
 
         <div className="grid grid-cols-3 gap-2">
-          <Metric label="총 사용량" value={`${summary?.totalUsage ?? "0"}`} suffix="kWh" />
+          <Metric label="총 사용량" value={formatMeterDisplay(summary?.totalUsage) || "0"} suffix="kWh" />
           <Metric label="사용금액" value={formatAmount(displayedTotalAmount, currency)} />
           <Metric label="일평균" value={formatAmount(displayedAverageAmount, currency)} />
         </div>
 
         <div className="rounded-md bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
           <p>
-            기준: {summary?.baseDate ?? "-"} / {summary?.baseMeterValue ?? "-"}
+            기준: {summary?.baseDate ?? "-"} / {formatMeterDisplay(summary?.baseMeterValue) || "-"}
           </p>
           <p>
-            최근: {summary?.latestDate ?? "-"} / {summary?.latestMeterValue ?? "-"}
+            최근: {summary?.latestDate ?? "-"} / {formatMeterDisplay(summary?.latestMeterValue) || "-"}
           </p>
         </div>
       </section>
@@ -290,7 +290,7 @@ export function ElectricPlaceholder() {
               <div key={reading.id} className="rounded-md border border-slate-200 bg-white p-3">
                 <div className="mb-2 flex items-center justify-between gap-3">
                   <p className="text-sm font-semibold text-slate-950">{reading.readingDate}</p>
-                  <p className="text-sm font-semibold text-slate-700">{reading.meterValue}</p>
+                  <p className="text-sm font-semibold text-slate-700">{formatMeterDisplay(reading.meterValue)}</p>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="rounded-md bg-slate-50 px-2 py-2">
@@ -358,6 +358,42 @@ function Metric({ label, value, suffix }: { label: string; value: string; suffix
 
 function formatAmount(value: string, currency: CurrencyCode) {
   return currency === "VND" ? `${formatIntegerString(value)} VND` : `${formatIntegerString(value)} KRW`;
+}
+
+function sanitizeMeterInput(value: string) {
+  const normalized = value.replace(/,/g, "").replace(/[^\d.]/g, "");
+  const hasDecimalPoint = normalized.includes(".");
+  const [integerPart = "", ...fractionParts] = normalized.split(".");
+  const integer = integerPart.replace(/^0+(?=\d)/, "");
+  const fraction = fractionParts.join("").slice(0, 2);
+
+  if (hasDecimalPoint) {
+    return `${integer || "0"}.${fraction}`;
+  }
+
+  return integer;
+}
+
+function formatMeterDisplay(value: string | null | undefined) {
+  if (!value) {
+    return "";
+  }
+
+  const normalized = value.trim().replace(/,/g, "");
+
+  if (!normalized) {
+    return "";
+  }
+
+  const hasDecimalPoint = normalized.includes(".");
+  const [integerPart = "0", fractionPart = ""] = normalized.split(".");
+  const formattedInteger = formatIntegerString(integerPart || "0");
+
+  if (hasDecimalPoint) {
+    return `${formattedInteger}.${fractionPart}`;
+  }
+
+  return formattedInteger;
 }
 
 function formatRatePerHundredVnd(vndToKrw: string | undefined) {
