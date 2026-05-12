@@ -338,46 +338,6 @@ function parseTransactionRow(
     });
   }
 
-  if (inputCurrency === "VND" && inputAmount && amountVnd && inputAmount !== amountVnd) {
-    errors.push({
-      row: rowNumber,
-      column: "input_amount",
-      message: "입력 통화가 VND이면 입력 금액은 amount_vnd와 같아야 합니다.",
-    });
-  }
-
-  if (inputCurrency === "KRW" && inputAmount && amountKrw && inputAmount !== amountKrw) {
-    errors.push({
-      row: rowNumber,
-      column: "input_amount",
-      message: "입력 통화가 KRW이면 입력 금액은 amount_krw와 같아야 합니다.",
-    });
-  }
-
-  if (
-    amountVnd &&
-    amountKrw &&
-    inputAmount &&
-    vndToKrw &&
-    (inputCurrency === "VND" || inputCurrency === "KRW")
-  ) {
-    const consistencyError = validateApproxConvertedTransactionAmounts({
-      amountVnd,
-      amountKrw,
-      inputCurrency,
-      inputAmount,
-      vndToKrw,
-    });
-
-    if (consistencyError) {
-      errors.push({
-        row: rowNumber,
-        column: "amount_krw",
-        message: consistencyError,
-      });
-    }
-  }
-
   if (errors.length > 0 || !spentDate || !amountVnd || !amountKrw || !inputAmount || !vndToKrw) {
     return {
       transaction: null,
@@ -464,47 +424,6 @@ function parseExcelSerialDate(value: number) {
   date.setUTCDate(date.getUTCDate() + value);
 
   return formatDate(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
-}
-
-type ApproxTransactionAmountInput = {
-  amountVnd: string;
-  amountKrw: string;
-  inputCurrency: "VND" | "KRW";
-  inputAmount: string;
-  vndToKrw: string;
-};
-
-function validateApproxConvertedTransactionAmounts(input: ApproxTransactionAmountInput) {
-  const amountVnd = Number(input.amountVnd);
-  const amountKrw = Number(input.amountKrw);
-  const inputAmount = Number(input.inputAmount);
-  const vndToKrw = Number(input.vndToKrw);
-
-  if (![amountVnd, amountKrw, inputAmount, vndToKrw].every((value) => Number.isFinite(value) && value > 0)) {
-    return "금액과 환율 환산 결과를 확인해 주세요.";
-  }
-
-  if (input.inputCurrency === "VND") {
-    const expectedKrw = inputAmount * vndToKrw;
-
-    return roundToTenth(amountKrw) === roundToTenth(expectedKrw)
-      ? null
-      : `VND 금액과 환율로 계산한 KRW 금액이 일치하지 않습니다. 예상 KRW: ${formatRoundedTenth(expectedKrw)}`;
-  }
-
-  const expectedVnd = inputAmount / vndToKrw;
-
-  return roundToTenth(amountVnd) === roundToTenth(expectedVnd)
-    ? null
-    : `KRW 금액과 환율로 계산한 VND 금액이 일치하지 않습니다. 예상 VND: ${formatRoundedTenth(expectedVnd)}`;
-}
-
-function roundToTenth(value: number) {
-  return Math.round((value + Number.EPSILON) * 10) / 10;
-}
-
-function formatRoundedTenth(value: number) {
-  return roundToTenth(value).toFixed(1).replace(/\.0$/, "");
 }
 
 function parsePositiveNumericCell(cell: unknown) {
