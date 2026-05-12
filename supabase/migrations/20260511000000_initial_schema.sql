@@ -14,7 +14,7 @@ create table public.transactions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid null,
   spent_date date not null,
-  category text not null check (category in ('쇼핑', '유흥', '깨비', '주거', '기타')),
+  category text not null check (category in ('식비', '생활', '유흥', '깨비', '주거', '기타')),
   amount_vnd numeric(18, 0) not null check (amount_vnd > 0),
   amount_krw numeric(18, 0) not null check (amount_krw > 0),
   input_currency text not null check (input_currency in ('VND', 'KRW')),

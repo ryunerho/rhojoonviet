@@ -287,7 +287,7 @@ function parseTransactionRow(
     errors.push({
       row: rowNumber,
       column: "category",
-      message: "카테고리는 쇼핑, 유흥, 깨비, 주거, 기타 중 하나여야 합니다.",
+      message: "카테고리는 식비, 생활, 유흥, 깨비, 주거, 기타 중 하나여야 합니다.",
     });
   }
 

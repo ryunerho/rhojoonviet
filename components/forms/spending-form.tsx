@@ -33,7 +33,7 @@ export function SpendingForm() {
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode | null>(null);
   const [amountVnd, setAmountVnd] = useState("");
   const [amountKrw, setAmountKrw] = useState("");
-  const [category, setCategory] = useState<SpendingCategory | "">("");
+  const [category, setCategory] = useState<SpendingCategory>("식비");
   const [spentDate, setSpentDate] = useState(today);
   const [memo, setMemo] = useState("");
   const [quote, setQuote] = useState<ExchangeRateQuote | null>(null);
@@ -115,10 +115,6 @@ export function SpendingForm() {
       nextErrors.amount = "사용금액을 입력해 주세요.";
     }
 
-    if (!category) {
-      nextErrors.category = "카테고리를 선택해 주세요.";
-    }
-
     if (!spentDate) {
       nextErrors.spentDate = "소비일자를 선택해 주세요.";
     }
@@ -136,7 +132,7 @@ export function SpendingForm() {
       return;
     }
 
-    if (!activeCurrency || !quote || !category) {
+    if (!activeCurrency || !quote) {
       setSaveState({ type: "error", message: "환율 상태를 확인해 주세요." });
       return;
     }
@@ -235,12 +231,11 @@ export function SpendingForm() {
         <select
           value={category}
           onChange={(event) => {
-            setCategory(event.target.value as SpendingCategory | "");
+            setCategory(event.target.value as SpendingCategory);
             setErrors((prev) => ({ ...prev, category: undefined }));
           }}
           className="h-12 w-full rounded-md border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
         >
-          <option value="">선택</option>
           {SPENDING_CATEGORIES.map((option) => (
             <option key={option} value={option}>
               {option}

@@ -4,11 +4,12 @@ import type { CategorySummary } from "@/types/analytics";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
 export const CATEGORY_COLORS: Record<SpendingCategory, string> = {
-  쇼핑: "#f85f5a",
-  유흥: "#ff9f4a",
-  깨비: "#ffd34f",
-  주거: "#62c96b",
-  기타: "#4fc9c1",
+  식비: "#f85f5a",
+  생활: "#ff9f4a",
+  유흥: "#ffd34f",
+  깨비: "#62c96b",
+  주거: "#4fc9c1",
+  기타: "#5b8def",
 };
 
 export function getTransactionAmount(transaction: CalendarTransaction, currency: CurrencyCode) {

@@ -131,11 +131,11 @@ export function CalendarView() {
               setSelectedDate(null);
               setMonth((current) => addMonths(current, -1));
             }}
-            className="grid h-10 w-10 place-items-center rounded-md bg-white/15"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-white/15"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
-          <label className="text-center">
+          <label className="min-w-0 flex-1 px-3 text-center">
             <span className="block text-xs text-white/75">월도</span>
             <input
               type="month"
@@ -144,7 +144,7 @@ export function CalendarView() {
                 setSelectedDate(null);
                 setMonth(event.target.value);
               }}
-              className="mt-1 w-28 rounded-md border border-white/30 bg-white/10 px-1.5 py-1 text-center text-xs font-semibold text-white outline-none"
+              className="mt-1 h-9 w-full max-w-40 min-w-0 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-[11px] font-semibold leading-none text-white outline-none"
             />
           </label>
           <button
@@ -154,7 +154,7 @@ export function CalendarView() {
               setSelectedDate(null);
               setMonth((current) => addMonths(current, 1));
             }}
-            className="grid h-10 w-10 place-items-center rounded-md bg-white/15"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-white/15"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
