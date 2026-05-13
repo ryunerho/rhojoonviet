@@ -11,6 +11,7 @@ import type { CalendarMonthResponse, CalendarTransaction } from "@/types/calenda
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
+const COLOR_EXCLUDED_CATEGORY: SpendingCategory = "주거";
 
 export function CalendarView() {
   const [month, setMonth] = useState(getCurrentMonthValue);
@@ -70,14 +71,14 @@ export function CalendarView() {
   const monthTotal = sumTransactions(transactions, currency);
   const dailyAverageBasis = useMemo(() => {
     const dailyTotals = Object.values(byDate)
-      .map((dailyTransactions) => sumTransactions(dailyTransactions, currency))
+      .map((dailyTransactions) => sumTransactions(filterColorBasisTransactions(dailyTransactions), currency))
       .filter((total) => total !== "0");
 
     return {
-      monthTotal,
+      monthTotal: sumAmountStrings(dailyTotals),
       activeDateCount: dailyTotals.length,
     };
-  }, [byDate, currency, monthTotal]);
+  }, [byDate, currency]);
 
   async function handleSaveEdit(next: EditTransactionState) {
     if (!editingTransaction) {
@@ -245,9 +246,10 @@ export function CalendarView() {
           {days.map((day) => {
             const dailyTransactions = byDate[day.date] ?? [];
             const dailyTotal = sumTransactions(dailyTransactions, currency);
+            const colorBasisTotal = sumTransactions(filterColorBasisTransactions(dailyTransactions), currency);
             const isSelected = day.date === selectedDate;
             const amountToneClass = getDailyAmountToneClass(
-              dailyTotal,
+              colorBasisTotal,
               dailyAverageBasis.monthTotal,
               dailyAverageBasis.activeDateCount,
             );
@@ -558,6 +560,14 @@ function getTodayDateValue() {
   const day = `${date.getDate()}`.padStart(2, "0");
 
   return `${year}-${month}-${day}`;
+}
+
+function filterColorBasisTransactions(transactions: CalendarTransaction[]) {
+  return transactions.filter((transaction) => transaction.category !== COLOR_EXCLUDED_CATEGORY);
+}
+
+function sumAmountStrings(amounts: string[]) {
+  return amounts.reduce((total, amount) => total + BigInt(amount), BigInt(0)).toString();
 }
 
 function getDailyAmountToneClass(dailyTotal: string, monthTotal: string, activeDateCount: number) {
