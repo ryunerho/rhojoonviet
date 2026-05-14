@@ -1,23 +1,36 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-export function proxy(request: NextRequest) {
+import { SESSION_COOKIE_NAME, validateSessionToken } from "@/lib/auth/session";
+
+export async function proxy(request: NextRequest) {
   const password = process.env.APP_ACCESS_PASSWORD;
+  const secret = process.env.APP_SESSION_SECRET;
+  const pathname = request.nextUrl.pathname;
 
   if (!password) {
     return NextResponse.next();
   }
 
-  if (isAuthorized(request, password)) {
+  if (isPublicPath(pathname)) {
     return NextResponse.next();
   }
 
-  return new NextResponse("인증이 필요합니다.", {
-    status: 401,
-    headers: {
-      "WWW-Authenticate": 'Basic realm="rhojoonviet"',
-      "Cache-Control": "no-store",
-    },
-  });
+  const session = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+
+  if (secret && await validateSessionToken(session, secret)) {
+    return NextResponse.next();
+  }
+
+  const loginUrl = request.nextUrl.clone();
+  loginUrl.pathname = "/login";
+  loginUrl.search = "";
+  loginUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
+
+  if (!secret) {
+    loginUrl.searchParams.set("error", "config");
+  }
+
+  return NextResponse.redirect(loginUrl);
 }
 
 export const config = {
@@ -26,32 +39,10 @@ export const config = {
   ],
 };
 
-function isAuthorized(request: NextRequest, password: string) {
-  const header = request.headers.get("authorization");
-
-  if (!header?.startsWith("Basic ")) {
-    return false;
-  }
-
-  const credentials = decodeBasicAuth(header);
-
-  if (!credentials) {
-    return false;
-  }
-
-  const separatorIndex = credentials.indexOf(":");
-
-  if (separatorIndex === -1) {
-    return false;
-  }
-
-  return credentials.slice(separatorIndex + 1) === password;
-}
-
-function decodeBasicAuth(header: string) {
-  try {
-    return atob(header.slice("Basic ".length));
-  } catch {
-    return null;
-  }
+function isPublicPath(pathname: string) {
+  return pathname === "/login"
+    || pathname === "/api/login"
+    || pathname === "/api/logout"
+    || pathname.startsWith("/_next/")
+    || pathname === "/favicon.ico";
 }
