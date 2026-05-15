@@ -1,10 +1,10 @@
 "use client";
 
 import { Gauge, Save, Zap } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { CurrencyCode } from "@/lib/fx/currency";
-import type { ExchangeRateQuote, ExchangeRateStatus } from "@/lib/fx/exchange-rate";
+import type { ExchangeRateQuote } from "@/lib/fx/exchange-rate";
 import { formatIntegerString } from "@/lib/fx/money";
 import { apiExchangeRateProvider } from "@/lib/fx/api-provider";
 import type { ElectricMeterReading, ElectricReadingsResponse } from "@/types/electric";
@@ -27,7 +27,6 @@ export function ElectricPlaceholder() {
   const [meterValue, setMeterValue] = useState("");
   const [currency, setCurrency] = useState<CurrencyCode>("VND");
   const [quote, setQuote] = useState<ExchangeRateQuote | null>(null);
-  const [rateStatus, setRateStatus] = useState<ExchangeRateStatus>("이상");
   const [data, setData] = useState<ElectricReadingsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -45,13 +44,11 @@ export function ElectricPlaceholder() {
       .then((nextQuote) => {
         if (!ignore) {
           setQuote(nextQuote);
-          setRateStatus(nextQuote.status);
         }
       })
       .catch(() => {
         if (!ignore) {
           setQuote(null);
-          setRateStatus("이상");
         }
       });
 
@@ -115,8 +112,6 @@ export function ElectricPlaceholder() {
       : summary.averageDailyAmountKrw
     : "0";
   const canSave = Boolean(readingDate && meterValue && quote && !saving);
-  const rateLabel = useMemo(() => rateStatus, [rateStatus]);
-  const displayRate = useMemo(() => formatRatePerHundredVnd(quote?.vndToKrw), [quote]);
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -247,20 +242,6 @@ export function ElectricPlaceholder() {
   return (
     <div className="space-y-5">
       <form className="space-y-4" onSubmit={handleSave}>
-        <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-2">
-          <span className="text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
-          <div className="flex items-center gap-2">
-            {displayRate && (
-              <span className="text-xs font-semibold text-[var(--accent-strong)]">
-                {displayRate}
-              </span>
-            )}
-            <span className="rounded-md bg-white px-2 py-1 text-sm font-semibold text-[var(--accent-strong)]">
-              {rateLabel}
-            </span>
-          </div>
-        </div>
-
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
           <label className="block w-full min-w-0">
             <span className="mb-1 block text-sm font-semibold text-slate-900">일자</span>
@@ -337,9 +318,9 @@ export function ElectricPlaceholder() {
           </p>
         )}
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)_minmax(0,0.8fr)] gap-2">
           <Metric label="총 사용량" value={formatMeterDisplay(summary?.totalUsage) || "0"} suffix="kWh" />
-          <Metric label="사용금액" value={formatAmount(displayedTotalAmount, currency)} />
+          <Metric label="사용금액" value={formatAmount(displayedTotalAmount, currency)} compact />
           <Metric label="일평균" value={formatAmount(displayedAverageAmount, currency)} />
         </div>
 
@@ -513,11 +494,26 @@ function CurrencyToggle({
   );
 }
 
-function Metric({ label, value, suffix }: { label: string; value: string; suffix?: string }) {
+function Metric({
+  label,
+  value,
+  suffix,
+  compact = false,
+}: {
+  label: string;
+  value: string;
+  suffix?: string;
+  compact?: boolean;
+}) {
   return (
-    <div className="min-w-0 rounded-md bg-slate-50 px-2 py-3 text-center">
+    <div className="min-w-0 rounded-md bg-slate-50 px-1.5 py-3 text-center">
       <p className="text-[11px] font-semibold text-slate-500">{label}</p>
-      <p className="mt-1 break-words text-sm font-semibold text-slate-950">
+      <p
+        className={[
+          "mt-1 font-semibold text-slate-950",
+          compact ? "overflow-hidden whitespace-nowrap text-[12px] tracking-[-0.01em]" : "break-words text-sm",
+        ].join(" ")}
+      >
         {value}
         {suffix ? <span className="ml-1 text-[10px] text-slate-500">{suffix}</span> : null}
       </p>
@@ -563,18 +559,4 @@ function formatMeterDisplay(value: string | null | undefined) {
   }
 
   return formattedInteger;
-}
-
-function formatRatePerHundredVnd(vndToKrw: string | undefined) {
-  if (!vndToKrw) {
-    return "";
-  }
-
-  const rate = Number(vndToKrw);
-
-  if (!Number.isFinite(rate) || rate <= 0) {
-    return "";
-  }
-
-  return (rate * 100).toFixed(2);
 }
