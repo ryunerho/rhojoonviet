@@ -318,9 +318,9 @@ export function ElectricPlaceholder() {
           </p>
         )}
 
-        <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.4fr)_minmax(0,0.8fr)] gap-2">
+        <div className="grid grid-cols-[minmax(0,0.7fr)_minmax(0,1.45fr)_minmax(0,0.95fr)] gap-2">
           <Metric label="총 사용량" value={formatMeterDisplay(summary?.totalUsage) || "0"} suffix="kWh" />
-          <Metric label="사용금액" value={formatAmount(displayedTotalAmount, currency)} compact />
+          <Metric label="사용금액" value={formatAmount(displayedTotalAmount, currency)} />
           <Metric label="일평균" value={formatAmount(displayedAverageAmount, currency)} />
         </div>
 
@@ -494,26 +494,11 @@ function CurrencyToggle({
   );
 }
 
-function Metric({
-  label,
-  value,
-  suffix,
-  compact = false,
-}: {
-  label: string;
-  value: string;
-  suffix?: string;
-  compact?: boolean;
-}) {
+function Metric({ label, value, suffix }: { label: string; value: string; suffix?: string }) {
   return (
-    <div className="min-w-0 rounded-md bg-slate-50 px-1.5 py-3 text-center">
+    <div className="min-w-0 rounded-md bg-slate-50 px-1 py-3 text-center">
       <p className="text-[11px] font-semibold text-slate-500">{label}</p>
-      <p
-        className={[
-          "mt-1 font-semibold text-slate-950",
-          compact ? "overflow-hidden whitespace-nowrap text-[12px] tracking-[-0.01em]" : "break-words text-sm",
-        ].join(" ")}
-      >
+      <p className="mt-1 overflow-hidden whitespace-nowrap text-[13px] font-semibold tracking-[-0.01em] text-slate-950">
         {value}
         {suffix ? <span className="ml-1 text-[10px] text-slate-500">{suffix}</span> : null}
       </p>
