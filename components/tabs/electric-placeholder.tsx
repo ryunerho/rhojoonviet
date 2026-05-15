@@ -101,6 +101,7 @@ export function ElectricPlaceholder() {
 
   const summary = data?.summary;
   const readings = data?.readings ?? [];
+  const displayedReadings = [...readings].sort((a, b) => b.readingDate.localeCompare(a.readingDate));
   const displayedTotalAmount = summary
     ? currency === "VND"
       ? summary.totalAmountVnd
@@ -349,7 +350,7 @@ export function ElectricPlaceholder() {
           </p>
         ) : (
           <div className="space-y-2">
-            {readings.map((reading) => {
+            {displayedReadings.map((reading) => {
               const isSelected = selectedReadingId === reading.id;
               const isEditing = editingReadingId === reading.id;
               const isMutating = mutatingId === reading.id;
