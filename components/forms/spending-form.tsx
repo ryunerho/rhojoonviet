@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { CurrencyCode } from "@/lib/fx/currency";
 import type { ExchangeRateQuote, ExchangeRateStatus } from "@/lib/fx/exchange-rate";
@@ -30,6 +31,7 @@ const today = () => {
 };
 
 export function SpendingForm() {
+  const savedPopupButtonRef = useRef<HTMLButtonElement>(null);
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode | null>(null);
   const [amountVnd, setAmountVnd] = useState("");
   const [amountKrw, setAmountKrw] = useState("");
@@ -69,6 +71,12 @@ export function SpendingForm() {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (showSavedPopup) {
+      savedPopupButtonRef.current?.focus();
+    }
+  }, [showSavedPopup]);
 
   const inputAmount = activeCurrency === "KRW" ? amountKrw : amountVnd;
   const canSubmit = Boolean(quote) && !saving;
@@ -231,21 +239,35 @@ export function SpendingForm() {
 
       <label className="block w-full min-w-0">
         <span className="mb-1 block text-sm font-semibold text-slate-900">카테고리</span>
-        <select
-          value={category}
-          onChange={(event) => {
-            setCategory(event.target.value as SpendingCategory);
-            setErrors((prev) => ({ ...prev, category: undefined }));
-          }}
-          className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-        >
-          {SPENDING_CATEGORIES.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
+        <div className="relative w-full min-w-0">
+          <select
+            value={category}
+            onChange={(event) => {
+              setCategory(event.target.value as SpendingCategory);
+              setErrors((prev) => ({ ...prev, category: undefined }));
+            }}
+            className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 pr-10 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+          >
+            {SPENDING_CATEGORIES.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
+        </div>
         {errors.category && <p className="mt-1 text-xs font-medium text-red-600">{errors.category}</p>}
+      </label>
+
+      <label className="block w-full min-w-0">
+        <span className="mb-1 block text-sm font-semibold text-slate-900">메모</span>
+        <textarea
+          value={memo}
+          onChange={(event) => setMemo(event.target.value)}
+          rows={3}
+          className="w-full min-w-0 resize-none appearance-none rounded-md border border-slate-300 bg-white px-3 py-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+          placeholder="선택 입력"
+        />
       </label>
 
       <label className="block w-full min-w-0">
@@ -260,17 +282,6 @@ export function SpendingForm() {
           className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
         />
         {errors.spentDate && <p className="mt-1 text-xs font-medium text-red-600">{errors.spentDate}</p>}
-      </label>
-
-      <label className="block w-full min-w-0">
-        <span className="mb-1 block text-sm font-semibold text-slate-900">메모</span>
-        <textarea
-          value={memo}
-          onChange={(event) => setMemo(event.target.value)}
-          rows={3}
-          className="w-full min-w-0 resize-none appearance-none rounded-md border border-slate-300 bg-white px-3 py-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-          placeholder="선택 입력"
-        />
       </label>
 
       <button
@@ -297,6 +308,7 @@ export function SpendingForm() {
     {showSavedPopup && (
       <div className="absolute inset-0 z-40 grid place-items-center bg-slate-950/35 px-8">
         <button
+          ref={savedPopupButtonRef}
           type="button"
           onClick={() => setShowSavedPopup(false)}
           className="w-full rounded-2xl bg-white px-5 py-8 text-center text-xl font-semibold text-slate-950 shadow-2xl"
