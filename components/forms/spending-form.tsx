@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { CurrencyCode } from "@/lib/fx/currency";
@@ -191,6 +191,15 @@ export function SpendingForm() {
     }
   }
 
+  function handleMemoKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key !== "Enter" || event.shiftKey) {
+      return;
+    }
+
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  }
+
   return (
     <>
     <form className="w-full min-w-0 space-y-5" onSubmit={handleSubmit}>
@@ -264,6 +273,7 @@ export function SpendingForm() {
         <textarea
           value={memo}
           onChange={(event) => setMemo(event.target.value)}
+          onKeyDown={handleMemoKeyDown}
           rows={3}
           className="w-full min-w-0 resize-none appearance-none rounded-md border border-slate-300 bg-white px-3 py-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
           placeholder="선택 입력"
@@ -311,9 +321,15 @@ export function SpendingForm() {
           ref={savedPopupButtonRef}
           type="button"
           onClick={() => setShowSavedPopup(false)}
-          className="w-full rounded-2xl bg-white px-5 py-8 text-center text-xl font-semibold text-slate-950 shadow-2xl"
+          className="w-full rounded-3xl bg-white px-5 py-7 text-center shadow-2xl ring-1 ring-emerald-100"
         >
-          저장 완료
+          <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-strong)]">
+            <Check className="h-8 w-8" strokeWidth={3} />
+          </span>
+          <span className="block text-xl font-semibold text-slate-950">저장 완료</span>
+          <span className="mt-2 block text-sm font-medium text-slate-500">
+            소비 내역이 기록되었습니다.
+          </span>
         </button>
       </div>
     )}
