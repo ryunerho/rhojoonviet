@@ -12,6 +12,7 @@ import {
   sanitizeIntegerInput,
 } from "@/lib/fx/money";
 import { apiExchangeRateProvider } from "@/lib/fx/api-provider";
+import { preserveFormattedNumberCaret } from "@/lib/input/caret";
 import { SPENDING_CATEGORIES, type SpendingCategory, type TransactionDraft } from "@/types/transactions";
 
 type FormErrors = Partial<Record<"amount" | "category" | "spentDate", string>>;
@@ -252,7 +253,10 @@ export function SpendingForm() {
               inputMode="numeric"
               value={formattedVnd}
               disabled={activeCurrency === "KRW"}
-              onChange={(event) => handleVndChange(event.target.value)}
+              onChange={(event) => {
+                preserveFormattedNumberCaret(event.currentTarget);
+                handleVndChange(event.currentTarget.value);
+              }}
               className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] disabled:bg-slate-100 disabled:text-slate-500"
               placeholder="0"
             />
@@ -263,7 +267,10 @@ export function SpendingForm() {
               inputMode="numeric"
               value={formattedKrw}
               disabled={activeCurrency === "VND"}
-              onChange={(event) => handleKrwChange(event.target.value)}
+              onChange={(event) => {
+                preserveFormattedNumberCaret(event.currentTarget);
+                handleKrwChange(event.currentTarget.value);
+              }}
               className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-base font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] disabled:bg-slate-100 disabled:text-slate-500"
               placeholder="0"
             />

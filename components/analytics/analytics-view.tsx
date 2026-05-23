@@ -11,6 +11,7 @@ import {
 import { addMonths, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { convertKrwToVnd, convertVndToKrw, formatIntegerAmount, sanitizeIntegerInput } from "@/lib/fx/money";
+import { preserveFormattedNumberCaret } from "@/lib/input/caret";
 import type { AnalyticsResponse, CategorySummary } from "@/types/analytics";
 import type { CalendarTransaction } from "@/types/calendar";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
@@ -484,7 +485,10 @@ function EditTransactionSheet({
                   inputMode="numeric"
                   value={formatIntegerAmount(form.amountVnd)}
                   disabled={form.activeCurrency === "KRW"}
-                  onChange={(event) => handleVndChange(event.target.value)}
+                  onChange={(event) => {
+                    preserveFormattedNumberCaret(event.currentTarget);
+                    handleVndChange(event.currentTarget.value);
+                  }}
                   className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold outline-none focus:border-[var(--accent)] disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </label>
@@ -494,7 +498,10 @@ function EditTransactionSheet({
                   inputMode="numeric"
                   value={formatIntegerAmount(form.amountKrw)}
                   disabled={form.activeCurrency === "VND"}
-                  onChange={(event) => handleKrwChange(event.target.value)}
+                  onChange={(event) => {
+                    preserveFormattedNumberCaret(event.currentTarget);
+                    handleKrwChange(event.currentTarget.value);
+                  }}
                   className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold outline-none focus:border-[var(--accent)] disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </label>

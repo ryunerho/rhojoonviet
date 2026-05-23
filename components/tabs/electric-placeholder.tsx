@@ -7,6 +7,7 @@ import type { CurrencyCode } from "@/lib/fx/currency";
 import type { ExchangeRateQuote } from "@/lib/fx/exchange-rate";
 import { formatIntegerString } from "@/lib/fx/money";
 import { apiExchangeRateProvider } from "@/lib/fx/api-provider";
+import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 import type { ElectricMeterReading, ElectricReadingsResponse } from "@/types/electric";
 
 type SaveState =
@@ -263,7 +264,8 @@ export function ElectricPlaceholder() {
               inputMode="decimal"
               value={formatMeterDisplay(meterValue)}
               onChange={(event) => {
-                setMeterValue(sanitizeMeterInput(event.target.value));
+                preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
+                setMeterValue(sanitizeMeterInput(event.currentTarget.value));
                 setSaveState({ type: "idle", message: "" });
               }}
               className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-1.5 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
@@ -406,7 +408,8 @@ export function ElectricPlaceholder() {
                               inputMode="decimal"
                               value={formatMeterDisplay(editMeterValue)}
                               onChange={(event) => {
-                                setEditMeterValue(sanitizeMeterInput(event.target.value));
+                                preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
+                                setEditMeterValue(sanitizeMeterInput(event.currentTarget.value));
                                 setSaveState({ type: "idle", message: "" });
                               }}
                               className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
