@@ -32,6 +32,15 @@ const today = () => {
 
 export function SpendingForm() {
   const savedPopupButtonRef = useRef<HTMLButtonElement>(null);
+  const latestAmountRef = useRef<{
+    activeCurrency: CurrencyCode | null;
+    amountVnd: string;
+    amountKrw: string;
+  }>({
+    activeCurrency: null,
+    amountVnd: "",
+    amountKrw: "",
+  });
   const [activeCurrency, setActiveCurrency] = useState<CurrencyCode | null>(null);
   const [amountVnd, setAmountVnd] = useState("");
   const [amountKrw, setAmountKrw] = useState("");
@@ -46,6 +55,14 @@ export function SpendingForm() {
   const [showSavedPopup, setShowSavedPopup] = useState(false);
 
   useEffect(() => {
+    latestAmountRef.current = {
+      activeCurrency,
+      amountVnd,
+      amountKrw,
+    };
+  }, [activeCurrency, amountVnd, amountKrw]);
+
+  useEffect(() => {
     let isMounted = true;
 
     apiExchangeRateProvider
@@ -57,6 +74,15 @@ export function SpendingForm() {
 
         setQuote(nextQuote);
         setRateStatus(nextQuote.status);
+
+        const latestAmount = latestAmountRef.current;
+        if (latestAmount.activeCurrency === "VND" && latestAmount.amountVnd) {
+          setAmountKrw(convertVndToKrw(latestAmount.amountVnd, nextQuote.vndToKrw));
+        }
+
+        if (latestAmount.activeCurrency === "KRW" && latestAmount.amountKrw) {
+          setAmountVnd(convertKrwToVnd(latestAmount.amountKrw, nextQuote.vndToKrw));
+        }
       })
       .catch(() => {
         if (!isMounted) {
