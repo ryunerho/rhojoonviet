@@ -381,7 +381,7 @@ export function ElectricPlaceholder() {
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div className="rounded-md bg-slate-50 px-2 py-2">
-                        <p className="text-slate-500">당일금액</p>
+                        <p className="text-slate-500">일평균금액</p>
                         <p className="mt-1 font-semibold text-slate-950">
                           {formatAmount(currency === "VND" ? reading.dailyAmountVnd : reading.dailyAmountKrw, currency)}
                         </p>

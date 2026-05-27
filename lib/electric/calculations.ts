@@ -132,7 +132,13 @@ function mapReading(
   const previousMeter = previousRow ? parseMeterToCenti(previousRow.meter_value.toString()) : currentMeter;
   const dailyUsageCenti = currentMeter - previousMeter;
   const cumulativeUsageCenti = baseMeter === null ? BigInt(0) : currentMeter - baseMeter;
-  const dailyAmountVnd = calculateAmountVnd(dailyUsageCenti, row.rate_vnd_per_unit.toString());
+  const dailyAmountVnd = previousRow
+    ? calculateAverageAmountVnd(
+      dailyUsageCenti,
+      row.rate_vnd_per_unit.toString(),
+      diffDays(previousRow.reading_date, row.reading_date),
+    )
+    : "0";
   const cumulativeAmountVnd = baseMeter === null
     ? "0"
     : calculateAmountVnd(cumulativeUsageCenti, row.rate_vnd_per_unit.toString());
@@ -160,6 +166,13 @@ function calculateAmountVnd(usageCenti: bigint, rateVndPerUnit: string) {
   const amount = roundDivide(usageCenti * BigInt(normalizedRate || "0"), CENTI_SCALE);
 
   return amount.toString();
+}
+
+function calculateAverageAmountVnd(usageCenti: bigint, rateVndPerUnit: string, elapsedDays: number) {
+  const amountVnd = BigInt(calculateAmountVnd(usageCenti, rateVndPerUnit));
+  const safeElapsedDays = Math.max(1, elapsedDays);
+
+  return roundDivide(amountVnd, BigInt(safeElapsedDays)).toString();
 }
 
 function formatUsage(value: bigint) {

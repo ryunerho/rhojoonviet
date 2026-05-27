@@ -33,6 +33,7 @@ const today = () => {
 
 export function SpendingForm() {
   const savedPopupButtonRef = useRef<HTMLButtonElement>(null);
+  const submitLockedRef = useRef(false);
   const latestAmountRef = useRef<{
     activeCurrency: CurrencyCode | null;
     amountVnd: string;
@@ -161,14 +162,22 @@ export function SpendingForm() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (submitLockedRef.current || saving) {
+      return;
+    }
+
+    submitLockedRef.current = true;
     setSaveState({ type: "idle", message: "" });
 
     if (!validateForm()) {
+      submitLockedRef.current = false;
       setSaveState({ type: "error", message: "필수값을 확인해 주세요." });
       return;
     }
 
     if (!activeCurrency || !quote) {
+      submitLockedRef.current = false;
       setSaveState({ type: "error", message: "환율 상태를 확인해 주세요." });
       return;
     }
@@ -215,6 +224,7 @@ export function SpendingForm() {
       });
     } finally {
       setSaving(false);
+      submitLockedRef.current = false;
     }
   }
 
