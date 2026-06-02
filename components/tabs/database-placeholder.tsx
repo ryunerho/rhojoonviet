@@ -1,8 +1,10 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Search, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { formatIntegerString } from "@/lib/fx/money";
+import type { CalendarTransaction } from "@/types/calendar";
 import type { DbExcelCommitResponse, DbExcelPreviewResponse, DbExcelScope } from "@/types/db-excel";
 
 type StatusState =
@@ -14,6 +16,11 @@ type StatusState =
       type: "success" | "error" | "info";
       message: string;
     };
+
+type TransactionSearchResponse = {
+  transactions: CalendarTransaction[];
+  supabaseConfigured: boolean;
+};
 
 const today = () => {
   const date = new Date();
@@ -45,6 +52,11 @@ export function DatabasePlaceholder() {
   const [previewing, setPreviewing] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [status, setStatus] = useState<StatusState>({ type: "idle", message: "" });
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<CalendarTransaction[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchSubmitted, setSearchSubmitted] = useState(false);
+  const [searchStatus, setSearchStatus] = useState<StatusState>({ type: "idle", message: "" });
 
   const rangeError = useMemo(() => {
     if (scope === "all") {
@@ -228,6 +240,50 @@ export function DatabasePlaceholder() {
     setPreview(null);
     setConfirmed(false);
     setStatus({ type: "idle", message: "" });
+  }
+
+  async function handleSearch(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const keyword = searchQuery.trim();
+    setSearchSubmitted(false);
+    setSearchStatus({ type: "idle", message: "" });
+
+    if (!keyword) {
+      setSearchResults([]);
+      setSearchStatus({ type: "error", message: "검색어를 입력해 주세요." });
+      return;
+    }
+
+    setSearching(true);
+
+    try {
+      const params = new URLSearchParams({ memo: keyword });
+      const response = await fetch(`/api/transactions/search?${params.toString()}`, {
+        cache: "no-store",
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json()) as { error?: string };
+        throw new Error(payload.error ?? "검색에 실패했습니다.");
+      }
+
+      const payload = (await response.json()) as TransactionSearchResponse;
+      setSearchResults(payload.transactions);
+      setSearchSubmitted(true);
+
+      if (!payload.supabaseConfigured) {
+        setSearchStatus({ type: "error", message: "Supabase 환경변수가 없어 검색할 수 없습니다." });
+      }
+    } catch (error) {
+      setSearchResults([]);
+      setSearchStatus({
+        type: "error",
+        message: error instanceof Error ? error.message : "검색에 실패했습니다.",
+      });
+    } finally {
+      setSearching(false);
+    }
   }
 
   return (
@@ -422,6 +478,85 @@ export function DatabasePlaceholder() {
           </button>
         </section>
       )}
+
+      <section className="space-y-3 border-t border-slate-100 pt-4">
+        <div>
+          <p className="font-semibold text-slate-950">메모 검색</p>
+          <p className="mt-1 text-xs leading-5 text-slate-500">
+            transactions의 memo에 포함된 단어를 기준으로 최대 50건까지 검색합니다.
+          </p>
+        </div>
+
+        <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={handleSearch}>
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => {
+              setSearchQuery(event.target.value);
+              setSearchStatus({ type: "idle", message: "" });
+            }}
+            className="h-11 min-w-0 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+            placeholder="메모 검색"
+          />
+          <button
+            type="submit"
+            disabled={searching}
+            className="flex h-11 items-center justify-center gap-1.5 rounded-md bg-slate-950 px-3 text-sm font-semibold text-white transition disabled:bg-slate-300 disabled:text-slate-500"
+          >
+            <Search className="h-4 w-4" />
+            {searching ? "검색 중" : "검색"}
+          </button>
+        </form>
+
+        {searchStatus.message && (
+          <div
+            role="status"
+            className={[
+              "flex gap-2 rounded-md px-3 py-2 text-xs font-semibold leading-5",
+              searchStatus.type === "success" ? "bg-emerald-50 text-emerald-700" : "",
+              searchStatus.type === "error" ? "bg-red-50 text-red-700" : "",
+              searchStatus.type === "info" ? "bg-amber-50 text-amber-700" : "",
+            ].join(" ")}
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{searchStatus.message}</span>
+          </div>
+        )}
+
+        {searching && (
+          <p className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
+            검색 중입니다.
+          </p>
+        )}
+
+        {searchSubmitted && !searching && searchResults.length === 0 && !searchStatus.message && (
+          <p className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
+            검색 결과가 없습니다.
+          </p>
+        )}
+
+        {searchResults.length > 0 && (
+          <div className="space-y-2">
+            {searchResults.map((transaction) => (
+              <article key={transaction.id} className="rounded-md border border-slate-200 bg-white p-3">
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-950">{transaction.spentDate}</p>
+                    <p className="mt-0.5 text-xs font-medium text-slate-500">{transaction.category}</p>
+                  </div>
+                  <div className="shrink-0 text-right text-xs font-semibold text-slate-700">
+                    <p>{formatIntegerString(transaction.amountVnd)} VND</p>
+                    <p className="mt-0.5">{formatIntegerString(transaction.amountKrw)} KRW</p>
+                  </div>
+                </div>
+                <p className="break-words rounded-md bg-slate-50 px-2 py-2 text-xs leading-5 text-slate-600">
+                  {transaction.memo}
+                </p>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
