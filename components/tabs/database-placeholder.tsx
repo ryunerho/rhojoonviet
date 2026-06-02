@@ -1,11 +1,20 @@
 "use client";
 
-import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Search, Upload } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Search, Upload, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { formatIntegerString } from "@/lib/fx/money";
+import type { CurrencyCode } from "@/lib/fx/currency";
+import {
+  convertKrwToVnd,
+  convertVndToKrw,
+  formatIntegerAmount,
+  formatIntegerString,
+  sanitizeIntegerInput,
+} from "@/lib/fx/money";
+import { preserveFormattedNumberCaret } from "@/lib/input/caret";
 import type { CalendarTransaction } from "@/types/calendar";
 import type { DbExcelCommitResponse, DbExcelPreviewResponse, DbExcelScope } from "@/types/db-excel";
+import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
 type StatusState =
   | {
@@ -20,6 +29,15 @@ type StatusState =
 type TransactionSearchResponse = {
   transactions: CalendarTransaction[];
   supabaseConfigured: boolean;
+};
+
+type EditTransactionState = {
+  spentDate: string;
+  category: SpendingCategory;
+  amountVnd: string;
+  amountKrw: string;
+  activeCurrency: CurrencyCode | null;
+  memo: string;
 };
 
 const today = () => {
@@ -57,6 +75,9 @@ export function DatabasePlaceholder() {
   const [searching, setSearching] = useState(false);
   const [searchSubmitted, setSearchSubmitted] = useState(false);
   const [searchStatus, setSearchStatus] = useState<StatusState>({ type: "idle", message: "" });
+  const [editingTransaction, setEditingTransaction] = useState<CalendarTransaction | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editDeleting, setEditDeleting] = useState(false);
 
   const rangeError = useMemo(() => {
     if (scope === "all") {
@@ -258,23 +279,7 @@ export function DatabasePlaceholder() {
     setSearching(true);
 
     try {
-      const params = new URLSearchParams({ memo: keyword });
-      const response = await fetch(`/api/transactions/search?${params.toString()}`, {
-        cache: "no-store",
-      });
-
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error ?? "검색에 실패했습니다.");
-      }
-
-      const payload = (await response.json()) as TransactionSearchResponse;
-      setSearchResults(payload.transactions);
-      setSearchSubmitted(true);
-
-      if (!payload.supabaseConfigured) {
-        setSearchStatus({ type: "error", message: "Supabase 환경변수가 없어 검색할 수 없습니다." });
-      }
+      await refreshSearchResults(keyword);
     } catch (error) {
       setSearchResults([]);
       setSearchStatus({
@@ -283,6 +288,112 @@ export function DatabasePlaceholder() {
       });
     } finally {
       setSearching(false);
+    }
+  }
+
+  async function refreshSearchResults(keyword = searchQuery.trim()) {
+    const payload = await fetchSearchResults(keyword);
+    setSearchResults(payload.transactions);
+    setSearchSubmitted(true);
+
+    if (!payload.supabaseConfigured) {
+      setSearchStatus({ type: "error", message: "Supabase 환경변수가 없어 검색할 수 없습니다." });
+    }
+  }
+
+  async function fetchSearchResults(keyword: string) {
+    const params = new URLSearchParams({ memo: keyword });
+    const response = await fetch(`/api/transactions/search?${params.toString()}`, {
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json()) as { error?: string };
+      throw new Error(payload.error ?? "검색에 실패했습니다.");
+    }
+
+    return (await response.json()) as TransactionSearchResponse;
+  }
+
+  async function handleSaveEdit(next: EditTransactionState) {
+    if (!editingTransaction || !next.activeCurrency) {
+      return;
+    }
+
+    setSearchStatus({ type: "idle", message: "" });
+    setEditSaving(true);
+
+    try {
+      const response = await fetch(`/api/transactions/${editingTransaction.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          spentDate: next.spentDate,
+          category: next.category,
+          amountVnd: sanitizeIntegerInput(next.amountVnd),
+          amountKrw: sanitizeIntegerInput(next.amountKrw),
+          inputCurrency: next.activeCurrency,
+          inputAmount: next.activeCurrency === "VND"
+            ? sanitizeIntegerInput(next.amountVnd)
+            : sanitizeIntegerInput(next.amountKrw),
+          memo: next.memo.trim() || null,
+        }),
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json()) as { error?: string };
+        throw new Error(payload.error ?? "수정에 실패했습니다.");
+      }
+
+      setEditingTransaction(null);
+      await refreshSearchResults();
+      setSearchStatus({ type: "success", message: "검색 결과를 갱신했습니다." });
+    } catch (error) {
+      setSearchStatus({
+        type: "error",
+        message: error instanceof Error ? error.message : "수정에 실패했습니다.",
+      });
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  async function handleDeleteEdit() {
+    if (!editingTransaction) {
+      return;
+    }
+
+    const confirmedDelete = window.confirm("정말 삭제하시겠습니까?");
+
+    if (!confirmedDelete) {
+      return;
+    }
+
+    setSearchStatus({ type: "idle", message: "" });
+    setEditDeleting(true);
+
+    try {
+      const response = await fetch(`/api/transactions/${editingTransaction.id}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json()) as { error?: string };
+        throw new Error(payload.error ?? "삭제에 실패했습니다.");
+      }
+
+      setEditingTransaction(null);
+      await refreshSearchResults();
+      setSearchStatus({ type: "success", message: "항목을 삭제하고 검색 결과를 갱신했습니다." });
+    } catch (error) {
+      setSearchStatus({
+        type: "error",
+        message: error instanceof Error ? error.message : "삭제에 실패했습니다.",
+      });
+    } finally {
+      setEditDeleting(false);
     }
   }
 
@@ -538,7 +649,15 @@ export function DatabasePlaceholder() {
         {searchResults.length > 0 && (
           <div className="space-y-2">
             {searchResults.map((transaction) => (
-              <article key={transaction.id} className="rounded-md border border-slate-200 bg-white p-3">
+              <button
+                key={transaction.id}
+                type="button"
+                onClick={() => {
+                  setEditingTransaction(transaction);
+                  setSearchStatus({ type: "idle", message: "" });
+                }}
+                className="block w-full rounded-md border border-slate-200 bg-white p-3 text-left transition hover:border-[var(--accent)] hover:bg-slate-50 focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              >
                 <div className="mb-2 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-slate-950">{transaction.spentDate}</p>
@@ -552,11 +671,22 @@ export function DatabasePlaceholder() {
                 <p className="break-words rounded-md bg-slate-50 px-2 py-2 text-xs leading-5 text-slate-600">
                   {transaction.memo}
                 </p>
-              </article>
+              </button>
             ))}
           </div>
         )}
       </section>
+
+      {editingTransaction && (
+        <EditTransactionSheet
+          transaction={editingTransaction}
+          saving={editSaving}
+          deleting={editDeleting}
+          onClose={() => setEditingTransaction(null)}
+          onSave={handleSaveEdit}
+          onDelete={handleDeleteEdit}
+        />
+      )}
     </div>
   );
 }
@@ -566,6 +696,164 @@ function Metric({ label, value }: { label: string; value: number }) {
     <div className="rounded-md bg-white px-3 py-2">
       <p className="text-slate-500">{label}</p>
       <p className="mt-1 text-lg font-semibold text-slate-950">{value.toLocaleString("en-US")}</p>
+    </div>
+  );
+}
+
+function EditTransactionSheet({
+  transaction,
+  saving,
+  deleting,
+  onClose,
+  onSave,
+  onDelete,
+}: {
+  transaction: CalendarTransaction;
+  saving: boolean;
+  deleting: boolean;
+  onClose: () => void;
+  onSave: (next: EditTransactionState) => void;
+  onDelete: () => void;
+}) {
+  const [form, setForm] = useState<EditTransactionState>({
+    spentDate: transaction.spentDate,
+    category: transaction.category,
+    amountVnd: transaction.amountVnd,
+    amountKrw: transaction.amountKrw,
+    activeCurrency: transaction.inputCurrency,
+    memo: transaction.memo ?? "",
+  });
+
+  function handleVndChange(value: string) {
+    const nextAmount = sanitizeIntegerInput(value);
+
+    setForm((prev) => ({
+      ...prev,
+      amountVnd: nextAmount,
+      amountKrw: nextAmount ? convertVndToKrw(nextAmount, transaction.vndToKrw) : "",
+      activeCurrency: nextAmount ? "VND" : null,
+    }));
+  }
+
+  function handleKrwChange(value: string) {
+    const nextAmount = sanitizeIntegerInput(value);
+
+    setForm((prev) => ({
+      ...prev,
+      amountVnd: nextAmount ? convertKrwToVnd(nextAmount, transaction.vndToKrw) : "",
+      amountKrw: nextAmount,
+      activeCurrency: nextAmount ? "KRW" : null,
+    }));
+  }
+
+  return (
+    <div className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
+      <div className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <p className="text-xs font-semibold text-[var(--accent-strong)]">소비 수정</p>
+            <h2 className="text-xl font-semibold text-slate-950">{transaction.spentDate}</h2>
+          </div>
+          <button
+            type="button"
+            aria-label="닫기"
+            onClick={onClose}
+            className="grid h-9 w-9 place-items-center rounded-md bg-slate-100 text-slate-600"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <label className="block w-full min-w-0">
+            <span className="mb-1 block text-xs font-semibold text-slate-600">카테고리</span>
+            <select
+              value={form.category}
+              onChange={(event) =>
+                setForm((prev) => ({ ...prev, category: event.target.value as SpendingCategory }))
+              }
+              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--accent)]"
+            >
+              {SPENDING_CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {category}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <fieldset className="space-y-2">
+            <legend className="text-xs font-semibold text-slate-600">금액</legend>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block w-full min-w-0">
+                <span className="mb-1 block text-xs font-medium text-slate-500">VND</span>
+                <input
+                  inputMode="numeric"
+                  value={formatIntegerAmount(form.amountVnd)}
+                  disabled={form.activeCurrency === "KRW"}
+                  onChange={(event) => {
+                    preserveFormattedNumberCaret(event.currentTarget);
+                    handleVndChange(event.currentTarget.value);
+                  }}
+                  className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold outline-none focus:border-[var(--accent)] disabled:bg-slate-100 disabled:text-slate-500"
+                />
+              </label>
+              <label className="block w-full min-w-0">
+                <span className="mb-1 block text-xs font-medium text-slate-500">KRW</span>
+                <input
+                  inputMode="numeric"
+                  value={formatIntegerAmount(form.amountKrw)}
+                  disabled={form.activeCurrency === "VND"}
+                  onChange={(event) => {
+                    preserveFormattedNumberCaret(event.currentTarget);
+                    handleKrwChange(event.currentTarget.value);
+                  }}
+                  className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold outline-none focus:border-[var(--accent)] disabled:bg-slate-100 disabled:text-slate-500"
+                />
+              </label>
+            </div>
+          </fieldset>
+
+          <label className="block w-full min-w-0">
+            <span className="mb-1 block text-xs font-semibold text-slate-600">소비일자</span>
+            <input
+              type="date"
+              value={form.spentDate}
+              onChange={(event) => setForm((prev) => ({ ...prev, spentDate: event.target.value }))}
+              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--accent)]"
+            />
+          </label>
+
+          <label className="block w-full min-w-0">
+            <span className="mb-1 block text-xs font-semibold text-slate-600">메모</span>
+            <textarea
+              rows={3}
+              value={form.memo}
+              onChange={(event) => setForm((prev) => ({ ...prev, memo: event.target.value }))}
+              className="w-full min-w-0 resize-none appearance-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            />
+          </label>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={saving || deleting || !form.activeCurrency || !form.amountVnd || !form.amountKrw || !form.spentDate}
+            onClick={() => onSave(form)}
+            className="h-11 w-full rounded-md bg-[var(--accent)] text-sm font-semibold text-white disabled:bg-slate-300 disabled:text-slate-500"
+          >
+            {saving ? "저장 중" : "수정 저장"}
+          </button>
+          <button
+            type="button"
+            disabled={saving || deleting}
+            onClick={onDelete}
+            className="h-11 w-full rounded-md bg-red-50 text-sm font-semibold text-red-600 disabled:bg-slate-100 disabled:text-slate-400"
+          >
+            {deleting ? "삭제 중" : "항목 삭제"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
