@@ -62,6 +62,7 @@ export function SpendingForm() {
   const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
   const [showSavedPopup, setShowSavedPopup] = useState(false);
   const [fxAmountVnd, setFxAmountVnd] = useState("");
+  const [currentRate, setCurrentRate] = useState("");
   const [expectedRate, setExpectedRate] = useState("");
 
   useEffect(() => {
@@ -84,6 +85,7 @@ export function SpendingForm() {
 
         setQuote(nextQuote);
         setRateStatus(nextQuote.status);
+        setCurrentRate(formatRatePerHundredVnd(nextQuote.vndToKrw));
 
         const latestAmount = latestAmountRef.current;
         if (latestAmount.activeCurrency === "VND" && latestAmount.amountVnd) {
@@ -101,6 +103,7 @@ export function SpendingForm() {
 
         setQuote(null);
         setRateStatus("이상");
+        setCurrentRate("");
       });
 
     return () => {
@@ -122,8 +125,8 @@ export function SpendingForm() {
   const displayRate = useMemo(() => formatRatePerHundredVnd(quote?.vndToKrw), [quote]);
   const formattedFxAmountVnd = useMemo(() => formatIntegerAmount(fxAmountVnd), [fxAmountVnd]);
   const exchangeGainLoss = useMemo(
-    () => calculateExchangeGainLoss(fxAmountVnd, displayRate, expectedRate),
-    [displayRate, expectedRate, fxAmountVnd],
+    () => calculateExchangeGainLoss(fxAmountVnd, currentRate, expectedRate),
+    [currentRate, expectedRate, fxAmountVnd],
   );
   const exchangeSectionTitle = exchangeGainLoss.type === "gain"
     ? "환차익 계산"
@@ -391,9 +394,16 @@ export function SpendingForm() {
           <label className="block min-w-0">
             <span className="mb-1 block text-xs font-medium text-slate-500">현재 환율</span>
             <input
-              value={displayRate}
-              readOnly
-              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-200 bg-slate-100 px-2 text-sm font-semibold text-slate-500 outline-none"
+              inputMode="decimal"
+              value={currentRate}
+              onFocus={(event) => moveCaretToEnd(event.currentTarget)}
+              onClick={(event) => moveCaretToEnd(event.currentTarget)}
+              onPointerUp={(event) => moveCaretToEnd(event.currentTarget)}
+              onChange={(event) => {
+                preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
+                setCurrentRate(sanitizeRatePerHundredInput(event.currentTarget.value));
+              }}
+              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
               placeholder="0.00"
               aria-label="현재 환율"
             />
@@ -504,14 +514,27 @@ function calculateExchangeGainLoss(
   }
 
   const result = Math.round((amount * (currentRate - expectedRate)) / 100);
+  const display = `${formatIntegerString(Math.abs(result))} KRW`;
 
   if (result > 0) {
-    return { type: "gain", display: `+${formatIntegerString(result)} KRW` };
+    return { type: "gain", display };
   }
 
   if (result < 0) {
-    return { type: "loss", display: `${formatIntegerString(result)} KRW` };
+    return { type: "loss", display };
   }
 
   return { type: "neutral", display: "0 KRW" };
+}
+
+function moveCaretToEnd(input: HTMLInputElement) {
+  requestAnimationFrame(() => {
+    const position = input.value.length;
+
+    try {
+      input.setSelectionRange(position, position);
+    } catch {
+      // Some mobile browsers can reject selection updates for transient input states.
+    }
+  });
 }
