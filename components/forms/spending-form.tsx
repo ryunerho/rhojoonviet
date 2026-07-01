@@ -85,7 +85,9 @@ export function SpendingForm() {
 
         setQuote(nextQuote);
         setRateStatus(nextQuote.status);
-        setCurrentRate(formatRatePerHundredVnd(nextQuote.vndToKrw));
+        const nextDisplayRate = formatRatePerHundredVnd(nextQuote.vndToKrw);
+        setCurrentRate(nextDisplayRate);
+        setExpectedRate(formatExpectedRatePerHundredVnd(nextDisplayRate));
 
         const latestAmount = latestAmountRef.current;
         if (latestAmount.activeCurrency === "VND" && latestAmount.amountVnd) {
@@ -104,6 +106,7 @@ export function SpendingForm() {
         setQuote(null);
         setRateStatus("이상");
         setCurrentRate("");
+        setExpectedRate("");
       });
 
     return () => {
@@ -138,6 +141,7 @@ export function SpendingForm() {
     : exchangeGainLoss.type === "loss"
       ? "KRW 환차손"
       : "KRW 환차익/손";
+  const exchangeResultInputClass = getExchangeResultInputClass(exchangeGainLoss.type);
 
   function handleVndChange(value: string) {
     const nextAmount = sanitizeIntegerInput(value);
@@ -384,7 +388,7 @@ export function SpendingForm() {
             <input
               value={exchangeGainLoss.display}
               readOnly
-              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-200 bg-slate-100 px-2 text-sm font-semibold text-slate-500 outline-none"
+              className={exchangeResultInputClass}
               aria-label="KRW 환차익 또는 환차손"
             />
           </label>
@@ -414,6 +418,9 @@ export function SpendingForm() {
             <input
               inputMode="decimal"
               value={expectedRate}
+              onFocus={(event) => moveCaretToEnd(event.currentTarget)}
+              onClick={(event) => moveCaretToEnd(event.currentTarget)}
+              onPointerUp={(event) => moveCaretToEnd(event.currentTarget)}
               onChange={(event) => {
                 preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
                 setExpectedRate(sanitizeRatePerHundredInput(event.currentTarget.value));
@@ -474,6 +481,16 @@ function formatRatePerHundredVnd(vndToKrw: string | undefined) {
   return (rate * 100).toFixed(2);
 }
 
+function formatExpectedRatePerHundredVnd(currentRatePerHundredVnd: string) {
+  const rate = Number(currentRatePerHundredVnd);
+
+  if (!Number.isFinite(rate) || rate <= 0) {
+    return "";
+  }
+
+  return Math.max(0, rate - 0.02).toFixed(2);
+}
+
 function sanitizeRatePerHundredInput(value: string) {
   const normalized = value.replace(/[^\d.]/g, "");
 
@@ -525,6 +542,20 @@ function calculateExchangeGainLoss(
   }
 
   return { type: "neutral", display: "0 KRW" };
+}
+
+function getExchangeResultInputClass(type: ExchangeGainLossResult["type"]) {
+  const baseClass = "h-11 w-full min-w-0 appearance-none rounded-md border px-2 text-sm font-semibold outline-none";
+
+  if (type === "gain") {
+    return `${baseClass} border-emerald-200 bg-emerald-50 text-emerald-700`;
+  }
+
+  if (type === "loss") {
+    return `${baseClass} border-red-200 bg-red-50 text-red-700`;
+  }
+
+  return `${baseClass} border-slate-200 bg-slate-100 text-slate-500`;
 }
 
 function moveCaretToEnd(input: HTMLInputElement) {
