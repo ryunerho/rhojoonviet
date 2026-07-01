@@ -9,10 +9,11 @@ import {
   convertKrwToVnd,
   convertVndToKrw,
   formatIntegerAmount,
+  formatIntegerString,
   sanitizeIntegerInput,
 } from "@/lib/fx/money";
 import { apiExchangeRateProvider } from "@/lib/fx/api-provider";
-import { preserveFormattedNumberCaret } from "@/lib/input/caret";
+import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 import { SPENDING_CATEGORIES, type SpendingCategory, type TransactionDraft } from "@/types/transactions";
 
 type FormErrors = Partial<Record<"amount" | "category" | "spentDate", string>>;
@@ -55,6 +56,8 @@ export function SpendingForm() {
   const [saving, setSaving] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
   const [showSavedPopup, setShowSavedPopup] = useState(false);
+  const [fxAmountVnd, setFxAmountVnd] = useState("");
+  const [expectedRate, setExpectedRate] = useState("");
 
   useEffect(() => {
     latestAmountRef.current = {
@@ -112,6 +115,11 @@ export function SpendingForm() {
   const formattedVnd = useMemo(() => formatIntegerAmount(amountVnd), [amountVnd]);
   const formattedKrw = useMemo(() => formatIntegerAmount(amountKrw), [amountKrw]);
   const displayRate = useMemo(() => formatRatePerHundredVnd(quote?.vndToKrw), [quote]);
+  const formattedFxAmountVnd = useMemo(() => formatIntegerAmount(fxAmountVnd), [fxAmountVnd]);
+  const exchangeGainLoss = useMemo(
+    () => formatExchangeGainLoss(fxAmountVnd, displayRate, expectedRate),
+    [displayRate, expectedRate, fxAmountVnd],
+  );
 
   function handleVndChange(value: string) {
     const nextAmount = sanitizeIntegerInput(value);
@@ -228,32 +236,9 @@ export function SpendingForm() {
     }
   }
 
-  function handleMemoKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key !== "Enter" || event.shiftKey) {
-      return;
-    }
-
-    event.preventDefault();
-    event.currentTarget.form?.requestSubmit();
-  }
-
   return (
     <>
     <form className="w-full min-w-0 space-y-5" onSubmit={handleSubmit}>
-      <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-2">
-        <span className="text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
-        <div className="flex items-center gap-2">
-          {displayRate && (
-            <span className="text-xs font-semibold text-[var(--accent-strong)]">
-              {displayRate}
-            </span>
-          )}
-          <span className="rounded-md bg-white px-2 py-1 text-sm font-semibold text-[var(--accent-strong)]">
-            {rateStatus}
-          </span>
-        </div>
-      </div>
-
       <fieldset className="space-y-3">
         <legend className="text-sm font-semibold text-slate-900">사용금액</legend>
         <div className="grid grid-cols-2 gap-3">
@@ -313,12 +298,11 @@ export function SpendingForm() {
 
       <label className="block w-full min-w-0">
         <span className="mb-1 block text-sm font-semibold text-slate-900">메모</span>
-        <textarea
+        <input
+          type="text"
           value={memo}
           onChange={(event) => setMemo(event.target.value)}
-          onKeyDown={handleMemoKeyDown}
-          rows={3}
-          className="w-full min-w-0 resize-none appearance-none rounded-md border border-slate-300 bg-white px-3 py-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+          className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
           placeholder="선택 입력"
         />
       </label>
@@ -344,6 +328,77 @@ export function SpendingForm() {
       >
         {saving ? "저장 중" : "저장"}
       </button>
+
+      <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-2">
+        <span className="text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
+        <div className="flex items-center gap-2">
+          {displayRate && (
+            <span className="text-xs font-semibold text-[var(--accent-strong)]">
+              {displayRate}
+            </span>
+          )}
+          <span className="rounded-md bg-white px-2 py-1 text-sm font-semibold text-[var(--accent-strong)]">
+            {rateStatus}
+          </span>
+        </div>
+      </div>
+
+      <section className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+        <h2 className="text-sm font-semibold text-slate-900">환차익/손 계산</h2>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block min-w-0">
+            <span className="mb-1 block text-xs font-medium text-slate-500">금액</span>
+            <input
+              inputMode="numeric"
+              value={formattedFxAmountVnd}
+              onChange={(event) => {
+                preserveFormattedNumberCaret(event.currentTarget);
+                setFxAmountVnd(sanitizeIntegerInput(event.currentTarget.value));
+              }}
+              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+              placeholder="VND"
+            />
+          </label>
+
+          <label className="block min-w-0">
+            <span className="mb-1 block text-xs font-medium text-slate-500">KRW 환차익/손</span>
+            <input
+              value={exchangeGainLoss}
+              readOnly
+              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-200 bg-white px-2 text-sm font-semibold text-slate-950 outline-none"
+              aria-label="KRW 환차익 또는 환차손"
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block min-w-0">
+            <span className="mb-1 block text-xs font-medium text-slate-500">현재 환율</span>
+            <input
+              value={displayRate}
+              readOnly
+              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-200 bg-slate-100 px-2 text-sm font-semibold text-slate-500 outline-none"
+              placeholder="0.00"
+              aria-label="현재 환율"
+            />
+          </label>
+
+          <label className="block min-w-0">
+            <span className="mb-1 block text-xs font-medium text-slate-500">예상 환율</span>
+            <input
+              inputMode="decimal"
+              value={expectedRate}
+              onChange={(event) => {
+                preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
+                setExpectedRate(sanitizeRatePerHundredInput(event.currentTarget.value));
+              }}
+              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+              placeholder="5.64"
+            />
+          </label>
+        </div>
+      </section>
 
       {saveState.message && (
         <div
@@ -392,4 +447,52 @@ function formatRatePerHundredVnd(vndToKrw: string | undefined) {
   }
 
   return (rate * 100).toFixed(2);
+}
+
+function sanitizeRatePerHundredInput(value: string) {
+  const normalized = value.replace(/[^\d.]/g, "");
+
+  if (!normalized) {
+    return "";
+  }
+
+  const hasDecimalPoint = normalized.includes(".");
+  const [integerPart = "", ...fractionParts] = normalized.split(".");
+  const integer = integerPart.replace(/^0+(?=\d)/, "");
+  const fraction = fractionParts.join("").slice(0, 2);
+
+  if (hasDecimalPoint) {
+    return `${integer || "0"}.${fraction}`;
+  }
+
+  return integer;
+}
+
+function formatExchangeGainLoss(
+  amountVnd: string,
+  currentRatePerHundredVnd: string,
+  expectedRatePerHundredVnd: string,
+) {
+  const amount = Number(sanitizeIntegerInput(amountVnd));
+  const currentRate = Number(currentRatePerHundredVnd);
+  const expectedRate = Number(expectedRatePerHundredVnd);
+
+  if (
+    !Number.isFinite(amount)
+    || amount <= 0
+    || !Number.isFinite(currentRate)
+    || currentRate <= 0
+    || !Number.isFinite(expectedRate)
+    || expectedRate <= 0
+  ) {
+    return "0 KRW";
+  }
+
+  const result = Math.round((amount * (expectedRate - currentRate)) / 100);
+
+  if (result > 0) {
+    return `+${formatIntegerString(result)} KRW`;
+  }
+
+  return `${formatIntegerString(result)} KRW`;
 }
