@@ -23,6 +23,11 @@ type SaveState =
   | { type: "success"; message: string }
   | { type: "error"; message: string };
 
+type ExchangeGainLossResult = {
+  type: "gain" | "loss" | "neutral";
+  display: string;
+};
+
 const today = () => {
   const date = new Date();
   const year = date.getFullYear();
@@ -117,9 +122,19 @@ export function SpendingForm() {
   const displayRate = useMemo(() => formatRatePerHundredVnd(quote?.vndToKrw), [quote]);
   const formattedFxAmountVnd = useMemo(() => formatIntegerAmount(fxAmountVnd), [fxAmountVnd]);
   const exchangeGainLoss = useMemo(
-    () => formatExchangeGainLoss(fxAmountVnd, displayRate, expectedRate),
+    () => calculateExchangeGainLoss(fxAmountVnd, displayRate, expectedRate),
     [displayRate, expectedRate, fxAmountVnd],
   );
+  const exchangeSectionTitle = exchangeGainLoss.type === "gain"
+    ? "환차익 계산"
+    : exchangeGainLoss.type === "loss"
+      ? "환차손 계산"
+      : "환차익/손 계산";
+  const exchangeResultLabel = exchangeGainLoss.type === "gain"
+    ? "KRW 환차익"
+    : exchangeGainLoss.type === "loss"
+      ? "KRW 환차손"
+      : "KRW 환차익/손";
 
   function handleVndChange(value: string) {
     const nextAmount = sanitizeIntegerInput(value);
@@ -344,11 +359,11 @@ export function SpendingForm() {
       </div>
 
       <section className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-3">
-        <h2 className="text-sm font-semibold text-slate-900">환차익/손 계산</h2>
+        <h2 className="text-sm font-semibold text-slate-900">{exchangeSectionTitle}</h2>
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block min-w-0">
-            <span className="mb-1 block text-xs font-medium text-slate-500">금액</span>
+            <span className="mb-1 block text-xs font-medium text-slate-500">VND</span>
             <input
               inputMode="numeric"
               value={formattedFxAmountVnd}
@@ -362,11 +377,11 @@ export function SpendingForm() {
           </label>
 
           <label className="block min-w-0">
-            <span className="mb-1 block text-xs font-medium text-slate-500">KRW 환차익/손</span>
+            <span className="mb-1 block text-xs font-medium text-slate-500">{exchangeResultLabel}</span>
             <input
-              value={exchangeGainLoss}
+              value={exchangeGainLoss.display}
               readOnly
-              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-200 bg-white px-2 text-sm font-semibold text-slate-950 outline-none"
+              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-200 bg-slate-100 px-2 text-sm font-semibold text-slate-500 outline-none"
               aria-label="KRW 환차익 또는 환차손"
             />
           </label>
@@ -468,11 +483,11 @@ function sanitizeRatePerHundredInput(value: string) {
   return integer;
 }
 
-function formatExchangeGainLoss(
+function calculateExchangeGainLoss(
   amountVnd: string,
   currentRatePerHundredVnd: string,
   expectedRatePerHundredVnd: string,
-) {
+): ExchangeGainLossResult {
   const amount = Number(sanitizeIntegerInput(amountVnd));
   const currentRate = Number(currentRatePerHundredVnd);
   const expectedRate = Number(expectedRatePerHundredVnd);
@@ -485,14 +500,18 @@ function formatExchangeGainLoss(
     || !Number.isFinite(expectedRate)
     || expectedRate <= 0
   ) {
-    return "0 KRW";
+    return { type: "neutral", display: "0 KRW" };
   }
 
-  const result = Math.round((amount * (expectedRate - currentRate)) / 100);
+  const result = Math.round((amount * (currentRate - expectedRate)) / 100);
 
   if (result > 0) {
-    return `+${formatIntegerString(result)} KRW`;
+    return { type: "gain", display: `+${formatIntegerString(result)} KRW` };
   }
 
-  return `${formatIntegerString(result)} KRW`;
+  if (result < 0) {
+    return { type: "loss", display: `${formatIntegerString(result)} KRW` };
+  }
+
+  return { type: "neutral", display: "0 KRW" };
 }
