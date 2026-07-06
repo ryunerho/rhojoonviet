@@ -177,11 +177,12 @@ export function CalendarView() {
           ))}
         </div>
         <div className="grid grid-cols-7">
-          {days.map((day) => {
+          {days.map((day, index) => {
             const dailyTransactions = byDate[day.date] ?? [];
             const dailyTotal = sumTransactions(dailyTransactions, currency);
             const colorBasisTotal = sumTransactions(filterColorBasisTransactions(dailyTransactions), currency);
             const isSelected = day.date === selectedDate;
+            const isWeekendColumn = index % 7 === 0 || index % 7 === 6;
             const amountToneClass = getDailyAmountToneClass(
               colorBasisTotal,
               dailyAverageBasis.monthTotal,
@@ -198,7 +199,7 @@ export function CalendarView() {
                 onClick={() => setSelectedDate(day.date)}
                 className={[
                   "flex min-h-16 flex-col items-start border-b border-r border-slate-100 p-1 text-left transition",
-                  day.isCurrentMonth ? "bg-white" : "bg-slate-200/80 text-slate-500 saturate-50",
+                  getDayCellBackgroundClass(day.isCurrentMonth, isWeekendColumn),
                   isSelected ? "ring-2 ring-inset ring-[var(--accent)]" : "",
                 ].join(" ")}
               >
@@ -315,6 +316,14 @@ function filterColorBasisTransactions(transactions: CalendarTransaction[]) {
 
 function sumAmountStrings(amounts: string[]) {
   return amounts.reduce((total, amount) => total + BigInt(amount), BigInt(0)).toString();
+}
+
+function getDayCellBackgroundClass(isCurrentMonth: boolean, isWeekendColumn: boolean) {
+  if (isWeekendColumn) {
+    return isCurrentMonth ? "bg-red-50/40" : "bg-red-50/25 text-slate-500 saturate-50";
+  }
+
+  return isCurrentMonth ? "bg-white" : "bg-slate-200/80 text-slate-500 saturate-50";
 }
 
 function getDailyAmountToneClass(dailyTotal: string, monthTotal: string, activeDateCount: number) {
