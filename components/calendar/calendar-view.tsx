@@ -319,11 +319,15 @@ function sumAmountStrings(amounts: string[]) {
 }
 
 function getDayCellBackgroundClass(isCurrentMonth: boolean, isWeekendColumn: boolean) {
-  if (isWeekendColumn) {
-    return isCurrentMonth ? "bg-red-50/40" : "bg-red-50/25 text-slate-500 saturate-50";
+  if (!isCurrentMonth) {
+    return "bg-slate-200/80 text-slate-500 saturate-50";
   }
 
-  return isCurrentMonth ? "bg-white" : "bg-slate-200/80 text-slate-500 saturate-50";
+  if (isWeekendColumn) {
+    return "bg-red-50/40";
+  }
+
+  return "bg-white";
 }
 
 function getDailyAmountToneClass(dailyTotal: string, monthTotal: string, activeDateCount: number) {
