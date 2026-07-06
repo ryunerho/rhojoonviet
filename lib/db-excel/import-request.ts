@@ -1,0 +1,79 @@
+import {
+  isValidDateRange,
+  MAX_TRANSACTION_EXCEL_FILE_SIZE_BYTES,
+} from "@/lib/db-excel/transactions";
+import type { DbExcelScope } from "@/types/db-excel";
+
+export type ParsedTransactionImportRequest =
+  | {
+      scope: DbExcelScope;
+      from: string | null;
+      to: string | null;
+      file: File;
+    }
+  | {
+      error: string;
+    };
+
+export async function parseTransactionImportRequest(request: Request): Promise<ParsedTransactionImportRequest> {
+  const formData = await request.formData();
+  const scope = getFormText(formData, "scope");
+  const from = getFormText(formData, "from");
+  const to = getFormText(formData, "to");
+  const file = formData.get("file");
+
+  if (scope !== "all" && scope !== "range") {
+    return {
+      error: "업로드 범위를 선택해 주세요.",
+    };
+  }
+
+  if (scope === "range") {
+    if (!from || !to) {
+      return {
+        error: "특정 기간 업로드에는 시작일과 종료일이 필요합니다.",
+      };
+    }
+
+    if (!isValidDateRange(from, to)) {
+      return {
+        error: "시작일과 종료일을 확인해 주세요.",
+      };
+    }
+  }
+
+  if (!(file instanceof File) || file.size === 0) {
+    return {
+      error: "업로드할 Excel 파일을 선택해 주세요.",
+    };
+  }
+
+  if (!file.name.toLowerCase().endsWith(".xlsx")) {
+    return {
+      error: ".xlsx 형식의 Excel 파일만 업로드할 수 있습니다.",
+    };
+  }
+
+  if (file.size > MAX_TRANSACTION_EXCEL_FILE_SIZE_BYTES) {
+    return {
+      error: `Excel 파일 크기는 최대 ${formatFileSize(MAX_TRANSACTION_EXCEL_FILE_SIZE_BYTES)}까지 업로드할 수 있습니다.`,
+    };
+  }
+
+  return {
+    scope,
+    from: scope === "range" ? from : null,
+    to: scope === "range" ? to : null,
+    file,
+  };
+}
+
+function getFormText(formData: FormData, key: string) {
+  const value = formData.get(key);
+
+  return typeof value === "string" ? value : null;
+}
+
+function formatFileSize(bytes: number) {
+  return `${Math.round((bytes / 1024 / 1024) * 10) / 10}MB`;
+}

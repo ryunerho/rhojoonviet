@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-
+import { badRequest, internalServerError, jsonOk } from "@/lib/api/errors";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type { CalendarTransaction } from "@/types/calendar";
 
@@ -30,13 +29,13 @@ export async function GET(request: Request) {
   const memo = searchParams.get("memo")?.trim() ?? "";
 
   if (!memo) {
-    return NextResponse.json({ error: "검색어를 입력해 주세요." }, { status: 400 });
+    return badRequest("검색어를 입력해 주세요.");
   }
 
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return NextResponse.json<SearchResponse>({
+    return jsonOk<SearchResponse>({
       transactions: [],
       supabaseConfigured: false,
     });
@@ -55,10 +54,10 @@ export async function GET(request: Request) {
     .limit(searchLimit);
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalServerError("검색 중 오류가 발생했습니다.", error);
   }
 
-  return NextResponse.json<SearchResponse>({
+  return jsonOk<SearchResponse>({
     transactions: ((data ?? []) as TransactionRow[]).map(mapTransactionRow),
     supabaseConfigured: true,
   });

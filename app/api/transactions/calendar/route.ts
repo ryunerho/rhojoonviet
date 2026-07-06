@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-
+import { badRequest, internalServerError, jsonOk } from "@/lib/api/errors";
 import { getMonthRange, isMonthValue } from "@/lib/calendar/date";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type { CalendarMonthResponse, CalendarTransaction } from "@/types/calendar";
@@ -24,13 +23,13 @@ export async function GET(request: Request) {
   const month = searchParams.get("month");
 
   if (!month || !isMonthValue(month)) {
-    return NextResponse.json({ error: "조회할 월을 YYYY-MM 형식으로 입력해 주세요." }, { status: 400 });
+    return badRequest("조회할 월을 YYYY-MM 형식으로 입력해 주세요.");
   }
 
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return NextResponse.json<CalendarMonthResponse>({
+    return jsonOk<CalendarMonthResponse>({
       transactions: [],
       monthTotalVnd: "0",
       monthTotalKrw: "0",
@@ -51,14 +50,14 @@ export async function GET(request: Request) {
     .order("created_at", { ascending: true });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalServerError("달력 데이터를 불러오지 못했습니다.", error);
   }
 
   const transactions = ((data ?? []) as TransactionRow[]).map(mapTransactionRow);
   const monthTotalVnd = sumAmount(transactions.map((transaction) => transaction.amountVnd));
   const monthTotalKrw = sumAmount(transactions.map((transaction) => transaction.amountKrw));
 
-  return NextResponse.json<CalendarMonthResponse>({
+  return jsonOk<CalendarMonthResponse>({
     transactions,
     monthTotalVnd,
     monthTotalKrw,

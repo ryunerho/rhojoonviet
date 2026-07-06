@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-
+import { badRequest, internalServerError, jsonOk, notFound, serviceUnavailable } from "@/lib/api/errors";
 import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { SPENDING_CATEGORIES } from "@/types/transactions";
@@ -26,13 +25,13 @@ export async function PATCH(request: Request, context: RouteContext) {
   const validationError = validateUpdateBody(body);
 
   if (validationError) {
-    return NextResponse.json({ error: validationError }, { status: 400 });
+    return badRequest(validationError);
   }
 
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return NextResponse.json({ error: "Supabase 환경변수가 설정되지 않았습니다." }, { status: 503 });
+    return serviceUnavailable();
   }
 
   const { data: currentTransaction, error: currentError } = await supabase
@@ -43,11 +42,11 @@ export async function PATCH(request: Request, context: RouteContext) {
     .maybeSingle();
 
   if (currentError) {
-    return NextResponse.json({ error: currentError.message }, { status: 500 });
+    return internalServerError("소비 내역 조회 중 오류가 발생했습니다.", currentError);
   }
 
   if (!currentTransaction) {
-    return NextResponse.json({ error: "수정할 소비 내역을 찾을 수 없습니다." }, { status: 404 });
+    return notFound("수정할 소비 내역을 찾을 수 없습니다.");
   }
 
   const consistencyError = validateConvertedTransactionAmounts({
@@ -59,7 +58,7 @@ export async function PATCH(request: Request, context: RouteContext) {
   });
 
   if (consistencyError) {
-    return NextResponse.json({ error: consistencyError }, { status: 400 });
+    return badRequest(consistencyError);
   }
 
   const { data, error } = await supabase
@@ -81,14 +80,14 @@ export async function PATCH(request: Request, context: RouteContext) {
     .maybeSingle();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalServerError("소비 내역 수정 중 오류가 발생했습니다.", error);
   }
 
   if (!data) {
-    return NextResponse.json({ error: "수정할 소비 내역을 찾을 수 없습니다." }, { status: 404 });
+    return notFound("수정할 소비 내역을 찾을 수 없습니다.");
   }
 
-  return NextResponse.json({ transaction: data });
+  return jsonOk({ transaction: data });
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
@@ -96,7 +95,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return NextResponse.json({ error: "Supabase 환경변수가 설정되지 않았습니다." }, { status: 503 });
+    return serviceUnavailable();
   }
 
   const { data, error } = await supabase
@@ -108,14 +107,14 @@ export async function DELETE(_request: Request, context: RouteContext) {
     .maybeSingle();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalServerError("소비 내역 삭제 중 오류가 발생했습니다.", error);
   }
 
   if (!data) {
-    return NextResponse.json({ error: "삭제할 소비 내역을 찾을 수 없습니다." }, { status: 404 });
+    return notFound("삭제할 소비 내역을 찾을 수 없습니다.");
   }
 
-  return NextResponse.json({ deleted: true });
+  return jsonOk({ deleted: true });
 }
 
 function validateUpdateBody(body: UpdateTransactionBody) {

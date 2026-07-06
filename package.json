@@ -6,7 +6,10 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "npm run test:domain && npm run build && npm run test:routes",
+    "test:domain": "node scripts/domain-smoke-test.cjs",
+    "test:routes": "node scripts/route-smoke-test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.105.4",

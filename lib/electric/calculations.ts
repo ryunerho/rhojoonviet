@@ -19,10 +19,8 @@ export function buildElectricReadingsResponse(
   supabaseConfigured: boolean,
 ): ElectricReadingsResponse {
   const sortedRows = [...rows].sort((a, b) => a.reading_date.localeCompare(b.reading_date));
-  const monthStartDate = `${month}-01`;
-  const baseRow = sortedRows.find((row) => row.reading_date === monthStartDate) ?? null;
+  const baseRow = sortedRows[0] ?? null;
   const latestRow = sortedRows[sortedRows.length - 1] ?? null;
-  const hasMonthStartBasis = Boolean(baseRow);
   const baseMeter = baseRow ? parseMeterToCenti(baseRow.meter_value.toString()) : null;
   const latestMeter = latestRow ? parseMeterToCenti(latestRow.meter_value.toString()) : BigInt(0);
   const latestRate = latestRow?.vnd_to_krw.toString() ?? null;
@@ -48,7 +46,7 @@ export function buildElectricReadingsResponse(
       averageDailyAmountKrw: latestRate ? convertVndToKrw(averageDailyAmountVnd, latestRate) : "0",
       daysFromBase,
       vndToKrw: latestRate,
-      guideMessage: getGuideMessage(sortedRows.length, hasMonthStartBasis),
+      guideMessage: getGuideMessage(sortedRows.length),
     },
     readings: sortedRows.map((row, index) => mapReading(row, sortedRows[index - 1] ?? null, baseMeter)),
     supabaseConfigured,
@@ -188,17 +186,13 @@ function formatUsage(value: bigint) {
   return `${sign}${integerPart.toString()}.${fractionPart.toString().padStart(2, "0").replace(/0+$/, "")}`;
 }
 
-function getGuideMessage(rowCount: number, hasMonthStartBasis: boolean): ElectricSummary["guideMessage"] {
+function getGuideMessage(rowCount: number): ElectricSummary["guideMessage"] {
   if (rowCount === 0) {
-    return "해당 월 기준 계량기 수치가 없습니다. 월초 또는 첫 기준 수치를 먼저 저장해 주세요.";
-  }
-
-  if (!hasMonthStartBasis) {
-    return "해당 월 초 기준 계량기 수치가 없습니다. 월 사용량과 요금을 계산하려면 1일 계량기 수치를 먼저 저장해 주세요.";
+    return "해당 월 기준 계량기 수치가 없습니다. 첫 계량기 수치를 먼저 저장해 주세요.";
   }
 
   if (rowCount === 1) {
-    return "해당 월 기준값만 있습니다. 추가 입력 후 사용량과 요금이 계산됩니다.";
+    return "해당 월 첫 입력값이 기준값입니다. 추가 입력 후 사용량과 요금이 계산됩니다.";
   }
 
   return null;

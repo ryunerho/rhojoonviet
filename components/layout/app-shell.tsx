@@ -4,16 +4,20 @@ import { useCallback, useMemo, useState } from "react";
 
 import { AnalyticsView } from "@/components/analytics/analytics-view";
 import { CalendarView } from "@/components/calendar/calendar-view";
+import { DatabaseView } from "@/components/database/database-view";
+import { ElectricView } from "@/components/electric/electric-view";
 import { SpendingForm } from "@/components/forms/spending-form";
 import { BottomTabNav } from "@/components/tabs/bottom-tab-nav";
-import { DatabasePlaceholder } from "@/components/tabs/database-placeholder";
-import { ElectricPlaceholder } from "@/components/tabs/electric-placeholder";
 import { APP_TABS } from "@/components/tabs/tab-config";
 import { TabPlaceholder } from "@/components/tabs/tab-placeholder";
 import type { AppTabId } from "@/types/navigation";
 
-export function AppShell() {
-  const [activeTab, setActiveTab] = useState<AppTabId>(getInitialTab);
+type AppShellProps = {
+  initialTab?: AppTabId;
+};
+
+export function AppShell({ initialTab = "spending" }: AppShellProps) {
+  const [activeTab, setActiveTab] = useState<AppTabId>(initialTab);
 
   const activeConfig = useMemo(
     () => APP_TABS.find((tab) => tab.id === activeTab) ?? APP_TABS[0],
@@ -29,17 +33,17 @@ export function AppShell() {
   }, []);
 
   return (
-    <main className="h-dvh overflow-hidden bg-[var(--background)] text-[var(--foreground)] sm:flex sm:items-center sm:justify-center sm:p-6">
+    <main className="min-h-dvh overflow-hidden bg-[var(--background)] text-[var(--foreground)] sm:flex sm:items-center sm:justify-center sm:p-6">
       <div className="relative h-dvh w-full overflow-hidden bg-[var(--app-background)] shadow-none sm:h-[844px] sm:max-h-[calc(100dvh-3rem)] sm:w-[402px] sm:rounded-[2rem] sm:border sm:border-white/80 sm:shadow-[var(--shadow)]">
-        <div className="h-full overflow-y-auto">
+        <div className="h-full overflow-y-auto overscroll-contain">
           <TabPlaceholder
             description={activeConfig.description}
           >
             {activeTab === "spending" && <SpendingForm />}
             {activeTab === "calendar" && <CalendarView />}
             {activeTab === "analytics" && <AnalyticsView />}
-            {activeTab === "database" && <DatabasePlaceholder />}
-            {activeTab === "electric" && <ElectricPlaceholder />}
+            {activeTab === "database" && <DatabaseView />}
+            {activeTab === "electric" && <ElectricView />}
           </TabPlaceholder>
         </div>
 
@@ -47,18 +51,4 @@ export function AppShell() {
       </div>
     </main>
   );
-}
-
-function getInitialTab(): AppTabId {
-  if (typeof window === "undefined") {
-    return "spending";
-  }
-
-  const tab = new URLSearchParams(window.location.search).get("tab");
-
-  return isAppTabId(tab) ? tab : "spending";
-}
-
-function isAppTabId(value: string | null): value is AppTabId {
-  return APP_TABS.some((tab) => tab.id === value);
 }

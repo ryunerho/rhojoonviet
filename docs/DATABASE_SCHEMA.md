@@ -88,7 +88,7 @@ create index transactions_user_spent_date_idx on public.transactions (user_id, s
 
 ## 5. `electric_meter_readings`
 
-전기 탭의 계량기 입력값을 저장한다. 당일금액과 누적금액은 저장하지 않고 조회 시 계산한다.
+전기 탭의 계량기 입력값을 저장한다. 일평균금액과 누적금액은 저장하지 않고 조회 시 계산한다.
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
@@ -125,13 +125,14 @@ create unique index electric_meter_readings_user_date_unique_idx
 - 현재값 `b`: 선택 월의 최신 `reading_date` 행
 - 월 사용량: `b - a`
 - 월 사용금액: `(b - a) * rate_vnd_per_unit`
-- history 당일금액: `(현재 meter_value - 이전 meter_value) * rate_vnd_per_unit`
+- history 일평균금액: `((현재 meter_value - 이전 meter_value) * rate_vnd_per_unit) / (현재 reading_date - 이전 reading_date)`
 - history 누적금액: `(현재 meter_value - 월 첫 meter_value) * rate_vnd_per_unit`
+- history 일평균금액 계산 시 두 입력일 사이 일수가 0이면 0으로 나누지 않도록 안전하게 처리한다.
 - 같은 날짜 중복 입력은 unique index를 기준으로 update 처리한다.
 
 ## 6. `exchange_rate_logs`
 
-VND/KRW 환율 조회 결과를 저장한다. 화면에는 `정상` 또는 `이상`만 표시하지만, 로그는 디버깅과 과거 계산 재현성을 위해 보존한다.
+VND/KRW 환율 조회 결과를 저장한다. 소비 탭 화면에는 `정상`/`이상` 상태와 계산용 숫자 환율을 표시할 수 있지만, 로그는 디버깅과 과거 계산 재현성을 위해 보존한다.
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
@@ -158,7 +159,7 @@ create index exchange_rate_logs_status_fetched_at_idx on public.exchange_rate_lo
 
 UI 표시 정책:
 
-- 표시: `status`
+- 표시 가능: `status`, 계산용 숫자 환율, 환차익/손 보조 계산 결과
 - 미표시: `source`, `published_at`, `fetched_at`, `error_message`
 
 ## 7. Excel 다운로드/업로드 적합성
@@ -181,7 +182,7 @@ memo
 
 - `spent_date`는 날짜 형식이어야 한다.
 - `category`는 허용된 6개 값 중 하나여야 한다.
-- `amount_vnd`, `amount_krw`, `input_amount`는 0보다 큰 숫자여야 한다.
+- `amount_vnd`, `amount_krw`, `input_amount`는 0보다 큰 정수여야 한다.
 - `input_currency`는 `VND` 또는 `KRW`여야 한다.
 - `vnd_to_krw`는 0보다 큰 숫자이며 소수 8자리 이하여야 한다.
 - `exchange_rate_status`는 `정상` 또는 `이상`이어야 한다.

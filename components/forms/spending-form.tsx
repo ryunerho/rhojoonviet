@@ -1,136 +1,45 @@
 "use client";
 
 import { Check, ChevronDown } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { CurrencyCode } from "@/lib/fx/currency";
-import type { ExchangeRateQuote, ExchangeRateStatus } from "@/lib/fx/exchange-rate";
-import {
-  convertKrwToVnd,
-  convertVndToKrw,
-  formatIntegerAmount,
-  formatIntegerString,
-  sanitizeIntegerInput,
-} from "@/lib/fx/money";
-import { apiExchangeRateProvider } from "@/lib/fx/api-provider";
+import { useSpendingForm } from "@/components/forms/use-spending-form";
+import { ActionButton } from "@/components/ui/action-button";
+import { StatusMessage } from "@/components/ui/status-message";
+import type { ExchangeGainLossResult } from "@/lib/fx/exchange-gain-loss";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
-import { SPENDING_CATEGORIES, type SpendingCategory, type TransactionDraft } from "@/types/transactions";
-
-type FormErrors = Partial<Record<"amount" | "category" | "spentDate", string>>;
-
-type SaveState =
-  | { type: "idle"; message: "" }
-  | { type: "success"; message: string }
-  | { type: "error"; message: string };
-
-type ExchangeGainLossResult = {
-  type: "gain" | "loss" | "neutral";
-  display: string;
-};
-
-const today = () => {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-};
+import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
 export function SpendingForm() {
-  const savedPopupButtonRef = useRef<HTMLButtonElement>(null);
-  const submitLockedRef = useRef(false);
-  const latestAmountRef = useRef<{
-    activeCurrency: CurrencyCode | null;
-    amountVnd: string;
-    amountKrw: string;
-  }>({
-    activeCurrency: null,
-    amountVnd: "",
-    amountKrw: "",
-  });
-  const [activeCurrency, setActiveCurrency] = useState<CurrencyCode | null>(null);
-  const [amountVnd, setAmountVnd] = useState("");
-  const [amountKrw, setAmountKrw] = useState("");
-  const [category, setCategory] = useState<SpendingCategory>("식비");
-  const [spentDate, setSpentDate] = useState(today);
-  const [memo, setMemo] = useState("");
-  const [quote, setQuote] = useState<ExchangeRateQuote | null>(null);
-  const [rateStatus, setRateStatus] = useState<ExchangeRateStatus>("이상");
-  const [errors, setErrors] = useState<FormErrors>({});
-  const [saving, setSaving] = useState(false);
-  const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
-  const [showSavedPopup, setShowSavedPopup] = useState(false);
-  const [fxAmountVnd, setFxAmountVnd] = useState("");
-  const [currentRate, setCurrentRate] = useState("");
-  const [expectedRate, setExpectedRate] = useState("");
-
-  useEffect(() => {
-    latestAmountRef.current = {
-      activeCurrency,
-      amountVnd,
-      amountKrw,
-    };
-  }, [activeCurrency, amountVnd, amountKrw]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    apiExchangeRateProvider
-      .getVndKrwRate()
-      .then((nextQuote) => {
-        if (!isMounted) {
-          return;
-        }
-
-        setQuote(nextQuote);
-        setRateStatus(nextQuote.status);
-        const nextDisplayRate = formatRatePerHundredVnd(nextQuote.vndToKrw);
-        setCurrentRate(nextDisplayRate);
-        setExpectedRate(formatExpectedRatePerHundredVnd(nextDisplayRate));
-
-        const latestAmount = latestAmountRef.current;
-        if (latestAmount.activeCurrency === "VND" && latestAmount.amountVnd) {
-          setAmountKrw(convertVndToKrw(latestAmount.amountVnd, nextQuote.vndToKrw));
-        }
-
-        if (latestAmount.activeCurrency === "KRW" && latestAmount.amountKrw) {
-          setAmountVnd(convertKrwToVnd(latestAmount.amountKrw, nextQuote.vndToKrw));
-        }
-      })
-      .catch(() => {
-        if (!isMounted) {
-          return;
-        }
-
-        setQuote(null);
-        setRateStatus("이상");
-        setCurrentRate("");
-        setExpectedRate("");
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (showSavedPopup) {
-      savedPopupButtonRef.current?.focus();
-    }
-  }, [showSavedPopup]);
-
-  const inputAmount = activeCurrency === "KRW" ? amountKrw : amountVnd;
-  const canSubmit = Boolean(quote) && !saving;
-
-  const formattedVnd = useMemo(() => formatIntegerAmount(amountVnd), [amountVnd]);
-  const formattedKrw = useMemo(() => formatIntegerAmount(amountKrw), [amountKrw]);
-  const displayRate = useMemo(() => formatRatePerHundredVnd(quote?.vndToKrw), [quote]);
-  const formattedFxAmountVnd = useMemo(() => formatIntegerAmount(fxAmountVnd), [fxAmountVnd]);
-  const exchangeGainLoss = useMemo(
-    () => calculateExchangeGainLoss(fxAmountVnd, currentRate, expectedRate),
-    [currentRate, expectedRate, fxAmountVnd],
-  );
+  const {
+    activeCurrency,
+    canSubmit,
+    category,
+    currentRate,
+    displayRate,
+    errors,
+    exchangeGainLoss,
+    expectedRate,
+    formattedFxAmountVnd,
+    formattedKrw,
+    formattedVnd,
+    handleCategoryChange,
+    handleCurrentRateChange,
+    handleExpectedRateChange,
+    handleFxAmountVndChange,
+    handleKrwChange,
+    handleSpentDateChange,
+    handleSubmit,
+    handleVndChange,
+    memo,
+    rateStatus,
+    savedPopupButtonRef,
+    saveState,
+    saving,
+    setMemo,
+    setShowSavedPopup,
+    showSavedPopup,
+    spentDate,
+  } = useSpendingForm();
   const exchangeSectionTitle = exchangeGainLoss.type === "gain"
     ? "환차익 계산"
     : exchangeGainLoss.type === "loss"
@@ -142,121 +51,6 @@ export function SpendingForm() {
       ? "KRW 환차손"
       : "KRW 환차익/손";
   const exchangeResultInputClass = getExchangeResultInputClass(exchangeGainLoss.type);
-
-  function handleVndChange(value: string) {
-    const nextAmount = sanitizeIntegerInput(value);
-    setAmountVnd(nextAmount);
-    setSaveState({ type: "idle", message: "" });
-    setErrors((prev) => ({ ...prev, amount: undefined }));
-
-    if (!nextAmount) {
-      setActiveCurrency(null);
-      setAmountKrw("");
-      return;
-    }
-
-    setActiveCurrency("VND");
-    setAmountKrw(quote ? convertVndToKrw(nextAmount, quote.vndToKrw) : "");
-  }
-
-  function handleKrwChange(value: string) {
-    const nextAmount = sanitizeIntegerInput(value);
-    setAmountKrw(nextAmount);
-    setSaveState({ type: "idle", message: "" });
-    setErrors((prev) => ({ ...prev, amount: undefined }));
-
-    if (!nextAmount) {
-      setActiveCurrency(null);
-      setAmountVnd("");
-      return;
-    }
-
-    setActiveCurrency("KRW");
-    setAmountVnd(quote ? convertKrwToVnd(nextAmount, quote.vndToKrw) : "");
-  }
-
-  function validateForm() {
-    const nextErrors: FormErrors = {};
-
-    if (!inputAmount) {
-      nextErrors.amount = "사용금액을 입력해 주세요.";
-    }
-
-    if (!spentDate) {
-      nextErrors.spentDate = "소비일자를 선택해 주세요.";
-    }
-
-    setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
-  }
-
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (submitLockedRef.current || saving) {
-      return;
-    }
-
-    submitLockedRef.current = true;
-    setSaveState({ type: "idle", message: "" });
-
-    if (!validateForm()) {
-      submitLockedRef.current = false;
-      setSaveState({ type: "error", message: "필수값을 확인해 주세요." });
-      return;
-    }
-
-    if (!activeCurrency || !quote) {
-      submitLockedRef.current = false;
-      setSaveState({ type: "error", message: "환율 상태를 확인해 주세요." });
-      return;
-    }
-
-    const draft: TransactionDraft = {
-      spentDate,
-      category,
-      amountVnd,
-      amountKrw,
-      inputCurrency: activeCurrency,
-      inputAmount: activeCurrency === "VND" ? amountVnd : amountKrw,
-      vndToKrw: quote.vndToKrw,
-      exchangeRateStatus: quote.status,
-      memo: memo.trim() || null,
-    };
-
-    setSaving(true);
-
-    try {
-      const response = await fetch("/api/transactions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(draft),
-      });
-
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error ?? "저장에 실패했습니다.");
-      }
-
-      setShowSavedPopup(true);
-      setSaveState({ type: "idle", message: "" });
-      setActiveCurrency(null);
-      setAmountVnd("");
-      setAmountKrw("");
-      setMemo("");
-      setErrors({});
-    } catch (error) {
-      setSaveState({
-        type: "error",
-        message: error instanceof Error ? error.message : "저장에 실패했습니다.",
-      });
-    } finally {
-      setSaving(false);
-      submitLockedRef.current = false;
-    }
-  }
 
   return (
     <>
@@ -301,10 +95,7 @@ export function SpendingForm() {
         <div className="relative w-full min-w-0">
           <select
             value={category}
-            onChange={(event) => {
-              setCategory(event.target.value as SpendingCategory);
-              setErrors((prev) => ({ ...prev, category: undefined }));
-            }}
+            onChange={(event) => handleCategoryChange(event.target.value as SpendingCategory)}
             className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 pr-10 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
           >
             {SPENDING_CATEGORIES.map((option) => (
@@ -334,22 +125,18 @@ export function SpendingForm() {
         <input
           type="date"
           value={spentDate}
-          onChange={(event) => {
-            setSpentDate(event.target.value);
-            setErrors((prev) => ({ ...prev, spentDate: undefined }));
-          }}
+          onChange={(event) => handleSpentDateChange(event.target.value)}
           className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
         />
         {errors.spentDate && <p className="mt-1 text-xs font-medium text-red-600">{errors.spentDate}</p>}
       </label>
 
-      <button
+      <ActionButton
         type="submit"
         disabled={!canSubmit}
-        className="h-12 w-full rounded-md bg-[var(--accent)] px-4 text-base font-semibold text-white transition hover:bg-[var(--accent-strong)] disabled:bg-slate-300 disabled:text-slate-500"
       >
         {saving ? "저장 중" : "저장"}
-      </button>
+      </ActionButton>
 
       <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-2">
         <span className="text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
@@ -376,7 +163,7 @@ export function SpendingForm() {
               value={formattedFxAmountVnd}
               onChange={(event) => {
                 preserveFormattedNumberCaret(event.currentTarget);
-                setFxAmountVnd(sanitizeIntegerInput(event.currentTarget.value));
+                handleFxAmountVndChange(event.currentTarget.value);
               }}
               className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
               placeholder="VND"
@@ -405,7 +192,7 @@ export function SpendingForm() {
               onPointerUp={(event) => moveCaretToEnd(event.currentTarget)}
               onChange={(event) => {
                 preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
-                setCurrentRate(sanitizeRatePerHundredInput(event.currentTarget.value));
+                handleCurrentRateChange(event.currentTarget.value);
               }}
               className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
               placeholder="0.00"
@@ -423,7 +210,7 @@ export function SpendingForm() {
               onPointerUp={(event) => moveCaretToEnd(event.currentTarget)}
               onChange={(event) => {
                 preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
-                setExpectedRate(sanitizeRatePerHundredInput(event.currentTarget.value));
+                handleExpectedRateChange(event.currentTarget.value);
               }}
               className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
               placeholder="5.64"
@@ -433,15 +220,9 @@ export function SpendingForm() {
       </section>
 
       {saveState.message && (
-        <div
-          className={[
-            "rounded-md px-3 py-2 text-sm font-semibold",
-            saveState.type === "success" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700",
-          ].join(" ")}
-          role="status"
-        >
+        <StatusMessage tone={saveState.type}>
           {saveState.message}
-        </div>
+        </StatusMessage>
       )}
     </form>
 
@@ -465,83 +246,6 @@ export function SpendingForm() {
     )}
     </>
   );
-}
-
-function formatRatePerHundredVnd(vndToKrw: string | undefined) {
-  if (!vndToKrw) {
-    return "";
-  }
-
-  const rate = Number(vndToKrw);
-
-  if (!Number.isFinite(rate) || rate <= 0) {
-    return "";
-  }
-
-  return (rate * 100).toFixed(2);
-}
-
-function formatExpectedRatePerHundredVnd(currentRatePerHundredVnd: string) {
-  const rate = Number(currentRatePerHundredVnd);
-
-  if (!Number.isFinite(rate) || rate <= 0) {
-    return "";
-  }
-
-  return Math.max(0, rate - 0.02).toFixed(2);
-}
-
-function sanitizeRatePerHundredInput(value: string) {
-  const normalized = value.replace(/[^\d.]/g, "");
-
-  if (!normalized) {
-    return "";
-  }
-
-  const hasDecimalPoint = normalized.includes(".");
-  const [integerPart = "", ...fractionParts] = normalized.split(".");
-  const integer = integerPart.replace(/^0+(?=\d)/, "");
-  const fraction = fractionParts.join("").slice(0, 2);
-
-  if (hasDecimalPoint) {
-    return `${integer || "0"}.${fraction}`;
-  }
-
-  return integer;
-}
-
-function calculateExchangeGainLoss(
-  amountVnd: string,
-  currentRatePerHundredVnd: string,
-  expectedRatePerHundredVnd: string,
-): ExchangeGainLossResult {
-  const amount = Number(sanitizeIntegerInput(amountVnd));
-  const currentRate = Number(currentRatePerHundredVnd);
-  const expectedRate = Number(expectedRatePerHundredVnd);
-
-  if (
-    !Number.isFinite(amount)
-    || amount <= 0
-    || !Number.isFinite(currentRate)
-    || currentRate <= 0
-    || !Number.isFinite(expectedRate)
-    || expectedRate <= 0
-  ) {
-    return { type: "neutral", display: "0 KRW" };
-  }
-
-  const result = Math.round((amount * (currentRate - expectedRate)) / 100);
-  const display = `${formatIntegerString(Math.abs(result))} KRW`;
-
-  if (result > 0) {
-    return { type: "gain", display };
-  }
-
-  if (result < 0) {
-    return { type: "loss", display };
-  }
-
-  return { type: "neutral", display: "0 KRW" };
 }
 
 function getExchangeResultInputClass(type: ExchangeGainLossResult["type"]) {

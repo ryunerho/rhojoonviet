@@ -13,37 +13,38 @@ MVP는 웹 앱으로 구현하지만, 화면 구조와 도메인 로직은 향�
 
 ## 2. 전체 구조
 
-권장 구조는 다음과 같다.
+현재 구조는 다음과 같다.
 
 ```text
-src/
-  app/
-    page.tsx
-    api/
-      transactions/
-      exchange-rate/
-      analytics/
-      calendar/
-      electricity/
-      export/
-      import/
-  components/
-    app-shell/
-    bottom-tabs/
-    forms/
-    calendar/
-    analytics/
-    database/
-    electricity/
-    ui/
-  lib/
-    supabase/
-    domain/
-    services/
-    validation/
-    format/
-    constants/
-  types/
+app/
+  api/
+    electric-readings/
+    exchange-rate/
+    login/
+    logout/
+    transactions/
+  login/
+  page.tsx
+components/
+  analytics/
+  calendar/
+  database/
+  electric/
+  forms/
+  layout/
+  tabs/
+  transactions/
+  ui/
+lib/
+  analytics/
+  api/
+  auth/
+  calendar/
+  db-excel/
+  electric/
+  fx/
+  supabase/
+types/
 ```
 
 ## 3. 라우팅 전략
@@ -51,10 +52,10 @@ src/
 MVP에서는 모바일 앱형 단일 화면 경험을 우선한다.
 
 - `/`에서 앱 셸을 렌더링한다.
-- 하단 탭 상태에 따라 소비, 달력, 분석, DB, 전기 화면을 전환한다.
+- 하단 탭 상태에 따라 소비, 달력, 분석, 전기, DB 화면을 전환한다.
 - 필요하면 내부적으로 쿼리 파라미터를 사용해 탭 상태를 보존한다.
   - 예: `/?tab=calendar`
-- 향후 화면별 URL이 필요하면 `/spending`, `/calendar`, `/analytics`, `/database`, `/electricity`로 분리할 수 있다.
+- 향후 화면별 URL이 필요하면 `/spending`, `/calendar`, `/analytics`, `/electricity`, `/database`로 분리할 수 있다.
 
 ## 4. 데이터 접근 전략
 
@@ -78,17 +79,18 @@ MVP에서는 모바일 앱형 단일 화면 경험을 우선한다.
 - `PATCH /api/transactions/:id`
   - 소비 내역 수정
 - `DELETE /api/transactions/:id`
-  - 후속 단계에서 지원 검토
+  - 소비 내역 삭제
 
 ### 달력
 
-- `GET /api/calendar?month=YYYY-MM&currency=VND`
+- `GET /api/transactions/calendar?month=YYYY-MM`
   - 선택 월의 날짜별 합계와 항목 목록 조회
 
 ### 분석
 
-- `GET /api/analytics?from=YYYY-MM-DD&to=YYYY-MM-DD`
-  - 기간 내 카테고리별 합계와 비율 조회
+- `GET /api/transactions/analytics?from=YYYY-MM-01&to=YYYY-MM-DD`
+  - 분석 탭의 선택 월 시작일과 종료일 범위로 카테고리별 합계와 비율 조회
+  - UI는 임의 시작일/종료일 선택을 제공하지 않고 월 선택만 제공
 
 ### 환율
 
@@ -99,18 +101,20 @@ MVP에서는 모바일 앱형 단일 화면 경험을 우선한다.
 
 ### 전기
 
-- `GET /api/electricity?month=YYYY-MM`
+- `GET /api/electric-readings?month=YYYY-MM`
   - 선택 월 계량기 기록과 요약 조회
-- `POST /api/electricity`
+- `POST /api/electric-readings`
   - 계량기 입력 저장
+- `PATCH /api/electric-readings/:id`
+  - 계량기 입력 수정
 
 ### DB 관리
 
-- `GET /api/export`
+- `GET /api/transactions/export`
   - Excel 다운로드
-- `POST /api/import/preview`
+- `POST /api/transactions/import/preview`
   - Excel 업로드 파일 검증과 미리보기
-- `POST /api/import/commit`
+- `POST /api/transactions/import/commit`
   - 미리보기된 내용을 기간교체 방식으로 반영
 
 ## 6. 도메인 로직 분리
@@ -121,7 +125,7 @@ MVP에서는 모바일 앱형 단일 화면 경험을 우선한다.
 - 금액 포맷
 - 거래 입력 검증
 - 달력 월 범위 계산
-- 분석 카테고리 비율 계산
+- 분석 월별 카테고리 비율 계산
 - Excel 업로드 검증
 - 전기요금 계산
 
@@ -150,10 +154,11 @@ amount_krw = amount_vnd * vnd_to_krw
 amount_vnd = amount_krw / vnd_to_krw
 ```
 
-UI에는 환율 상태만 표시한다.
+소비 탭 UI에는 환율 상태와 계산용 숫자 환율을 표시할 수 있다.
 
-- 성공: `정상`
-- 실패: `이상`
+- 상태 성공: `정상`
+- 상태 실패: `이상`
+- 보조 UI: VND 금액, 현재 환율, 예상 환율을 입력해 KRW 기준 환차익/손을 계산한다.
 
 환율 출처, 고시 기준 시각, 앱 조회 시각, 고시 단위는 저장할 수 있지만 화면에는 표시하지 않는다.
 
@@ -183,8 +188,15 @@ MVP는 PWA 우선으로 설계한다.
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
-- `SUPABASE_DB_URL`
-- 환율 API 관련 키
+- `APP_ACCESS_PASSWORD`
+- `APP_SESSION_SECRET`
+- `APP_ACCESS_MAX_AGE_DAYS`
+- `OPEN_EXCHANGE_APP_ID`
+- `OPEN_EXCHANGE_BASE_URL`
+- `ERAPI_EXCHANGE_RATE_URL`
+- `EXCHANGE_RATE_TIMEOUT_MS`
+- `EXCHANGE_RATE_CACHE_MAX_AGE_HOURS`
+- `EXCHANGE_RATE_PROVIDER_PRIORITY`
 
 ## 10. 보안 기본 방향
 
@@ -193,7 +205,7 @@ MVP는 개인 단일 사용자 기준이지만, 공개 URL 배포 시 접근 제
 가능한 접근 방식:
 
 - Vercel Deployment Protection
-- 간단한 앱 비밀번호
+- 간단한 앱 비밀번호 (`APP_ACCESS_PASSWORD`, `APP_SESSION_SECRET`)
 - Supabase Auth
 
-최종 접근 제어 방식은 보류 의사결정으로 둔다.
+현재 코드에는 앱 비밀번호 기반 접근 제어가 선택 기능으로 구현되어 있다. 공개 URL 배포 전에는 Vercel Deployment Protection, 앱 비밀번호, Supabase Auth 중 어떤 방식을 운영 기본값으로 사용할지 최종 확인한다.

@@ -3,6 +3,9 @@
 import { LockKeyhole } from "lucide-react";
 import { useState } from "react";
 
+import { ActionButton } from "@/components/ui/action-button";
+import { StatusMessage } from "@/components/ui/status-message";
+
 export function LoginForm({ configError }: { configError: boolean }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -68,18 +71,18 @@ export function LoginForm({ configError }: { configError: boolean }) {
           </label>
 
           {(error || configError) && (
-            <div className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm font-semibold leading-5 text-red-700">
+            <StatusMessage tone="error" className="mt-3">
               {error || "APP_SESSION_SECRET 환경변수를 설정한 뒤 다시 시도해 주세요."}
-            </div>
+            </StatusMessage>
           )}
 
-          <button
+          <ActionButton
             type="submit"
             disabled={loading || !password}
-            className="mt-5 h-12 w-full rounded-md bg-[var(--accent)] px-4 text-base font-semibold text-white transition hover:bg-[var(--accent-strong)] disabled:bg-slate-300 disabled:text-slate-500"
+            className="mt-5"
           >
             {loading ? "로그인 중" : "로그인"}
-          </button>
+          </ActionButton>
         </form>
       </div>
     </main>

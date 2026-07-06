@@ -3,6 +3,9 @@
 import { Gauge, Save, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { ActionButton } from "@/components/ui/action-button";
+import { CurrencyToggle } from "@/components/ui/currency-toggle";
+import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import type { ExchangeRateQuote } from "@/lib/fx/exchange-rate";
 import { formatIntegerString } from "@/lib/fx/money";
@@ -12,7 +15,7 @@ import type { ElectricMeterReading, ElectricReadingsResponse } from "@/types/ele
 
 type SaveState =
   | { type: "idle"; message: "" }
-  | { type: "success" | "error" | "info"; message: string };
+  | { type: StatusMessageTone; message: string };
 
 const today = () => {
   const date = new Date();
@@ -23,7 +26,7 @@ const today = () => {
   return `${year}-${month}-${day}`;
 };
 
-export function ElectricPlaceholder() {
+export function ElectricView() {
   const [readingDate, setReadingDate] = useState(today);
   const [meterValue, setMeterValue] = useState("");
   const [currency, setCurrency] = useState<CurrencyCode>("VND");
@@ -274,34 +277,25 @@ export function ElectricPlaceholder() {
           </label>
         </div>
 
-        <button
+        <ActionButton
           type="submit"
           disabled={!canSave}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-md bg-[var(--accent)] px-4 text-base font-semibold text-white transition hover:bg-[var(--accent-strong)] disabled:bg-slate-300 disabled:text-slate-500"
         >
           <Save className="h-4 w-4" />
           {saving ? "저장 중" : "저장"}
-        </button>
+        </ActionButton>
       </form>
 
       {saveState.message && (
-        <div
-          role="status"
-          className={[
-            "rounded-md px-3 py-2 text-sm font-semibold",
-            saveState.type === "success" ? "bg-emerald-50 text-emerald-700" : "",
-            saveState.type === "error" ? "bg-red-50 text-red-700" : "",
-            saveState.type === "info" ? "bg-amber-50 text-amber-700" : "",
-          ].join(" ")}
-        >
+        <StatusMessage tone={saveState.type}>
           {saveState.message}
-        </div>
+        </StatusMessage>
       )}
 
       {data?.supabaseConfigured === false && (
-        <div className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-700">
+        <StatusMessage tone="info" size="xs">
           Supabase 환경변수가 없어 전기 데이터를 저장하거나 조회할 수 없습니다.
-        </div>
+        </StatusMessage>
       )}
 
       <section className="space-y-3">
@@ -312,13 +306,20 @@ export function ElectricPlaceholder() {
               {summary?.month ?? "이번 달"} 요약
             </h2>
           </div>
-          <CurrencyToggle currency={currency} onChange={setCurrency} />
+          <CurrencyToggle
+            currency={currency}
+            activeClassName="bg-white text-slate-950 shadow-sm"
+            buttonClassName="h-8 min-w-12 rounded-md px-2 transition"
+            containerClassName="grid grid-cols-2 rounded-md bg-slate-100 p-1 text-xs font-semibold"
+            inactiveClassName="text-slate-500"
+            onChange={setCurrency}
+          />
         </div>
 
         {summary?.guideMessage && (
-          <p className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-700">
+          <StatusMessage tone="info" size="xs">
             {summary.guideMessage}
-          </p>
+          </StatusMessage>
         )}
 
         <div className="grid grid-cols-[minmax(0,0.7fr)_minmax(0,1.45fr)_minmax(0,0.95fr)] gap-2">
@@ -416,48 +417,51 @@ export function ElectricPlaceholder() {
                             />
                           </label>
                           <div className="grid grid-cols-2 gap-2">
-                            <button
+                            <ActionButton
                               type="button"
                               disabled={isMutating || !editMeterValue}
                               onClick={() => handleUpdateReading(reading)}
-                              className="h-11 rounded-md bg-[var(--accent)] text-sm font-semibold text-white disabled:bg-slate-300 disabled:text-slate-500"
+                              size="md"
                             >
                               {isMutating ? "저장 중" : "수정 저장"}
-                            </button>
-                            <button
+                            </ActionButton>
+                            <ActionButton
                               type="button"
                               disabled={isMutating}
                               onClick={() => {
                                 setEditingReadingId(null);
                                 setEditMeterValue("");
                               }}
-                              className="h-11 rounded-md bg-slate-100 text-sm font-semibold text-slate-600 disabled:text-slate-400"
+                              size="md"
+                              variant="muted"
                             >
                               취소
-                            </button>
+                            </ActionButton>
                           </div>
                         </div>
                       ) : (
                         <div className="grid grid-cols-2 gap-2">
-                          <button
+                          <ActionButton
                             type="button"
                             disabled={isMutating}
                             onClick={() => {
                               setEditingReadingId(reading.id);
                               setEditMeterValue(reading.meterValue);
                             }}
-                            className="h-11 rounded-md bg-slate-100 text-sm font-semibold text-slate-700 disabled:text-slate-400"
+                            size="md"
+                            variant="muted"
                           >
                             수정
-                          </button>
-                          <button
+                          </ActionButton>
+                          <ActionButton
                             type="button"
                             disabled={isMutating}
                             onClick={() => handleDeleteReading(reading)}
-                            className="h-11 rounded-md bg-red-50 text-sm font-semibold text-red-600 disabled:text-slate-400"
+                            size="md"
+                            variant="danger"
                           >
                             {isMutating ? "삭제 중" : "삭제"}
-                          </button>
+                          </ActionButton>
                         </div>
                       )}
                     </div>
@@ -468,32 +472,6 @@ export function ElectricPlaceholder() {
           </div>
         )}
       </section>
-    </div>
-  );
-}
-
-function CurrencyToggle({
-  currency,
-  onChange,
-}: {
-  currency: CurrencyCode;
-  onChange: (currency: CurrencyCode) => void;
-}) {
-  return (
-    <div className="grid grid-cols-2 rounded-md bg-slate-100 p-1 text-xs font-semibold">
-      {(["VND", "KRW"] as const).map((option) => (
-        <button
-          key={option}
-          type="button"
-          onClick={() => onChange(option)}
-          className={[
-            "h-8 min-w-12 rounded-md px-2 transition",
-            currency === option ? "bg-white text-slate-950 shadow-sm" : "text-slate-500",
-          ].join(" ")}
-        >
-          {option}
-        </button>
-      ))}
     </div>
   );
 }

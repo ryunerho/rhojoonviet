@@ -1,0 +1,293 @@
+#!/usr/bin/env node
+/* eslint-disable @typescript-eslint/no-require-imports */
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const Module = require("node:module");
+const path = require("node:path");
+const ts = require("typescript");
+
+const rootDir = process.cwd();
+const originalLoad = Module._load;
+const originalResolveFilename = Module._resolveFilename;
+
+Module._load = function load(request, parent, isMain) {
+  if (request === "server-only") {
+    return {};
+  }
+
+  return originalLoad.call(this, request, parent, isMain);
+};
+
+Module._resolveFilename = function resolveFilename(request, parent, isMain, options) {
+  if (request === "server-only") {
+    return request;
+  }
+
+  if (request.startsWith("@/")) {
+    const resolved = resolveProjectModule(request.slice(2));
+
+    if (resolved) {
+      return resolved;
+    }
+  }
+
+  return originalResolveFilename.call(this, request, parent, isMain, options);
+};
+
+require.extensions[".ts"] = function compileTypeScript(module, filename) {
+  const source = fs.readFileSync(filename, "utf8");
+  const output = ts.transpileModule(source, {
+    compilerOptions: {
+      esModuleInterop: true,
+      jsx: ts.JsxEmit.ReactJSX,
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+    fileName: filename,
+  });
+
+  module._compile(output.outputText, filename);
+};
+
+const tests = [];
+
+function test(name, run) {
+  tests.push({ name, run });
+}
+
+function requireProject(modulePath) {
+  return require(path.join(rootDir, modulePath));
+}
+
+function resolveProjectModule(modulePath) {
+  const basePath = path.join(rootDir, modulePath);
+  const candidates = [
+    basePath,
+    `${basePath}.ts`,
+    `${basePath}.tsx`,
+    `${basePath}.js`,
+    `${basePath}.cjs`,
+    `${basePath}.mjs`,
+    path.join(basePath, "index.ts"),
+    path.join(basePath, "index.tsx"),
+    path.join(basePath, "index.js"),
+  ];
+
+  return candidates.find((candidate) => fs.existsSync(candidate)) ?? null;
+}
+
+function toArrayBuffer(buffer) {
+  return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+}
+
+test("money conversion keeps VND/KRW integer values stable", () => {
+  const {
+    convertKrwToVnd,
+    convertVndToKrw,
+    formatIntegerAmount,
+    formatIntegerString,
+    sanitizeIntegerInput,
+  } = requireProject("lib/fx/money.ts");
+
+  assert.equal(sanitizeIntegerInput("00₫1,234원"), "1234");
+  assert.equal(formatIntegerAmount("001234"), "1,234");
+  assert.equal(formatIntegerString("-001234"), "-1,234");
+  assert.equal(convertVndToKrw("100000", "0.0056"), "560");
+  assert.equal(convertKrwToVnd("560", "0.0056"), "100000");
+  assert.throws(() => convertVndToKrw("1000", "0"), /유효하지 않은 환율/);
+});
+
+test("exchange gain/loss helpers format rate and KRW delta", () => {
+  const {
+    calculateExchangeGainLoss,
+    formatExpectedRatePerHundredVnd,
+    formatRatePerHundredVnd,
+    sanitizeRatePerHundredInput,
+  } = requireProject("lib/fx/exchange-gain-loss.ts");
+
+  assert.equal(formatRatePerHundredVnd("0.0056"), "0.56");
+  assert.equal(formatExpectedRatePerHundredVnd("5.64"), "5.62");
+  assert.equal(sanitizeRatePerHundredInput("05.6789%"), "5.67");
+  assert.deepEqual(calculateExchangeGainLoss("1000000", "5.64", "5.62"), {
+    type: "gain",
+    display: "200 KRW",
+  });
+  assert.deepEqual(calculateExchangeGainLoss("1000000", "5.62", "5.64"), {
+    type: "loss",
+    display: "200 KRW",
+  });
+});
+
+test("calendar month helpers generate stable ranges and grids", () => {
+  const {
+    addMonths,
+    buildCalendarDays,
+    getMonthRange,
+    isMonthValue,
+  } = requireProject("lib/calendar/date.ts");
+
+  assert.equal(addMonths("2026-01", -1), "2025-12");
+  assert.deepEqual(getMonthRange("2026-02"), {
+    start: "2026-02-01",
+    end: "2026-03-01",
+  });
+  assert.equal(isMonthValue("2026-13"), false);
+
+  const days = buildCalendarDays("2026-05");
+  assert.equal(days[0].date, "2026-04-26");
+  assert.equal(days.at(-1).date, "2026-06-06");
+  assert.equal(days.length, 42);
+});
+
+test("analytics summary sorts category totals and filters details by date", () => {
+  const {
+    filterTransactionsByCategory,
+    summarizeByCategory,
+  } = requireProject("lib/analytics/summary.ts");
+
+  const transactions = [
+    transaction({ id: "food-late", spentDate: "2026-05-03", category: "식비", amountVnd: "1000", amountKrw: "6" }),
+    transaction({ id: "life", spentDate: "2026-05-02", category: "생활", amountVnd: "3000", amountKrw: "18" }),
+    transaction({ id: "food-early", spentDate: "2026-05-01", category: "식비", amountVnd: "1000", amountKrw: "6" }),
+  ];
+
+  assert.deepEqual(
+    summarizeByCategory(transactions, "VND").map((summary) => ({
+      category: summary.category,
+      amount: summary.amount,
+      count: summary.count,
+      percent: summary.percent,
+    })),
+    [
+      { category: "생활", amount: "3000", count: 1, percent: 60 },
+      { category: "식비", amount: "2000", count: 2, percent: 40 },
+    ],
+  );
+  assert.deepEqual(
+    filterTransactionsByCategory(transactions, "식비").map((item) => item.id),
+    ["food-early", "food-late"],
+  );
+});
+
+test("electric calculations use the first monthly reading as baseline", () => {
+  const { buildElectricReadingsResponse } = requireProject("lib/electric/calculations.ts");
+
+  const response = buildElectricReadingsResponse(
+    [
+      electricRow("base", "2026-05-03", "100"),
+      electricRow("middle", "2026-05-05", "110"),
+      electricRow("latest", "2026-05-10", "125"),
+    ],
+    "2026-05",
+    true,
+  );
+
+  assert.equal(response.summary.baseDate, "2026-05-03");
+  assert.equal(response.summary.latestDate, "2026-05-10");
+  assert.equal(response.summary.totalUsage, "25");
+  assert.equal(response.summary.totalAmountVnd, "110000");
+  assert.equal(response.summary.totalAmountKrw, "550");
+  assert.equal(response.summary.averageDailyAmountVnd, "15714");
+  assert.equal(response.summary.daysFromBase, 7);
+
+  const latest = response.readings.find((reading) => reading.id === "latest");
+  assert.equal(latest.dailyUsage, "15");
+  assert.equal(latest.dailyAmountVnd, "13200");
+  assert.equal(latest.cumulativeAmountVnd, "110000");
+});
+
+test("Excel export/import parser validates reusable transaction workbook shape", async () => {
+  const {
+    createTransactionsWorkbookBuffer,
+    isValidDateRange,
+    parseTransactionsWorkbook,
+  } = requireProject("lib/db-excel/transactions.ts");
+
+  assert.equal(isValidDateRange("2026-05-01", "2026-05-31"), true);
+  assert.equal(isValidDateRange("2026-05-31", "2026-05-01"), false);
+
+  const workbook = await createTransactionsWorkbookBuffer([
+    {
+      spent_date: "2026-05-03",
+      category: "식비",
+      amount_vnd: "100000",
+      amount_krw: "560",
+      input_currency: "VND",
+      input_amount: "100000",
+      vnd_to_krw: "0.0056",
+      exchange_rate_status: "정상",
+      memo: "점심",
+    },
+  ]);
+
+  const parsed = await parseTransactionsWorkbook(toArrayBuffer(workbook), {
+    scope: "range",
+    from: "2026-05-01",
+    to: "2026-05-31",
+  });
+
+  assert.equal(parsed.totalRows, 1);
+  assert.equal(parsed.errors.length, 0);
+  assert.deepEqual(parsed.validRows[0], {
+    spent_date: "2026-05-03",
+    category: "식비",
+    amount_vnd: "100000",
+    amount_krw: "560",
+    input_currency: "VND",
+    input_amount: "100000",
+    vnd_to_krw: "0.0056",
+    exchange_rate_status: "정상",
+    memo: "점심",
+  });
+
+  const outOfRange = await parseTransactionsWorkbook(toArrayBuffer(workbook), {
+    scope: "range",
+    from: "2026-06-01",
+    to: "2026-06-30",
+  });
+
+  assert.equal(outOfRange.validRows.length, 0);
+  assert.equal(outOfRange.errors[0].column, "spent_date");
+});
+
+function transaction(overrides) {
+  return {
+    id: overrides.id,
+    spentDate: overrides.spentDate,
+    category: overrides.category,
+    amountVnd: overrides.amountVnd,
+    amountKrw: overrides.amountKrw,
+    inputCurrency: "VND",
+    inputAmount: overrides.amountVnd,
+    vndToKrw: "0.0056",
+    exchangeRateStatus: "정상",
+    memo: null,
+    createdAt: `${overrides.spentDate}T00:00:00.000Z`,
+    updatedAt: `${overrides.spentDate}T00:00:00.000Z`,
+  };
+}
+
+function electricRow(id, readingDate, meterValue) {
+  return {
+    id,
+    reading_date: readingDate,
+    meter_value: meterValue,
+    rate_vnd_per_unit: "4400",
+    vnd_to_krw: "0.005",
+    created_at: `${readingDate}T00:00:00.000Z`,
+    updated_at: `${readingDate}T00:00:00.000Z`,
+  };
+}
+
+(async () => {
+  for (const { name, run } of tests) {
+    await run();
+    console.log(`ok - ${name}`);
+  }
+
+  console.log(`domain smoke tests passed: ${tests.length}`);
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

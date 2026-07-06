@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { badRequest, internalServerError, serviceUnavailable } from "@/lib/api/errors";
 import { createTransactionsWorkbookBuffer, isValidDateRange, type TransactionExportRow } from "@/lib/db-excel/transactions";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type { DbExcelScope } from "@/types/db-excel";
@@ -12,13 +13,13 @@ export async function GET(request: Request) {
   const parsed = parseScope(scope, from, to);
 
   if (parsed.error) {
-    return NextResponse.json({ error: parsed.error }, { status: 400 });
+    return badRequest(parsed.error);
   }
 
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return NextResponse.json({ error: "Supabase 환경변수가 설정되지 않았습니다." }, { status: 503 });
+    return serviceUnavailable();
   }
 
   let query = supabase
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
   const { data, error } = await query;
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalServerError("Excel 다운로드 중 오류가 발생했습니다.", error);
   }
 
   const workbook = await createTransactionsWorkbookBuffer((data ?? []) as TransactionExportRow[]);

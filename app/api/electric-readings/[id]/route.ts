@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-
+import { badRequest, internalServerError, jsonOk, notFound, serviceUnavailable } from "@/lib/api/errors";
 import {
   buildElectricReadingsResponse,
   getMonthFromDate,
@@ -30,16 +29,13 @@ export async function PATCH(request: Request, context: RouteContext) {
   const meterValue = body.meterValue ? normalizeMeterValue(body.meterValue) : null;
 
   if (!meterValue) {
-    return NextResponse.json(
-      { error: "계량기 수치는 0 이상의 숫자이며 소수점 둘째 자리까지만 입력할 수 있습니다." },
-      { status: 400 },
-    );
+    return badRequest("계량기 수치는 0 이상의 숫자이며 소수점 둘째 자리까지만 입력할 수 있습니다.");
   }
 
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return NextResponse.json({ error: "Supabase 환경변수가 설정되지 않았습니다." }, { status: 503 });
+    return serviceUnavailable();
   }
 
   const { data: currentRow, error: currentError } = await supabase
@@ -50,24 +46,24 @@ export async function PATCH(request: Request, context: RouteContext) {
     .maybeSingle();
 
   if (currentError) {
-    return NextResponse.json({ error: currentError.message }, { status: 500 });
+    return internalServerError("전기 기록 조회 중 오류가 발생했습니다.", currentError);
   }
 
   if (!currentRow) {
-    return NextResponse.json({ error: "수정할 전기 기록을 찾을 수 없습니다." }, { status: 404 });
+    return notFound("수정할 전기 기록을 찾을 수 없습니다.");
   }
 
   const month = getMonthFromDate(currentRow.reading_date);
   const rowsResult = await fetchMonthRows(month);
 
   if (rowsResult.error) {
-    return NextResponse.json({ error: rowsResult.error }, { status: 500 });
+    return internalServerError("전기 데이터를 불러오지 못했습니다.", rowsResult.error);
   }
 
   const monotonicError = validateMonotonicReadings(rowsResult.data, currentRow.reading_date, meterValue);
 
   if (monotonicError) {
-    return NextResponse.json({ error: monotonicError }, { status: 400 });
+    return badRequest(monotonicError);
   }
 
   const { error: updateError } = await supabase
@@ -77,16 +73,16 @@ export async function PATCH(request: Request, context: RouteContext) {
     .is("user_id", null);
 
   if (updateError) {
-    return NextResponse.json({ error: updateError.message }, { status: 500 });
+    return internalServerError("전기 기록 수정 중 오류가 발생했습니다.", updateError);
   }
 
   const nextRowsResult = await fetchMonthRows(month);
 
   if (nextRowsResult.error) {
-    return NextResponse.json({ error: nextRowsResult.error }, { status: 500 });
+    return internalServerError("전기 데이터를 불러오지 못했습니다.", nextRowsResult.error);
   }
 
-  return NextResponse.json<ElectricReadingsResponse>(
+  return jsonOk<ElectricReadingsResponse>(
     buildElectricReadingsResponse(nextRowsResult.data, month, true),
   );
 }
@@ -96,7 +92,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return NextResponse.json({ error: "Supabase 환경변수가 설정되지 않았습니다." }, { status: 503 });
+    return serviceUnavailable();
   }
 
   const { data: currentRow, error: currentError } = await supabase
@@ -107,11 +103,11 @@ export async function DELETE(_request: Request, context: RouteContext) {
     .maybeSingle();
 
   if (currentError) {
-    return NextResponse.json({ error: currentError.message }, { status: 500 });
+    return internalServerError("전기 기록 조회 중 오류가 발생했습니다.", currentError);
   }
 
   if (!currentRow) {
-    return NextResponse.json({ error: "삭제할 전기 기록을 찾을 수 없습니다." }, { status: 404 });
+    return notFound("삭제할 전기 기록을 찾을 수 없습니다.");
   }
 
   const month = getMonthFromDate(currentRow.reading_date);
@@ -122,16 +118,16 @@ export async function DELETE(_request: Request, context: RouteContext) {
     .is("user_id", null);
 
   if (deleteError) {
-    return NextResponse.json({ error: deleteError.message }, { status: 500 });
+    return internalServerError("전기 기록 삭제 중 오류가 발생했습니다.", deleteError);
   }
 
   const nextRowsResult = await fetchMonthRows(month);
 
   if (nextRowsResult.error) {
-    return NextResponse.json({ error: nextRowsResult.error }, { status: 500 });
+    return internalServerError("전기 데이터를 불러오지 못했습니다.", nextRowsResult.error);
   }
 
-  return NextResponse.json<ElectricReadingsResponse>(
+  return jsonOk<ElectricReadingsResponse>(
     buildElectricReadingsResponse(nextRowsResult.data, month, true),
   );
 }
@@ -158,7 +154,7 @@ async function fetchMonthRows(month: string) {
   if (error) {
     return {
       data: [],
-      error: error.message,
+      error,
     };
   }
 

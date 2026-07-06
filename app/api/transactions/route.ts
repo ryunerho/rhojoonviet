@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-
+import { badRequest, internalServerError, jsonCreated, serviceUnavailable } from "@/lib/api/errors";
 import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { SPENDING_CATEGORIES, type TransactionDraft } from "@/types/transactions";
@@ -12,13 +11,13 @@ export async function POST(request: Request) {
   const validationError = validateTransactionDraft(body);
 
   if (validationError) {
-    return NextResponse.json({ error: validationError }, { status: 400 });
+    return badRequest(validationError);
   }
 
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return NextResponse.json({ error: "Supabase 환경변수가 설정되지 않았습니다." }, { status: 503 });
+    return serviceUnavailable();
   }
 
   const { data, error } = await supabase
@@ -39,10 +38,10 @@ export async function POST(request: Request) {
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalServerError("소비 내역 저장 중 오류가 발생했습니다.", error);
   }
 
-  return NextResponse.json({ transaction: data }, { status: 201 });
+  return jsonCreated({ transaction: data });
 }
 
 function validateTransactionDraft(body: Partial<TransactionDraft>) {

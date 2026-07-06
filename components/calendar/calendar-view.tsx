@@ -1,15 +1,18 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
+import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
+import { CurrencyToggle } from "@/components/ui/currency-toggle";
+import { StatusMessage } from "@/components/ui/status-message";
 import { addMonths, buildCalendarDays, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
 import { groupTransactionsByDate, formatCalendarAmount, sumTransactions } from "@/lib/calendar/transactions";
 import type { CurrencyCode } from "@/lib/fx/currency";
-import { convertKrwToVnd, convertVndToKrw, formatIntegerAmount, sanitizeIntegerInput } from "@/lib/fx/money";
-import { preserveFormattedNumberCaret } from "@/lib/input/caret";
+import { formatIntegerAmount } from "@/lib/fx/money";
 import type { CalendarMonthResponse, CalendarTransaction } from "@/types/calendar";
-import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
+import type { SpendingCategory } from "@/types/transactions";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const COLOR_EXCLUDED_CATEGORY: SpendingCategory = "주거";
@@ -19,12 +22,28 @@ export function CalendarView() {
   const [currency, setCurrency] = useState<CurrencyCode>("VND");
   const [transactions, setTransactions] = useState<CalendarTransaction[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | null>(getTodayDateValue);
-  const [editingTransaction, setEditingTransaction] = useState<CalendarTransaction | null>(null);
   const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState("");
   const [supabaseConfigured, setSupabaseConfigured] = useState(true);
+  const transactionEdit = useTransactionEdit({
+    onMessage: setMessage,
+    onSaved: async ({ next }) => {
+      setSelectedDate(next.spentDate);
+      const nextMonth = next.spentDate.slice(0, 7);
+
+      if (nextMonth !== month) {
+        setMonth(nextMonth);
+      } else {
+        await reloadMonth(month, setTransactions, setSupabaseConfigured);
+      }
+
+      setMessage("수정 완료");
+    },
+    onDeleted: async () => {
+      await reloadMonth(month, setTransactions, setSupabaseConfigured);
+      setMessage("삭제 완료");
+    },
+  });
 
   useEffect(() => {
     let ignore = false;
@@ -81,98 +100,6 @@ export function CalendarView() {
     };
   }, [byDate, currency]);
 
-  async function handleSaveEdit(next: EditTransactionState) {
-    if (!editingTransaction) {
-      return;
-    }
-
-    setSaving(true);
-    setMessage("");
-
-    if (!next.activeCurrency) {
-      setMessage("입력 금액을 확인해 주세요.");
-      setSaving(false);
-      return;
-    }
-
-    const amountVnd = sanitizeIntegerInput(next.amountVnd);
-    const amountKrw = sanitizeIntegerInput(next.amountKrw);
-    const inputAmount = next.activeCurrency === "VND" ? amountVnd : amountKrw;
-
-    try {
-      const response = await fetch(`/api/transactions/${editingTransaction.id}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          spentDate: next.spentDate,
-          category: next.category,
-          amountVnd,
-          amountKrw,
-          inputCurrency: next.activeCurrency,
-          inputAmount,
-          memo: next.memo.trim() || null,
-        }),
-      });
-      const payload = (await response.json()) as { error?: string };
-
-      if (!response.ok) {
-        throw new Error(payload.error ?? "수정에 실패했습니다.");
-      }
-
-      setEditingTransaction(null);
-      setSelectedDate(next.spentDate);
-      const nextMonth = next.spentDate.slice(0, 7);
-
-      if (nextMonth !== month) {
-        setMonth(nextMonth);
-      } else {
-        await reloadMonth(month, setTransactions, setSupabaseConfigured);
-      }
-
-      setMessage("수정 완료");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "수정에 실패했습니다.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function handleDeleteEdit() {
-    if (!editingTransaction) {
-      return;
-    }
-
-    const confirmed = window.confirm("정말 삭제하시겠습니까?");
-
-    if (!confirmed) {
-      return;
-    }
-
-    setDeleting(true);
-    setMessage("");
-
-    try {
-      const response = await fetch(`/api/transactions/${editingTransaction.id}`, {
-        method: "DELETE",
-      });
-      const payload = (await response.json()) as { error?: string };
-
-      if (!response.ok) {
-        throw new Error(payload.error ?? "삭제에 실패했습니다.");
-      }
-
-      setEditingTransaction(null);
-      await reloadMonth(month, setTransactions, setSupabaseConfigured);
-      setMessage("삭제 완료");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "삭제에 실패했습니다.");
-    } finally {
-      setDeleting(false);
-    }
-  }
-
   return (
     <div className="space-y-4">
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
@@ -224,9 +151,9 @@ export function CalendarView() {
       </header>
 
       {!supabaseConfigured && (
-        <div className="rounded-md bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+        <StatusMessage tone="info" size="xs">
           Supabase 환경변수가 없어 빈 달력을 표시합니다.
-        </div>
+        </StatusMessage>
       )}
 
       {message && (
@@ -238,7 +165,13 @@ export function CalendarView() {
       <section className="overflow-hidden rounded-md border border-[var(--border)] bg-white">
         <div className="grid grid-cols-7 border-b border-slate-100 bg-slate-50 text-center text-[11px] font-semibold text-slate-500">
           {weekdays.map((day) => (
-            <div key={day} className="py-2">
+            <div
+              key={day}
+              className={[
+                "py-2",
+                day === "일" || day === "토" ? "bg-red-50 text-red-600" : "",
+              ].join(" ")}
+            >
               {day}
             </div>
           ))}
@@ -317,7 +250,7 @@ export function CalendarView() {
               <button
                 key={transaction.id}
                 type="button"
-                onClick={() => setEditingTransaction(transaction)}
+                onClick={() => transactionEdit.openEdit(transaction)}
                 className="flex w-full items-center justify-between rounded-md bg-slate-50 px-3 py-3 text-left"
               >
                 <div className="min-w-0">
@@ -333,209 +266,16 @@ export function CalendarView() {
         )}
       </section>
 
-      {editingTransaction && (
-        <EditTransactionSheet
-          transaction={editingTransaction}
-          saving={saving}
-          deleting={deleting}
-          onClose={() => setEditingTransaction(null)}
-          onSave={handleSaveEdit}
-          onDelete={handleDeleteEdit}
+      {transactionEdit.editingTransaction && (
+        <TransactionEditSheet
+          transaction={transactionEdit.editingTransaction}
+          saving={transactionEdit.saving}
+          deleting={transactionEdit.deleting}
+          onClose={transactionEdit.closeEdit}
+          onSave={transactionEdit.saveEdit}
+          onDelete={transactionEdit.deleteEdit}
         />
       )}
-    </div>
-  );
-}
-
-type EditTransactionState = {
-  spentDate: string;
-  category: SpendingCategory;
-  amountVnd: string;
-  amountKrw: string;
-  activeCurrency: CurrencyCode | null;
-  memo: string;
-};
-
-function EditTransactionSheet({
-  transaction,
-  saving,
-  deleting,
-  onClose,
-  onSave,
-  onDelete,
-}: {
-  transaction: CalendarTransaction;
-  saving: boolean;
-  deleting: boolean;
-  onClose: () => void;
-  onSave: (next: EditTransactionState) => void;
-  onDelete: () => void;
-}) {
-  const [form, setForm] = useState<EditTransactionState>({
-    spentDate: transaction.spentDate,
-    category: transaction.category,
-    amountVnd: transaction.amountVnd,
-    amountKrw: transaction.amountKrw,
-    activeCurrency: transaction.inputCurrency,
-    memo: transaction.memo ?? "",
-  });
-
-  function handleVndChange(value: string) {
-    const nextAmount = sanitizeIntegerInput(value);
-
-    setForm((prev) => ({
-      ...prev,
-      amountVnd: nextAmount,
-      amountKrw: nextAmount ? convertVndToKrw(nextAmount, transaction.vndToKrw) : "",
-      activeCurrency: nextAmount ? "VND" : null,
-    }));
-  }
-
-  function handleKrwChange(value: string) {
-    const nextAmount = sanitizeIntegerInput(value);
-
-    setForm((prev) => ({
-      ...prev,
-      amountVnd: nextAmount ? convertKrwToVnd(nextAmount, transaction.vndToKrw) : "",
-      amountKrw: nextAmount,
-      activeCurrency: nextAmount ? "KRW" : null,
-    }));
-  }
-
-  return (
-    <div className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
-      <div className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-[var(--accent-strong)]">소비 수정</p>
-            <h2 className="text-xl font-semibold text-slate-950">{transaction.spentDate}</h2>
-          </div>
-          <button
-            type="button"
-            aria-label="닫기"
-            onClick={onClose}
-            className="grid h-9 w-9 place-items-center rounded-md bg-slate-100 text-slate-600"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          <label className="block w-full min-w-0">
-            <span className="mb-1 block text-xs font-semibold text-slate-600">카테고리</span>
-            <select
-              value={form.category}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, category: event.target.value as SpendingCategory }))
-              }
-              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--accent)]"
-            >
-              {SPENDING_CATEGORIES.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <fieldset className="space-y-2">
-            <legend className="text-xs font-semibold text-slate-600">금액</legend>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block w-full min-w-0">
-                <span className="mb-1 block text-xs font-medium text-slate-500">VND</span>
-                <input
-                  inputMode="numeric"
-                  value={formatIntegerAmount(form.amountVnd)}
-                  disabled={form.activeCurrency === "KRW"}
-                  onChange={(event) => {
-                    preserveFormattedNumberCaret(event.currentTarget);
-                    handleVndChange(event.currentTarget.value);
-                  }}
-                  className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold outline-none focus:border-[var(--accent)] disabled:bg-slate-100 disabled:text-slate-500"
-                />
-              </label>
-              <label className="block w-full min-w-0">
-                <span className="mb-1 block text-xs font-medium text-slate-500">KRW</span>
-                <input
-                  inputMode="numeric"
-                  value={formatIntegerAmount(form.amountKrw)}
-                  disabled={form.activeCurrency === "VND"}
-                  onChange={(event) => {
-                    preserveFormattedNumberCaret(event.currentTarget);
-                    handleKrwChange(event.currentTarget.value);
-                  }}
-                  className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold outline-none focus:border-[var(--accent)] disabled:bg-slate-100 disabled:text-slate-500"
-                />
-              </label>
-            </div>
-          </fieldset>
-
-          <label className="block w-full min-w-0">
-            <span className="mb-1 block text-xs font-semibold text-slate-600">소비일자</span>
-            <input
-              type="date"
-              value={form.spentDate}
-              onChange={(event) => setForm((prev) => ({ ...prev, spentDate: event.target.value }))}
-              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--accent)]"
-            />
-          </label>
-
-          <label className="block w-full min-w-0">
-            <span className="mb-1 block text-xs font-semibold text-slate-600">메모</span>
-            <textarea
-              rows={3}
-              value={form.memo}
-              onChange={(event) => setForm((prev) => ({ ...prev, memo: event.target.value }))}
-              className="w-full min-w-0 resize-none appearance-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
-            />
-          </label>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            disabled={saving || deleting || !form.activeCurrency || !form.amountVnd || !form.amountKrw || !form.spentDate}
-            onClick={() => onSave(form)}
-            className="h-11 w-full rounded-md bg-[var(--accent)] text-sm font-semibold text-white disabled:bg-slate-300 disabled:text-slate-500"
-          >
-            {saving ? "저장 중" : "수정 저장"}
-          </button>
-          <button
-            type="button"
-            disabled={saving || deleting}
-            onClick={onDelete}
-            className="h-11 w-full rounded-md bg-red-50 text-sm font-semibold text-red-600 disabled:bg-slate-100 disabled:text-slate-400"
-          >
-            {deleting ? "삭제 중" : "항목 삭제"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function CurrencyToggle({
-  currency,
-  onChange,
-}: {
-  currency: CurrencyCode;
-  onChange: (currency: CurrencyCode) => void;
-}) {
-  return (
-    <div className="grid grid-cols-2 rounded-md bg-white/15 p-1 text-xs font-semibold">
-      {(["VND", "KRW"] as const).map((option) => (
-        <button
-          key={option}
-          type="button"
-          onClick={() => onChange(option)}
-          className={[
-            "rounded px-2 py-1.5",
-            currency === option ? "bg-white text-[var(--accent-strong)]" : "text-white/80",
-          ].join(" ")}
-        >
-          {option}
-        </button>
-      ))}
     </div>
   );
 }

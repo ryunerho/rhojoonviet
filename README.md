@@ -1,36 +1,175 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# rhojoonviet
 
-## Getting Started
+베트남 생활비를 VND/KRW 기준으로 기록하고 분석하는 모바일 우선 웹 가계부입니다. 초기 버전은 Next.js 웹 앱으로 제공하고, 향후 PWA 또는 모바일 앱 확장을 고려합니다.
 
-First, run the development server:
+## 주요 기능
+
+- 소비 입력: VND/KRW 양방향 환산, 카테고리, 날짜, 메모 저장
+- 달력: 월별 소비 합계, 날짜별 상세, 거래 수정
+- 분석: 월별 카테고리 비율, 금액 목록, 카테고리 상세
+- DB: Excel 다운로드, 업로드 미리보기, 기간교체 반영, 메모 검색
+- 전기: 계량기 입력 기반 월 사용량과 전기요금 계산
+- 선택 접근 제어: 앱 비밀번호와 HttpOnly 쿠키 세션
+
+## 기술 스택
+
+- Next.js App Router 16
+- React 19
+- TypeScript
+- Tailwind CSS 4
+- Supabase PostgreSQL
+- ExcelJS
+- lucide-react
+- Vercel 배포 전제
+
+## 프로젝트 구조
+
+```text
+app/
+  api/                  Next.js API Routes
+  login/                앱 비밀번호 로그인 화면
+  page.tsx              모바일 앱 셸 진입점
+components/
+  analytics/            분석 탭
+  calendar/             달력 탭
+  database/             DB 탭
+  electric/             전기 탭
+  forms/                소비 입력 폼
+  layout/               앱 셸
+  tabs/                 하단 탭 공통 구성
+lib/
+  analytics/            분석 집계 도메인 함수
+  auth/                 앱 비밀번호 세션
+  calendar/             달력 날짜/거래 계산
+  db-excel/             Excel 다운로드/업로드 파싱
+  electric/             전기요금 계산
+  fx/                   VND/KRW 환율과 금액 계산
+  supabase/             Supabase client lazy initialization
+supabase/migrations/   DB 스키마와 RPC SQL
+types/                  화면/API 공유 타입
+docs/                   제품, UX, 아키텍처, DB, 작업 문서
+```
+
+## 설치
+
+Node.js 20 이상과 npm을 권장합니다. 이 저장소에는 `package-lock.json`이 있으므로 재현 가능한 설치에는 `npm ci`를 사용합니다.
+
+```bash
+npm ci
+```
+
+로컬 환경 변수 파일을 만듭니다.
+
+```bash
+cp .env.example .env.local
+```
+
+`.env.local`에 필요한 값을 채웁니다.
+
+```text
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+
+APP_ACCESS_PASSWORD=
+APP_SESSION_SECRET=
+APP_ACCESS_MAX_AGE_DAYS=30
+
+OPEN_EXCHANGE_APP_ID=
+OPEN_EXCHANGE_BASE_URL=https://openexchangerates.org/api/latest.json
+ERAPI_EXCHANGE_RATE_URL=https://open.er-api.com/v6/latest/USD
+EXCHANGE_RATE_TIMEOUT_MS=5000
+EXCHANGE_RATE_CACHE_MAX_AGE_HOURS=72
+EXCHANGE_RATE_PROVIDER_PRIORITY=OPENEXCHANGE,ERAPI
+```
+
+주의사항:
+
+- `SUPABASE_SERVICE_ROLE_KEY`는 서버 전용입니다. `NEXT_PUBLIC_` 접두사를 붙이지 않습니다.
+- `APP_ACCESS_PASSWORD`를 설정하면 `/login`을 통한 앱 비밀번호 보호가 켜집니다.
+- `APP_ACCESS_PASSWORD`를 설정할 때는 `APP_SESSION_SECRET`도 반드시 설정합니다.
+- `APP_SESSION_SECRET`은 추측하기 어려운 긴 난수 문자열을 사용합니다.
+- 환율 조회는 Open Exchange Rates를 우선 사용하고, 설정에 따라 ExchangeRate-API fallback을 사용합니다.
+- 환경 변수가 없어도 빌드는 가능하지만, 저장/조회/환율 기능은 제한됩니다.
+
+## Supabase 준비
+
+Supabase 프로젝트를 만든 뒤 SQL editor 또는 Supabase CLI로 migration을 순서대로 적용합니다.
+
+```text
+supabase/migrations/20260511000000_initial_schema.sql
+supabase/migrations/20260511001000_replace_transactions_rpc.sql
+supabase/migrations/20260512000000_update_transaction_categories.sql
+```
+
+현재 MVP는 서버 API가 service role key로 DB에 접근하는 구조입니다. RLS/Auth 도입은 `docs/DECISIONS.md`의 보류 의사결정을 확인한 뒤 진행합니다.
+
+## 실행 명령어
+
+개발 서버:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+기본 접속 주소:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```text
+http://localhost:3000
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+프로덕션 빌드:
 
-## Learn More
+```bash
+npm run build
+```
 
-To learn more about Next.js, take a look at the following resources:
+빌드 결과 실행:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run start
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Lint:
 
-## Deploy on Vercel
+```bash
+npm run lint
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+도메인 스모크 테스트:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run test:domain
+```
+
+API route 스모크 테스트:
+
+```bash
+npm run test:routes
+```
+
+전체 검증:
+
+```bash
+npm test
+```
+
+`npm test`는 도메인 스모크 테스트, 프로덕션 빌드, API route 스모크 테스트를 순서대로 실행합니다. route 스모크 테스트는 `next start`를 로컬 포트에서 실행하므로, 기본 포트 `3210`을 바꾸려면 `ROUTE_SMOKE_TEST_PORT`를 지정합니다.
+
+## 배포 전 확인
+
+- Vercel Environment Variables에 `.env.example`의 값을 환경별로 설정합니다.
+- 공개 URL에 배포할 때는 Vercel Deployment Protection, 앱 비밀번호, Supabase Auth 중 접근 제어 방식을 확정합니다.
+- 앱 비밀번호 방식을 사용할 경우 `APP_ACCESS_PASSWORD`와 `APP_SESSION_SECRET`을 함께 설정합니다.
+- Supabase migration 3개가 운영 DB에 적용되어 있어야 합니다.
+- 배포 전 `npm run lint`, `npm run build`, `npm test`를 실행합니다.
+
+## 개발 규칙
+
+작업 전에는 `AGENTS.md`와 `docs/` 문서를 먼저 확인합니다. 특히 다음 정책은 구현 시 반드시 지켜야 합니다.
+
+- 하단 탭은 `소비`, `달력`, `분석`, `전기`, `DB` 5개입니다.
+- 모바일에서는 전체 viewport를 사용하고, 데스크톱에서는 390px-430px 폭의 앱 컨테이너를 중앙에 둡니다.
+- 금액 계산과 환율 계산은 UI에 흩어두지 않고 도메인 함수로 분리합니다.
+- Excel 업로드는 미리보기 후 사용자가 확인한 경우에만 기간교체 방식으로 DB에 반영합니다.
+- 공개 배포 전 접근 제어 방식은 반드시 확인합니다.

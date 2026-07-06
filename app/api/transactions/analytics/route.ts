@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-
+import { badRequest, internalServerError, jsonOk } from "@/lib/api/errors";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type { AnalyticsResponse } from "@/types/analytics";
 import type { CalendarTransaction } from "@/types/calendar";
@@ -25,17 +24,17 @@ export async function GET(request: Request) {
   const to = searchParams.get("to");
 
   if (!from || !to || !isIsoDate(from) || !isIsoDate(to)) {
-    return NextResponse.json({ error: "시작일과 종료일을 YYYY-MM-DD 형식으로 입력해 주세요." }, { status: 400 });
+    return badRequest("시작일과 종료일을 YYYY-MM-DD 형식으로 입력해 주세요.");
   }
 
   if (from > to) {
-    return NextResponse.json({ error: "시작일은 종료일보다 늦을 수 없습니다." }, { status: 400 });
+    return badRequest("시작일은 종료일보다 늦을 수 없습니다.");
   }
 
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return NextResponse.json<AnalyticsResponse>({
+    return jsonOk<AnalyticsResponse>({
       transactions: [],
       supabaseConfigured: false,
     });
@@ -53,10 +52,10 @@ export async function GET(request: Request) {
     .order("created_at", { ascending: true });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return internalServerError("분석 데이터를 불러오지 못했습니다.", error);
   }
 
-  return NextResponse.json<AnalyticsResponse>({
+  return jsonOk<AnalyticsResponse>({
     transactions: ((data ?? []) as TransactionRow[]).map(mapTransactionRow),
     supabaseConfigured: true,
   });

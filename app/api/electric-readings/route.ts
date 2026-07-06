@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { badRequest, internalServerError, jsonOk, serviceUnavailable } from "@/lib/api/errors";
 import {
   buildElectricReadingsResponse,
   getCurrentMonthValue,
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return NextResponse.json<ElectricReadingsResponse>(
+    return jsonOk<ElectricReadingsResponse>(
       buildElectricReadingsResponse([], requestedMonth && isMonthValue(requestedMonth) ? requestedMonth : getCurrentMonthValue(), false),
     );
   }
@@ -36,10 +36,10 @@ export async function GET(request: Request) {
   const rows = await fetchMonthRows(supabase, month);
 
   if (rows.error) {
-    return NextResponse.json({ error: rows.error }, { status: 500 });
+    return internalServerError("전기 데이터를 불러오지 못했습니다.", rows.error);
   }
 
-  return NextResponse.json<ElectricReadingsResponse>(
+  return jsonOk<ElectricReadingsResponse>(
     buildElectricReadingsResponse(rows.data, month, true),
   );
 }
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
   const validationError = validateBody(body);
 
   if (validationError) {
-    return NextResponse.json({ error: validationError }, { status: 400 });
+    return badRequest(validationError);
   }
 
   const readingDate = body.readingDate as string;
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return NextResponse.json({ error: "Supabase 환경변수가 설정되지 않았습니다." }, { status: 503 });
+    return serviceUnavailable();
   }
 
   const range = getMonthRange(month);
@@ -72,14 +72,14 @@ export async function POST(request: Request) {
     .order("reading_date", { ascending: true });
 
   if (monthError) {
-    return NextResponse.json({ error: monthError.message }, { status: 500 });
+    return internalServerError("전기 데이터를 불러오지 못했습니다.", monthError);
   }
 
   const existingRows = (monthData ?? []) as ElectricReadingRow[];
   const monotonicError = validateMonotonicReadings(existingRows, readingDate, meterValue);
 
   if (monotonicError) {
-    return NextResponse.json({ error: monotonicError }, { status: 400 });
+    return badRequest(monotonicError);
   }
 
   const existing = existingRows.find((row) => row.reading_date === readingDate);
@@ -107,7 +107,7 @@ export async function POST(request: Request) {
         .single();
 
   if (saveResult.error) {
-    return NextResponse.json({ error: saveResult.error.message }, { status: 500 });
+    return internalServerError("전기 기록 저장 중 오류가 발생했습니다.", saveResult.error);
   }
 
   const { data: nextMonthData, error: nextMonthError } = await supabase
@@ -119,10 +119,10 @@ export async function POST(request: Request) {
     .order("reading_date", { ascending: true });
 
   if (nextMonthError) {
-    return NextResponse.json({ error: nextMonthError.message }, { status: 500 });
+    return internalServerError("전기 데이터를 불러오지 못했습니다.", nextMonthError);
   }
 
-  return NextResponse.json<ElectricReadingsResponse>(
+  return jsonOk<ElectricReadingsResponse>(
     buildElectricReadingsResponse((nextMonthData ?? []) as ElectricReadingRow[], month, true),
   );
 }
@@ -172,7 +172,7 @@ async function fetchMonthRows(supabase: SupabaseClient, monthValue: string) {
   if (error) {
     return {
       data: [],
-      error: error.message,
+      error,
     };
   }
 
