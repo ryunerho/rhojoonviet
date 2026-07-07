@@ -15,6 +15,11 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "rhojoonviet",
   description: "VND/KRW 기준 모바일 우선 가계부",
+  icons: {
+    icon: [{ url: "/favicon.ico", sizes: "64x64", type: "image/png" }],
+    shortcut: "/favicon.ico",
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export default function RootLayout({
