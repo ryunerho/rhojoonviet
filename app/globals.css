@@ -53,6 +53,15 @@ button {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 
+.scrollbar-hidden {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hidden::-webkit-scrollbar {
+  display: none;
+}
+
 @media (max-width: 640px) {
   input,
   select,

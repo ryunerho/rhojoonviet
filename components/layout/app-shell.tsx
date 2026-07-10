@@ -35,7 +35,12 @@ export function AppShell({ initialTab = "spending" }: AppShellProps) {
   return (
     <main className="min-h-dvh overflow-hidden bg-[var(--background)] text-[var(--foreground)] sm:flex sm:items-center sm:justify-center sm:p-6">
       <div className="relative h-dvh w-full overflow-hidden bg-[var(--app-background)] shadow-none sm:h-[844px] sm:max-h-[calc(100dvh-3rem)] sm:w-[402px] sm:rounded-[2rem] sm:border sm:border-white/80 sm:shadow-[var(--shadow)]">
-        <div className="h-full overflow-y-auto overscroll-contain">
+        <div
+          className={[
+            "h-full overflow-y-auto overscroll-contain",
+            activeTab === "calendar" ? "scrollbar-hidden" : "",
+          ].join(" ")}
+        >
           <TabPlaceholder
             description={activeConfig.description}
           >
