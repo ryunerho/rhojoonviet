@@ -1,10 +1,11 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
+import { useMonthlyTransactions } from "@/components/transactions/use-monthly-transactions";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage } from "@/components/ui/status-message";
 import {
@@ -15,20 +16,21 @@ import {
 import { addMonths, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { formatIntegerAmount } from "@/lib/fx/money";
-import type { AnalyticsResponse, CategorySummary } from "@/types/analytics";
-import type { CalendarTransaction } from "@/types/calendar";
+import type { CategorySummary } from "@/types/analytics";
 import type { SpendingCategory } from "@/types/transactions";
 
 export function AnalyticsView() {
   const [month, setMonth] = useState(getCurrentMonthValue);
   const [currency, setCurrency] = useState<CurrencyCode>("VND");
-  const [transactions, setTransactions] = useState<CalendarTransaction[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<SpendingCategory | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
-  const [supabaseConfigured, setSupabaseConfigured] = useState(true);
+  const [editMessage, setEditMessage] = useState("");
+  const range = getAnalyticsMonthRange(month);
+  const query = useMonthlyTransactions({
+    errorMessage: "분석 데이터를 불러오지 못했습니다.",
+    url: `/api/transactions/analytics?from=${range.from}&to=${range.to}`,
+  });
   const transactionEdit = useTransactionEdit({
-    onMessage: setMessage,
+    onMessage: setEditMessage,
     onSaved: async ({ next }) => {
       setSelectedCategory(next.category);
       const nextMonth = next.spentDate.slice(0, 7);
@@ -36,58 +38,19 @@ export function AnalyticsView() {
       if (nextMonth !== month) {
         setMonth(nextMonth);
       } else {
-        await reloadAnalytics(month, setTransactions, setSupabaseConfigured);
+        await query.reload();
       }
 
-      setMessage("수정 완료");
+      setEditMessage("수정 완료");
     },
     onDeleted: async () => {
-      await reloadAnalytics(month, setTransactions, setSupabaseConfigured);
-      setMessage("삭제 완료");
+      await query.reload();
+      setEditMessage("삭제 완료");
     },
   });
 
-  useEffect(() => {
-    let ignore = false;
-
-    async function loadAnalytics() {
-      const range = getAnalyticsMonthRange(month);
-
-      setLoading(true);
-      setMessage("");
-
-      try {
-        const response = await fetch(`/api/transactions/analytics?from=${range.from}&to=${range.to}`, {
-          cache: "no-store",
-        });
-        const payload = (await response.json()) as AnalyticsResponse | { error?: string };
-
-        if (!response.ok) {
-          throw new Error("error" in payload ? payload.error : "분석 데이터를 불러오지 못했습니다.");
-        }
-
-        if (!ignore && "transactions" in payload) {
-          setTransactions(payload.transactions);
-          setSupabaseConfigured(payload.supabaseConfigured);
-        }
-      } catch (error) {
-        if (!ignore) {
-          setMessage(error instanceof Error ? error.message : "분석 데이터를 불러오지 못했습니다.");
-          setTransactions([]);
-        }
-      } finally {
-        if (!ignore) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadAnalytics();
-
-    return () => {
-      ignore = true;
-    };
-  }, [month]);
+  const message = query.error || editMessage;
+  const { loading, supabaseConfigured, transactions } = query;
 
   const summaries = useMemo(() => summarizeByCategory(transactions, currency), [transactions, currency]);
   const totalAmount = summaries.reduce((sum, summary) => sum + BigInt(summary.amount), BigInt(0)).toString();
@@ -314,23 +277,6 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
       </div>
     </div>
   );
-}
-
-async function reloadAnalytics(
-  month: string,
-  setTransactions: (transactions: CalendarTransaction[]) => void,
-  setSupabaseConfigured: (configured: boolean) => void,
-) {
-  const range = getAnalyticsMonthRange(month);
-  const response = await fetch(`/api/transactions/analytics?from=${range.from}&to=${range.to}`, {
-    cache: "no-store",
-  });
-  const payload = (await response.json()) as AnalyticsResponse;
-
-  if (response.ok) {
-    setTransactions(payload.transactions);
-    setSupabaseConfigured(payload.supabaseConfigured);
-  }
 }
 
 function formatFullAmount(value: string, currency: CurrencyCode) {

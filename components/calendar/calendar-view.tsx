@@ -1,17 +1,18 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
+import { useMonthlyTransactions } from "@/components/transactions/use-monthly-transactions";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage } from "@/components/ui/status-message";
 import { addMonths, buildCalendarDays, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
 import { groupTransactionsByDate, formatCalendarAmount, sumTransactions } from "@/lib/calendar/transactions";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { formatIntegerAmount } from "@/lib/fx/money";
-import type { CalendarMonthResponse, CalendarTransaction } from "@/types/calendar";
+import type { CalendarTransaction } from "@/types/calendar";
 import type { SpendingCategory } from "@/types/transactions";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
@@ -20,13 +21,14 @@ const COLOR_EXCLUDED_CATEGORY: SpendingCategory = "주거";
 export function CalendarView() {
   const [month, setMonth] = useState(getCurrentMonthValue);
   const [currency, setCurrency] = useState<CurrencyCode>("VND");
-  const [transactions, setTransactions] = useState<CalendarTransaction[]>([]);
   const [selectedDate, setSelectedDate] = useState<string | null>(getTodayDateValue);
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
-  const [supabaseConfigured, setSupabaseConfigured] = useState(true);
+  const [editMessage, setEditMessage] = useState("");
+  const query = useMonthlyTransactions({
+    errorMessage: "달력 데이터를 불러오지 못했습니다.",
+    url: `/api/transactions/calendar?month=${month}`,
+  });
   const transactionEdit = useTransactionEdit({
-    onMessage: setMessage,
+    onMessage: setEditMessage,
     onSaved: async ({ next }) => {
       setSelectedDate(next.spentDate);
       const nextMonth = next.spentDate.slice(0, 7);
@@ -34,56 +36,19 @@ export function CalendarView() {
       if (nextMonth !== month) {
         setMonth(nextMonth);
       } else {
-        await reloadMonth(month, setTransactions, setSupabaseConfigured);
+        await query.reload();
       }
 
-      setMessage("수정 완료");
+      setEditMessage("수정 완료");
     },
     onDeleted: async () => {
-      await reloadMonth(month, setTransactions, setSupabaseConfigured);
-      setMessage("삭제 완료");
+      await query.reload();
+      setEditMessage("삭제 완료");
     },
   });
 
-  useEffect(() => {
-    let ignore = false;
-
-    async function loadCalendar() {
-      setLoading(true);
-      setMessage("");
-
-      try {
-        const response = await fetch(`/api/transactions/calendar?month=${month}`, {
-          cache: "no-store",
-        });
-        const payload = (await response.json()) as CalendarMonthResponse | { error?: string };
-
-        if (!response.ok) {
-          throw new Error("error" in payload ? payload.error : "달력 데이터를 불러오지 못했습니다.");
-        }
-
-        if (!ignore && "transactions" in payload) {
-          setTransactions(payload.transactions);
-          setSupabaseConfigured(payload.supabaseConfigured);
-        }
-      } catch (error) {
-        if (!ignore) {
-          setMessage(error instanceof Error ? error.message : "달력 데이터를 불러오지 못했습니다.");
-          setTransactions([]);
-        }
-      } finally {
-        if (!ignore) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadCalendar();
-
-    return () => {
-      ignore = true;
-    };
-  }, [month]);
+  const message = query.error || editMessage;
+  const { loading, supabaseConfigured, transactions } = query;
 
   const days = useMemo(() => buildCalendarDays(month), [month]);
   const byDate = useMemo(() => groupTransactionsByDate(transactions), [transactions]);
@@ -279,22 +244,6 @@ export function CalendarView() {
       )}
     </div>
   );
-}
-
-async function reloadMonth(
-  month: string,
-  setTransactions: (transactions: CalendarTransaction[]) => void,
-  setSupabaseConfigured: (configured: boolean) => void,
-) {
-  const response = await fetch(`/api/transactions/calendar?month=${month}`, {
-    cache: "no-store",
-  });
-  const payload = (await response.json()) as CalendarMonthResponse;
-
-  if (response.ok) {
-    setTransactions(payload.transactions);
-    setSupabaseConfigured(payload.supabaseConfigured);
-  }
 }
 
 function formatFullAmount(value: string, currency: CurrencyCode) {
