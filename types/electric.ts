@@ -4,16 +4,12 @@ export type ElectricMeterReading = {
   id: string;
   readingDate: string;
   meterValue: string;
-  rateVndPerUnit: string;
-  vndToKrw: string;
   dailyUsage: string;
   cumulativeUsage: string;
   dailyAmountVnd: string;
   dailyAmountKrw: string;
   cumulativeAmountVnd: string;
   cumulativeAmountKrw: string;
-  createdAt: string;
-  updatedAt: string;
 };
 
 export type ElectricSummary = {

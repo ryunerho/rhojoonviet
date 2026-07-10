@@ -7,8 +7,6 @@ export type ElectricReadingRow = {
   meter_value: string | number;
   rate_vnd_per_unit: string | number;
   vnd_to_krw: string | number;
-  created_at: string;
-  updated_at: string;
 };
 
 const CENTI_SCALE = BigInt(100);
@@ -146,16 +144,12 @@ function mapReading(
     id: row.id,
     readingDate: row.reading_date,
     meterValue: row.meter_value.toString(),
-    rateVndPerUnit: row.rate_vnd_per_unit.toString(),
-    vndToKrw,
     dailyUsage: formatUsage(dailyUsageCenti),
     cumulativeUsage: formatUsage(cumulativeUsageCenti),
     dailyAmountVnd,
     dailyAmountKrw: convertVndToKrw(dailyAmountVnd, vndToKrw),
     cumulativeAmountVnd,
     cumulativeAmountKrw: convertVndToKrw(cumulativeAmountVnd, vndToKrw),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
   };
 }
 

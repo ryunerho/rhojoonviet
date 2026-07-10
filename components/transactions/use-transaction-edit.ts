@@ -7,6 +7,7 @@ import type {
   EditTransactionState,
   SavedTransactionEdit,
 } from "@/components/transactions/transaction-edit-types";
+import { invalidateMonthlyTransactionsCache } from "@/components/transactions/use-monthly-transactions";
 import { sanitizeIntegerInput } from "@/lib/fx/money";
 import type { CalendarTransaction } from "@/types/calendar";
 
@@ -82,6 +83,7 @@ export function useTransactionEdit({
         throw new Error(payload.error ?? "수정에 실패했습니다.");
       }
 
+      invalidateMonthlyTransactionsCache();
       setEditingTransaction(null);
       await onSaved({
         transaction,
@@ -116,6 +118,7 @@ export function useTransactionEdit({
         throw new Error(payload.error ?? "삭제에 실패했습니다.");
       }
 
+      invalidateMonthlyTransactionsCache();
       setEditingTransaction(null);
       await onDeleted({ transaction });
     } catch (error) {

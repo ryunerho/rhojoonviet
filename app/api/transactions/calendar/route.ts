@@ -10,12 +10,8 @@ type TransactionRow = {
   amount_vnd: string | number;
   amount_krw: string | number;
   input_currency: CalendarTransaction["inputCurrency"];
-  input_amount: string | number;
   vnd_to_krw: string | number;
-  exchange_rate_status: CalendarTransaction["exchangeRateStatus"];
   memo: string | null;
-  created_at: string;
-  updated_at: string;
 };
 
 export async function GET(request: Request) {
@@ -31,8 +27,6 @@ export async function GET(request: Request) {
   if (!supabase) {
     return jsonOk<CalendarMonthResponse>({
       transactions: [],
-      monthTotalVnd: "0",
-      monthTotalKrw: "0",
       supabaseConfigured: false,
     });
   }
@@ -41,7 +35,7 @@ export async function GET(request: Request) {
   const { data, error } = await supabase
     .from("transactions")
     .select(
-      "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, vnd_to_krw, exchange_rate_status, memo, created_at, updated_at",
+      "id, spent_date, category, amount_vnd, amount_krw, input_currency, vnd_to_krw, memo",
     )
     .is("user_id", null)
     .gte("spent_date", range.start)
@@ -54,13 +48,9 @@ export async function GET(request: Request) {
   }
 
   const transactions = ((data ?? []) as TransactionRow[]).map(mapTransactionRow);
-  const monthTotalVnd = sumAmount(transactions.map((transaction) => transaction.amountVnd));
-  const monthTotalKrw = sumAmount(transactions.map((transaction) => transaction.amountKrw));
 
   return jsonOk<CalendarMonthResponse>({
     transactions,
-    monthTotalVnd,
-    monthTotalKrw,
     supabaseConfigured: true,
   });
 }
@@ -73,15 +63,7 @@ function mapTransactionRow(row: TransactionRow): CalendarTransaction {
     amountVnd: row.amount_vnd.toString(),
     amountKrw: row.amount_krw.toString(),
     inputCurrency: row.input_currency,
-    inputAmount: row.input_amount.toString(),
     vndToKrw: row.vnd_to_krw.toString(),
-    exchangeRateStatus: row.exchange_rate_status,
     memo: row.memo,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
   };
-}
-
-function sumAmount(values: string[]) {
-  return values.reduce((total, value) => total + (/^\d+$/.test(value) ? BigInt(value) : BigInt(0)), BigInt(0)).toString();
 }

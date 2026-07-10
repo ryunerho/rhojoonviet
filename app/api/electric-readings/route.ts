@@ -17,7 +17,7 @@ import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type { ElectricReadingsResponse, SaveElectricReadingRequest } from "@/types/electric";
 
 const ELECTRIC_SELECT =
-  "id, reading_date, meter_value, rate_vnd_per_unit, vnd_to_krw, created_at, updated_at";
+  "id, reading_date, meter_value, rate_vnd_per_unit, vnd_to_krw";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -110,20 +110,13 @@ export async function POST(request: Request) {
     return internalServerError("전기 기록 저장 중 오류가 발생했습니다.", saveResult.error);
   }
 
-  const { data: nextMonthData, error: nextMonthError } = await supabase
-    .from("electric_meter_readings")
-    .select(ELECTRIC_SELECT)
-    .is("user_id", null)
-    .gte("reading_date", range.start)
-    .lt("reading_date", range.end)
-    .order("reading_date", { ascending: true });
-
-  if (nextMonthError) {
-    return internalServerError("전기 데이터를 불러오지 못했습니다.", nextMonthError);
-  }
+  const savedRow = saveResult.data as ElectricReadingRow;
+  const nextMonthData = existing
+    ? existingRows.map((row) => row.id === savedRow.id ? savedRow : row)
+    : [...existingRows, savedRow];
 
   return jsonOk<ElectricReadingsResponse>(
-    buildElectricReadingsResponse((nextMonthData ?? []) as ElectricReadingRow[], month, true),
+    buildElectricReadingsResponse(nextMonthData, month, true),
   );
 }
 
@@ -191,8 +184,6 @@ function validateMonotonicReadings(rows: ElectricReadingRow[], readingDate: stri
       meter_value: meterValue,
       rate_vnd_per_unit: ELECTRIC_RATE_VND_PER_KWH.toString(),
       vnd_to_krw: "1",
-      created_at: "",
-      updated_at: "",
     },
   ].sort((a, b) => a.reading_date.localeCompare(b.reading_date));
 

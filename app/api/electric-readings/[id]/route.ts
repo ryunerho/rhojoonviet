@@ -21,7 +21,7 @@ type UpdateElectricReadingBody = {
 };
 
 const ELECTRIC_SELECT =
-  "id, reading_date, meter_value, rate_vnd_per_unit, vnd_to_krw, created_at, updated_at";
+  "id, reading_date, meter_value, rate_vnd_per_unit, vnd_to_krw";
 
 export async function PATCH(request: Request, context: RouteContext) {
   const { id } = await context.params;
@@ -76,14 +76,10 @@ export async function PATCH(request: Request, context: RouteContext) {
     return internalServerError("전기 기록 수정 중 오류가 발생했습니다.", updateError);
   }
 
-  const nextRowsResult = await fetchMonthRows(month);
-
-  if (nextRowsResult.error) {
-    return internalServerError("전기 데이터를 불러오지 못했습니다.", nextRowsResult.error);
-  }
+  const nextRows = rowsResult.data.map((row) => row.id === id ? { ...row, meter_value: meterValue } : row);
 
   return jsonOk<ElectricReadingsResponse>(
-    buildElectricReadingsResponse(nextRowsResult.data, month, true),
+    buildElectricReadingsResponse(nextRows, month, true),
   );
 }
 

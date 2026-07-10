@@ -3,6 +3,7 @@
 import { Gauge, Save, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { useElectricReadings } from "@/components/electric/use-electric-readings";
 import { ActionButton } from "@/components/ui/action-button";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
@@ -31,14 +32,14 @@ export function ElectricView() {
   const [meterValue, setMeterValue] = useState("");
   const [currency, setCurrency] = useState<CurrencyCode>("VND");
   const [quote, setQuote] = useState<ExchangeRateQuote | null>(null);
-  const [data, setData] = useState<ElectricReadingsResponse | null>(null);
-  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [mutatingId, setMutatingId] = useState<string | null>(null);
   const [selectedReadingId, setSelectedReadingId] = useState<string | null>(null);
   const [editingReadingId, setEditingReadingId] = useState<string | null>(null);
   const [editMeterValue, setEditMeterValue] = useState("");
   const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
+  const electricQuery = useElectricReadings();
+  const { data, loading } = electricQuery;
 
   useEffect(() => {
     let ignore = false;
@@ -55,48 +56,6 @@ export function ElectricView() {
           setQuote(null);
         }
       });
-
-    return () => {
-      ignore = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let ignore = false;
-
-    async function loadReadings() {
-      setLoading(true);
-      setSaveState({ type: "idle", message: "" });
-
-      try {
-        const response = await fetch("/api/electric-readings", {
-          cache: "no-store",
-        });
-
-        if (!response.ok) {
-          const payload = (await response.json()) as { error?: string };
-          throw new Error(payload.error ?? "전기 데이터를 불러오지 못했습니다.");
-        }
-
-        const payload = (await response.json()) as ElectricReadingsResponse;
-        if (!ignore) {
-          setData(payload);
-        }
-      } catch (error) {
-        if (!ignore) {
-          setSaveState({
-            type: "error",
-            message: error instanceof Error ? error.message : "전기 데이터를 불러오지 못했습니다.",
-          });
-        }
-      } finally {
-        if (!ignore) {
-          setLoading(false);
-        }
-      }
-    }
-
-    loadReadings();
 
     return () => {
       ignore = true;
@@ -153,7 +112,7 @@ export function ElectricView() {
       }
 
       const payload = (await response.json()) as ElectricReadingsResponse;
-      setData(payload);
+      electricQuery.update(payload);
       setMeterValue("");
       setSaveState({ type: "success", message: "저장 완료" });
     } catch (error) {
@@ -193,7 +152,7 @@ export function ElectricView() {
       }
 
       const payload = (await response.json()) as ElectricReadingsResponse;
-      setData(payload);
+      electricQuery.update(payload);
       setSelectedReadingId(null);
       setEditingReadingId(null);
       setEditMeterValue("");
@@ -229,7 +188,7 @@ export function ElectricView() {
       }
 
       const payload = (await response.json()) as ElectricReadingsResponse;
-      setData(payload);
+      electricQuery.update(payload);
       setSelectedReadingId(null);
       setEditingReadingId(null);
       setEditMeterValue("");
@@ -286,9 +245,9 @@ export function ElectricView() {
         </ActionButton>
       </form>
 
-      {saveState.message && (
-        <StatusMessage tone={saveState.type}>
-          {saveState.message}
+      {(electricQuery.error || saveState.message) && (
+        <StatusMessage tone={electricQuery.error ? "error" : saveState.type}>
+          {electricQuery.error || saveState.message}
         </StatusMessage>
       )}
 
