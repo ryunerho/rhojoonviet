@@ -1,8 +1,9 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { CalendarQuickAddSheet } from "@/components/calendar/calendar-quick-add-sheet";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { useMonthlyTransactions } from "@/components/transactions/use-monthly-transactions";
@@ -23,6 +24,11 @@ export function CalendarView() {
   const [currency, setCurrency] = useState<CurrencyCode>("VND");
   const [selectedDate, setSelectedDate] = useState<string | null>(getTodayDateValue);
   const [editMessage, setEditMessage] = useState("");
+  const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
+  const longPressTimeoutRef = useRef<number | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const lastTouchTapRef = useRef<{ date: string; timestamp: number } | null>(null);
+  const lastTouchPointerUpAtRef = useRef(0);
   const query = useMonthlyTransactions({
     errorMessage: "달력 데이터를 불러오지 못했습니다.",
     url: `/api/transactions/calendar?month=${month}`,
@@ -64,6 +70,80 @@ export function CalendarView() {
       activeDateCount: dailyTotals.length,
     };
   }, [byDate, currency]);
+
+  useEffect(() => () => {
+    if (longPressTimeoutRef.current) {
+      window.clearTimeout(longPressTimeoutRef.current);
+    }
+  }, []);
+
+  function clearLongPressTimer() {
+    if (longPressTimeoutRef.current) {
+      window.clearTimeout(longPressTimeoutRef.current);
+      longPressTimeoutRef.current = null;
+    }
+  }
+
+  function clearTextSelection() {
+    window.getSelection()?.removeAllRanges();
+  }
+
+  function openQuickAdd(date: string) {
+    lastTouchTapRef.current = null;
+    setSelectedDate(date);
+    setEditMessage("");
+    setQuickAddDate(date);
+  }
+
+  function handleSelectDate(date: string) {
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
+
+    setSelectedDate(date);
+  }
+
+  function handleTouchDateRelease(date: string, timestamp: number) {
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      lastTouchTapRef.current = null;
+      return;
+    }
+
+    const lastTap = lastTouchTapRef.current;
+
+    if (lastTap?.date === date && timestamp - lastTap.timestamp <= 350) {
+      openQuickAdd(date);
+      return;
+    }
+
+    lastTouchTapRef.current = { date, timestamp };
+    setSelectedDate(date);
+  }
+
+  function startLongPress(date: string) {
+    longPressTriggeredRef.current = false;
+    clearLongPressTimer();
+    longPressTimeoutRef.current = window.setTimeout(() => {
+      longPressTriggeredRef.current = true;
+      openQuickAdd(date);
+    }, 550);
+  }
+
+  async function handleQuickAddSaved(date: string) {
+    setSelectedDate(date);
+    const nextMonth = date.slice(0, 7);
+
+    if (nextMonth !== month) {
+      setMonth(nextMonth);
+    } else {
+      await query.reload();
+    }
+
+    setQuickAddDate(null);
+    setEditMessage("저장 완료");
+  }
 
   return (
     <div className="space-y-4">
@@ -127,7 +207,15 @@ export function CalendarView() {
         </div>
       )}
 
-      <section className="overflow-hidden rounded-md border border-[var(--border)] bg-white">
+      <section
+        className="select-none overflow-hidden rounded-md border border-[var(--border)] bg-white"
+        style={{
+          userSelect: "none",
+          WebkitUserSelect: "none",
+          WebkitTouchCallout: "none",
+          touchAction: "manipulation",
+        }}
+      >
         <div className="grid grid-cols-7 border-b border-slate-100 bg-slate-50 text-center text-[11px] font-semibold text-slate-500">
           {weekdays.map((day) => (
             <div
@@ -161,24 +249,78 @@ export function CalendarView() {
               <button
                 key={day.date}
                 type="button"
-                onClick={() => setSelectedDate(day.date)}
+                onPointerDown={(event) => {
+                  if (event.pointerType !== "mouse") {
+                    event.preventDefault();
+                    clearTextSelection();
+                    startLongPress(day.date);
+                  }
+                }}
+                onPointerUp={(event) => {
+                  if (event.pointerType !== "mouse") {
+                    event.preventDefault();
+                    clearTextSelection();
+                    lastTouchPointerUpAtRef.current = event.timeStamp;
+                    clearLongPressTimer();
+                    handleTouchDateRelease(day.date, event.timeStamp);
+                    return;
+                  }
+
+                  clearLongPressTimer();
+                }}
+                onPointerCancel={() => {
+                  clearTextSelection();
+                  clearLongPressTimer();
+                }}
+                onPointerLeave={clearLongPressTimer}
+                onClick={(event) => {
+                  if (
+                    lastTouchPointerUpAtRef.current > 0
+                    && event.timeStamp - lastTouchPointerUpAtRef.current < 500
+                  ) {
+                    return;
+                  }
+
+                  handleSelectDate(day.date);
+                }}
+                onDoubleClick={(event) => {
+                  event.preventDefault();
+                  clearLongPressTimer();
+                  openQuickAdd(day.date);
+                }}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  clearTextSelection();
+                }}
+                onDragStart={(event) => event.preventDefault()}
                 className={[
-                  "flex min-h-16 flex-col items-start border-b border-r border-slate-100 p-1 text-left transition",
-                  getDayCellBackgroundClass(day.isCurrentMonth, isWeekendColumn),
+                  "flex min-h-16 select-none flex-col items-start border-b border-r border-slate-100 p-1 text-left transition",
+                  getDayCellBackgroundClass(day.isCurrentMonth, isWeekendColumn, day.isToday),
                   isSelected ? "ring-2 ring-inset ring-[var(--accent)]" : "",
                 ].join(" ")}
+                style={{
+                  userSelect: "none",
+                  WebkitUserSelect: "none",
+                  WebkitTouchCallout: "none",
+                  touchAction: "manipulation",
+                }}
               >
                 <span
                   className={[
-                    "inline-flex h-6 min-w-6 items-center justify-start rounded-md px-1 text-xs font-semibold",
+                    "inline-flex h-6 max-w-full items-center gap-0.5 whitespace-nowrap rounded-md px-0.5 text-xs font-semibold leading-none",
                     day.isToday
-                      ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                      ? "text-yellow-950"
                       : day.isCurrentMonth
                         ? "text-slate-600"
                         : "text-slate-500 opacity-70",
                   ].join(" ")}
                 >
-                  {day.dayNumber}
+                  <span>{day.dayNumber}</span>
+                  {day.isToday && (
+                    <span className="inline-flex shrink-0 rounded bg-yellow-200 px-0.5 text-[8px] font-semibold leading-3 text-yellow-900">
+                      오늘
+                    </span>
+                  )}
                 </span>
                 {dailyTransactions.length > 0 && (
                   <div className="mt-1 w-full min-w-0">
@@ -232,6 +374,15 @@ export function CalendarView() {
         )}
       </section>
 
+      {quickAddDate && (
+        <CalendarQuickAddSheet
+          key={quickAddDate}
+          initialDate={quickAddDate}
+          onClose={() => setQuickAddDate(null)}
+          onSaved={handleQuickAddSaved}
+        />
+      )}
+
       {transactionEdit.editingTransaction && (
         <TransactionEditSheet
           transaction={transactionEdit.editingTransaction}
@@ -267,7 +418,11 @@ function sumAmountStrings(amounts: string[]) {
   return amounts.reduce((total, amount) => total + BigInt(amount), BigInt(0)).toString();
 }
 
-function getDayCellBackgroundClass(isCurrentMonth: boolean, isWeekendColumn: boolean) {
+function getDayCellBackgroundClass(isCurrentMonth: boolean, isWeekendColumn: boolean, isToday: boolean) {
+  if (isToday) {
+    return "border-yellow-300 bg-yellow-100 text-yellow-950";
+  }
+
   if (!isCurrentMonth) {
     return "bg-slate-200/80 text-slate-500 saturate-50";
   }

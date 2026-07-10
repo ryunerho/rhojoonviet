@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
+import { invalidateMonthlyTransactionsCache } from "@/components/transactions/use-monthly-transactions";
 import { apiExchangeRateProvider } from "@/lib/fx/api-provider";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import {
@@ -26,6 +27,12 @@ type SaveState =
   | { type: "success"; message: string }
   | { type: "error"; message: string };
 
+type UseSpendingFormOptions = {
+  initialSpentDate?: string;
+  onSaved?: (spentDate: string) => Promise<void> | void;
+  showSavedPopupOnSuccess?: boolean;
+};
+
 const today = () => {
   const date = new Date();
   const year = date.getFullYear();
@@ -35,7 +42,11 @@ const today = () => {
   return `${year}-${month}-${day}`;
 };
 
-export function useSpendingForm() {
+export function useSpendingForm({
+  initialSpentDate = today(),
+  onSaved,
+  showSavedPopupOnSuccess = true,
+}: UseSpendingFormOptions = {}) {
   const savedPopupButtonRef = useRef<HTMLButtonElement>(null);
   const submitLockedRef = useRef(false);
   const latestAmountRef = useRef<{
@@ -51,7 +62,7 @@ export function useSpendingForm() {
   const [amountVnd, setAmountVnd] = useState("");
   const [amountKrw, setAmountKrw] = useState("");
   const [category, setCategory] = useState<SpendingCategory>("식비");
-  const [spentDate, setSpentDate] = useState(today);
+  const [spentDate, setSpentDate] = useState(initialSpentDate);
   const [memo, setMemo] = useState("");
   const [quote, setQuote] = useState<ExchangeRateQuote | null>(null);
   const [rateStatus, setRateStatus] = useState<ExchangeRateStatus>("이상");
@@ -249,13 +260,20 @@ export function useSpendingForm() {
         throw new Error(payload.error ?? "저장에 실패했습니다.");
       }
 
-      setShowSavedPopup(true);
+      invalidateMonthlyTransactionsCache();
+      const savedDate = spentDate;
+
+      if (showSavedPopupOnSuccess) {
+        setShowSavedPopup(true);
+      }
+
       setSaveState({ type: "idle", message: "" });
       setActiveCurrency(null);
       setAmountVnd("");
       setAmountKrw("");
       setMemo("");
       setErrors({});
+      await onSaved?.(savedDate);
     } catch (error) {
       setSaveState({
         type: "error",
