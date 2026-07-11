@@ -43,6 +43,7 @@ function isPublicPath(pathname: string) {
   return pathname === "/login"
     || pathname === "/api/login"
     || pathname === "/api/logout"
+    || pathname === "/manifest.webmanifest"
     || pathname.startsWith("/_next/")
     || pathname === "/favicon.ico";
 }

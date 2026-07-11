@@ -98,6 +98,39 @@ test("money conversion keeps VND/KRW integer values stable", () => {
   assert.throws(() => convertVndToKrw("1000", "0"), /유효하지 않은 환율/);
 });
 
+test("offline transaction sync validates IDs and applies the sync-time rate", () => {
+  const {
+    convertOfflineTransactionDraft,
+    validateOfflineTransactionDraft,
+  } = requireProject("lib/transactions/offline-sync.ts");
+  const base = {
+    clientTransactionId: "2e5c5470-a194-4a70-98cf-9a38d253c2c3",
+    spentDate: "2026-07-11",
+    category: "식비",
+    inputCurrency: "VND",
+    inputAmount: "100000",
+    memo: "오프라인 입력",
+    queuedAt: "2026-07-11T10:00:00.000Z",
+  };
+
+  assert.equal(validateOfflineTransactionDraft(base), null);
+  assert.equal(
+    validateOfflineTransactionDraft({ ...base, clientTransactionId: "not-a-uuid" }),
+    "대기 항목 식별자를 확인해 주세요.",
+  );
+  assert.deepEqual(convertOfflineTransactionDraft(base, "0.0056", "정상"), {
+    spentDate: "2026-07-11",
+    category: "식비",
+    amountVnd: "100000",
+    amountKrw: "560",
+    inputCurrency: "VND",
+    inputAmount: "100000",
+    vndToKrw: "0.0056",
+    exchangeRateStatus: "정상",
+    memo: "오프라인 입력",
+  });
+});
+
 test("exchange gain/loss helpers format rate and KRW delta", () => {
   const {
     calculateExchangeGainLoss,

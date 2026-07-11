@@ -32,6 +32,7 @@ export function SpendingForm() {
     handleSubmit,
     handleVndChange,
     memo,
+    offlineMode,
     rateStatus,
     saveState,
     saving,
@@ -141,13 +142,13 @@ export function SpendingForm() {
       <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-2">
         <span className="text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
         <div className="flex items-center gap-2">
-          {displayRate && (
+          {!offlineMode && displayRate && (
             <span className="text-xs font-semibold text-[var(--accent-strong)]">
               {displayRate}
             </span>
           )}
           <span className="rounded-md bg-white px-2 py-1 text-sm font-semibold text-[var(--accent-strong)]">
-            {rateStatus}
+            {offlineMode ? "동기화 시 재계산" : rateStatus}
           </span>
         </div>
       </div>

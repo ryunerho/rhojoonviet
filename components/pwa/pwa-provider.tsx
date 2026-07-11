@@ -1,0 +1,297 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+import {
+  enqueueTransaction,
+  getPendingTransactionCount,
+  isTransactionOutboxSupported,
+  syncPendingTransactions,
+} from "@/lib/pwa/transaction-outbox";
+import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
+import type { OfflineTransactionDraft } from "@/types/transactions";
+
+const INSTALLED_KEY = "rhojoonviet:pwa-installed";
+const INSTALL_DISMISSED_UNTIL_KEY = "rhojoonviet:pwa-install-dismissed-until";
+const INSTALL_DISMISS_MS = 30 * 24 * 60 * 60 * 1000;
+const TRANSACTIONS_SYNCED_EVENT = "rhojoonviet:transactions-synced";
+
+type BeforeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
+type QueueInput = Omit<OfflineTransactionDraft, "queuedAt">;
+
+type PwaContextValue = {
+  error: string | null;
+  isOnline: boolean;
+  outboxSupported: boolean;
+  pendingCount: number;
+  queueTransaction: (input: QueueInput) => Promise<void>;
+  retryPending: () => Promise<void>;
+  syncing: boolean;
+};
+
+const PwaContext = createContext<PwaContextValue | null>(null);
+
+export function PwaProvider({ children }: { children: ReactNode }) {
+  const [isOnline, setIsOnline] = useState(true);
+  const [outboxSupported, setOutboxSupported] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [showInstallPrompt, setShowInstallPrompt] = useState(false);
+  const syncingRef = useRef(false);
+
+  const refreshPendingCount = useCallback(async () => {
+    const count = await getPendingTransactionCount();
+    setPendingCount(count);
+    return count;
+  }, []);
+
+  const retryPending = useCallback(async () => {
+    if (syncingRef.current || !navigator.onLine) {
+      return;
+    }
+
+    syncingRef.current = true;
+    setSyncing(true);
+    setError(null);
+
+    try {
+      const result = await syncPendingTransactions();
+      setPendingCount(result.pending);
+      setError(result.error);
+
+      if (result.synced > 0) {
+        invalidateMonthlyTransactionsCache();
+        window.dispatchEvent(new CustomEvent(TRANSACTIONS_SYNCED_EVENT));
+      }
+    } catch {
+      setError("대기 항목을 확인하지 못했습니다. 다시 시도해 주세요.");
+      await refreshPendingCount().catch(() => undefined);
+    } finally {
+      syncingRef.current = false;
+      setSyncing(false);
+    }
+  }, [refreshPendingCount]);
+
+  const queueTransaction = useCallback(async (input: QueueInput) => {
+    await enqueueTransaction(input);
+    setError(null);
+    await refreshPendingCount();
+
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.ready.then((registration) => {
+        const syncManager = (registration as ServiceWorkerRegistration & {
+          sync?: { register: (tag: string) => Promise<void> };
+        }).sync;
+
+        return syncManager?.register("rhojoonviet-sync-transactions");
+      }).catch(() => undefined);
+    }
+  }, [refreshPendingCount]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void Promise.resolve().then(async () => {
+      if (cancelled) {
+        return;
+      }
+
+      const supported = isTransactionOutboxSupported();
+      setOutboxSupported(supported);
+      setIsOnline(navigator.onLine);
+
+      if (supported) {
+        await refreshPendingCount().then((count) => {
+          if (count > 0 && navigator.onLine) {
+            void retryPending();
+          }
+        }).catch(() => setError("오프라인 저장소를 확인하지 못했습니다."));
+      }
+    });
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      void retryPending();
+    };
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, [refreshPendingCount, retryPending]);
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") {
+      return;
+    }
+
+    void navigator.serviceWorker.register("/sw.js", { scope: "/" })
+      .then(() => navigator.serviceWorker.ready)
+      .then((registration) => {
+        const assetUrls = performance
+          .getEntriesByType("resource")
+          .map((entry) => new URL(entry.name))
+          .filter((url) => url.origin === window.location.origin && url.pathname.startsWith("/_next/static/"))
+          .map((url) => `${url.pathname}${url.search}`);
+
+        registration.active?.postMessage({ type: "CACHE_APP_SHELL", assetUrls });
+      })
+      .catch(() => {
+        setError("오프라인 기능을 준비하지 못했습니다. 앱을 새로고침해 주세요.");
+      });
+
+    const handleMessage = (event: MessageEvent<{ type?: string }>) => {
+      if (event.data?.type === "OUTBOX_UPDATED") {
+        void refreshPendingCount();
+      }
+
+      if (event.data?.type === "TRANSACTIONS_SYNCED") {
+        invalidateMonthlyTransactionsCache();
+        void refreshPendingCount();
+        window.dispatchEvent(new CustomEvent(TRANSACTIONS_SYNCED_EVENT));
+      }
+    };
+
+    navigator.serviceWorker.addEventListener("message", handleMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", handleMessage);
+  }, [refreshPendingCount]);
+
+  useEffect(() => {
+    const standalone = window.matchMedia("(display-mode: standalone)").matches
+      || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+
+    if (standalone) {
+      localStorage.setItem(INSTALLED_KEY, "true");
+    }
+
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+
+      const installed = standalone || localStorage.getItem(INSTALLED_KEY) === "true";
+      const dismissedUntil = Number(localStorage.getItem(INSTALL_DISMISSED_UNTIL_KEY) ?? "0");
+
+      if (!installed && Date.now() >= dismissedUntil) {
+        setInstallPrompt(event as BeforeInstallPromptEvent);
+        setShowInstallPrompt(true);
+      }
+    };
+
+    const handleInstalled = () => {
+      localStorage.setItem(INSTALLED_KEY, "true");
+      localStorage.removeItem(INSTALL_DISMISSED_UNTIL_KEY);
+      setShowInstallPrompt(false);
+      setInstallPrompt(null);
+    };
+
+    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+    window.addEventListener("appinstalled", handleInstalled);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", handleInstalled);
+    };
+  }, []);
+
+  const value = useMemo<PwaContextValue>(() => ({
+    error,
+    isOnline,
+    outboxSupported,
+    pendingCount,
+    queueTransaction,
+    retryPending,
+    syncing,
+  }), [error, isOnline, outboxSupported, pendingCount, queueTransaction, retryPending, syncing]);
+
+  async function handleInstall() {
+    if (!installPrompt) {
+      return;
+    }
+
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    setShowInstallPrompt(false);
+    setInstallPrompt(null);
+
+    if (choice.outcome === "dismissed") {
+      localStorage.setItem(INSTALL_DISMISSED_UNTIL_KEY, String(Date.now() + INSTALL_DISMISS_MS));
+    }
+  }
+
+  function dismissInstallPrompt() {
+    localStorage.setItem(INSTALL_DISMISSED_UNTIL_KEY, String(Date.now() + INSTALL_DISMISS_MS));
+    setShowInstallPrompt(false);
+    setInstallPrompt(null);
+  }
+
+  return (
+    <PwaContext.Provider value={value}>
+      {children}
+      {showInstallPrompt && installPrompt ? (
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/35 p-4 sm:items-center">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pwa-install-title"
+            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+          >
+            <p className="text-xs font-semibold text-[var(--accent-strong)]">Windows 앱처럼 사용하기</p>
+            <h2 id="pwa-install-title" className="mt-1 text-xl font-semibold text-slate-950">
+              rhojoonviet 설치
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Chrome 주소창 없이 별도 창과 작업 표시줄 아이콘으로 사용할 수 있습니다.
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void handleInstall()}
+                className="h-11 rounded-md bg-[var(--accent)] text-sm font-semibold text-white"
+              >
+                설치
+              </button>
+              <button
+                type="button"
+                onClick={dismissInstallPrompt}
+                className="h-11 rounded-md bg-slate-100 text-sm font-semibold text-slate-700"
+              >
+                나중에
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
+    </PwaContext.Provider>
+  );
+}
+
+export function usePwa() {
+  const context = useContext(PwaContext);
+
+  if (!context) {
+    throw new Error("usePwa는 PwaProvider 안에서 사용해야 합니다.");
+  }
+
+  return context;
+}
+
+export { TRANSACTIONS_SYNCED_EVENT };

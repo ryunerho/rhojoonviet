@@ -6,6 +6,7 @@ export const SPENDING_CATEGORIES = ["식비", "생활", "유흥", "깨비", "주
 export type SpendingCategory = (typeof SPENDING_CATEGORIES)[number];
 
 export type TransactionDraft = {
+  clientTransactionId?: string;
   spentDate: string;
   category: SpendingCategory;
   amountVnd: string;
@@ -15,4 +16,19 @@ export type TransactionDraft = {
   vndToKrw: string;
   exchangeRateStatus: ExchangeRateStatus;
   memo: string | null;
+};
+
+export type OfflineTransactionDraft = {
+  clientTransactionId: string;
+  spentDate: string;
+  category: SpendingCategory;
+  inputCurrency: CurrencyCode;
+  inputAmount: string;
+  memo: string | null;
+  queuedAt: string;
+};
+
+export type OfflineTransactionSyncResult = {
+  clientTransactionId: string;
+  status: "saved" | "already_saved";
 };

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { invalidateMonthlyTransactionsCache } from "@/components/transactions/use-monthly-transactions";
+import { usePwa } from "@/components/pwa/pwa-provider";
 import { apiExchangeRateProvider } from "@/lib/fx/api-provider";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import {
@@ -30,6 +31,7 @@ type SaveState =
 type UseSpendingFormOptions = {
   initialSpentDate?: string;
   onSaved?: (spentDate: string) => Promise<void> | void;
+  onQueued?: (spentDate: string) => Promise<void> | void;
   showSavedPopupOnSuccess?: boolean;
 };
 
@@ -44,9 +46,11 @@ const today = () => {
 
 export function useSpendingForm({
   initialSpentDate = today(),
+  onQueued,
   onSaved,
   showSavedPopupOnSuccess = true,
 }: UseSpendingFormOptions = {}) {
+  const { isOnline, outboxSupported, queueTransaction } = usePwa();
   const submitLockedRef = useRef(false);
   const latestAmountRef = useRef<{
     activeCurrency: CurrencyCode | null;
@@ -123,7 +127,9 @@ export function useSpendingForm({
   }, []);
 
   const inputAmount = activeCurrency === "KRW" ? amountKrw : amountVnd;
-  const canSubmit = Boolean(quote) && !saving;
+  const canSubmit = !saving
+    && Boolean(activeCurrency && inputAmount && spentDate)
+    && (isOnline ? Boolean(quote) : outboxSupported);
 
   const formattedVnd = useMemo(() => formatIntegerAmount(amountVnd), [amountVnd]);
   const formattedKrw = useMemo(() => formatIntegerAmount(amountKrw), [amountKrw]);
@@ -219,13 +225,69 @@ export function useSpendingForm({
       return;
     }
 
-    if (!activeCurrency || !quote) {
+    if (!activeCurrency) {
+      submitLockedRef.current = false;
+      setSaveState({ type: "error", message: "입력 통화를 확인해 주세요." });
+      return;
+    }
+
+    const clientTransactionId = typeof crypto?.randomUUID === "function"
+      ? crypto.randomUUID()
+      : undefined;
+    const savedDate = spentDate;
+    const offlineDraft = clientTransactionId ? {
+      clientTransactionId,
+      spentDate,
+      category,
+      inputCurrency: activeCurrency,
+      inputAmount: activeCurrency === "VND" ? amountVnd : amountKrw,
+      memo: memo.trim() || null,
+    } : null;
+
+    async function saveToOutbox() {
+      if (!offlineDraft || !outboxSupported) {
+        throw new Error("이 브라우저에서는 오프라인 저장소를 사용할 수 없습니다.");
+      }
+
+      await queueTransaction(offlineDraft);
+      setActiveCurrency(null);
+      setAmountVnd("");
+      setAmountKrw("");
+      setMemo("");
+      setErrors({});
+      setSaveState({
+        type: "success",
+        message: "기기에 보관했습니다. 연결 후 환율을 적용해 자동 저장합니다.",
+      });
+      await onQueued?.(savedDate);
+    }
+
+    if (!isOnline || !navigator.onLine) {
+      setSaving(true);
+
+      try {
+        await saveToOutbox();
+      } catch (error) {
+        setSaveState({
+          type: "error",
+          message: error instanceof Error ? error.message : "오프라인 저장에 실패했습니다.",
+        });
+      } finally {
+        setSaving(false);
+        submitLockedRef.current = false;
+      }
+
+      return;
+    }
+
+    if (!quote) {
       submitLockedRef.current = false;
       setSaveState({ type: "error", message: "환율 상태를 확인해 주세요." });
       return;
     }
 
     const draft: TransactionDraft = {
+      ...(clientTransactionId ? { clientTransactionId } : {}),
       spentDate,
       category,
       amountVnd,
@@ -238,6 +300,7 @@ export function useSpendingForm({
     };
 
     setSaving(true);
+    let responseReceived = false;
 
     try {
       const response = await fetch("/api/transactions", {
@@ -247,6 +310,7 @@ export function useSpendingForm({
         },
         body: JSON.stringify(draft),
       });
+      responseReceived = true;
 
       if (!response.ok) {
         const payload = (await response.json()) as { error?: string };
@@ -254,7 +318,6 @@ export function useSpendingForm({
       }
 
       invalidateMonthlyTransactionsCache();
-      const savedDate = spentDate;
 
       if (showSavedPopupOnSuccess) {
         setShowSavedPopup(true);
@@ -268,6 +331,19 @@ export function useSpendingForm({
       setErrors({});
       await onSaved?.(savedDate);
     } catch (error) {
+      if (!responseReceived && offlineDraft && outboxSupported) {
+        try {
+          await saveToOutbox();
+          return;
+        } catch (queueError) {
+          setSaveState({
+            type: "error",
+            message: queueError instanceof Error ? queueError.message : "오프라인 저장에 실패했습니다.",
+          });
+          return;
+        }
+      }
+
       setSaveState({
         type: "error",
         message: error instanceof Error ? error.message : "저장에 실패했습니다.",
@@ -299,6 +375,7 @@ export function useSpendingForm({
     handleSubmit,
     handleVndChange,
     memo,
+    offlineMode: !isOnline,
     rateStatus,
     saveState,
     saving,

@@ -7,8 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "npm run test:domain && npm run build && npm run test:routes",
+    "test": "npm run test:domain && npm run test:pwa && npm run build && npm run test:routes",
     "test:domain": "node scripts/domain-smoke-test.cjs",
+    "test:pwa": "node --check public/sw.js",
     "test:routes": "node scripts/route-smoke-test.mjs"
   },
   "dependencies": {

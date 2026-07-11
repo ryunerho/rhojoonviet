@@ -1,0 +1,221 @@
+const CACHE_VERSION = "rhojoonviet-shell-v1";
+const STATIC_ASSETS = [
+  "/manifest.webmanifest",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/apple-touch-icon.png",
+];
+const DATABASE_NAME = "rhojoonviet-pwa";
+const DATABASE_VERSION = 1;
+const OUTBOX_STORE = "transaction-outbox";
+const SYNC_TAG = "rhojoonviet-sync-transactions";
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_VERSION)
+      .then((cache) => cache.addAll(STATIC_ASSETS))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    Promise.all([
+      caches.keys().then((keys) => Promise.all(
+        keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key)),
+      )),
+      self.clients.claim(),
+    ]),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  const url = new URL(request.url);
+
+  if (request.method !== "GET" || url.origin !== self.location.origin) {
+    return;
+  }
+
+  if (url.pathname.startsWith("/api/")) {
+    event.respondWith(fetch(request));
+    return;
+  }
+
+  if (request.mode === "navigate") {
+    event.respondWith(networkFirstNavigation(request));
+    return;
+  }
+
+  if (isStaticAsset(url.pathname)) {
+    event.respondWith(staleWhileRevalidate(request));
+  }
+});
+
+self.addEventListener("sync", (event) => {
+  if (event.tag === SYNC_TAG) {
+    event.waitUntil(syncOutbox());
+  }
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SYNC_TRANSACTIONS") {
+    event.waitUntil(syncOutbox());
+  }
+
+  if (event.data?.type === "CACHE_APP_SHELL") {
+    event.waitUntil(cacheAppShell(event.data.assetUrls));
+  }
+});
+
+async function networkFirstNavigation(request) {
+  try {
+    const response = await fetch(request);
+
+    if (isCacheableNavigation(response)) {
+      const cache = await caches.open(CACHE_VERSION);
+      await cache.put(request, response.clone());
+      await cache.put("/", response.clone());
+    }
+
+    return response;
+  } catch {
+    return (await caches.match(request))
+      || (await caches.match("/"))
+      || Response.error();
+  }
+}
+
+async function staleWhileRevalidate(request) {
+  const cache = await caches.open(CACHE_VERSION);
+  const cached = await cache.match(request);
+  const network = fetch(request).then((response) => {
+    if (response.ok && !response.redirected) {
+      void cache.put(request, response.clone());
+    }
+
+    return response;
+  });
+
+  return cached || network;
+}
+
+async function cacheAppShell(assetUrls = []) {
+  const response = await fetch("/", { credentials: "include", cache: "reload" });
+
+  if (isCacheableNavigation(response)) {
+    const cache = await caches.open(CACHE_VERSION);
+    await cache.put("/", response);
+    await Promise.allSettled(
+      assetUrls
+        .filter((url) => typeof url === "string" && url.startsWith("/_next/static/"))
+        .map((url) => cache.add(url)),
+    );
+  }
+}
+
+function isCacheableNavigation(response) {
+  return response.ok
+    && !response.redirected
+    && (response.headers.get("content-type") || "").includes("text/html");
+}
+
+function isStaticAsset(pathname) {
+  return pathname.startsWith("/_next/static/")
+    || pathname === "/manifest.webmanifest"
+    || pathname === "/favicon.ico"
+    || pathname === "/icon.svg"
+    || pathname.startsWith("/icon-")
+    || pathname.startsWith("/apple-touch-icon");
+}
+
+async function syncOutbox() {
+  const items = await getAllOutboxItems();
+  let synced = 0;
+
+  for (const item of items) {
+    const response = await fetch("/api/transactions/offline-sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(item),
+    });
+    const contentType = response.headers.get("content-type") || "";
+
+    if (!response.ok || !contentType.includes("application/json")) {
+      throw new Error(`Offline sync failed with status ${response.status}`);
+    }
+
+    const result = await response.json();
+    const acknowledged = result.clientTransactionId === item.clientTransactionId
+      && (result.status === "saved" || result.status === "already_saved");
+
+    if (!acknowledged) {
+      throw new Error("Offline sync acknowledgement was invalid");
+    }
+
+    await deleteOutboxItem(item.clientTransactionId);
+    synced += 1;
+    await broadcast({ type: "OUTBOX_UPDATED" });
+  }
+
+  if (synced > 0) {
+    await broadcast({ type: "TRANSACTIONS_SYNCED", synced });
+  }
+}
+
+async function getAllOutboxItems() {
+  const items = await runRequest("readonly", (store) => store.getAll());
+  return items.sort((a, b) => a.queuedAt.localeCompare(b.queuedAt));
+}
+
+function deleteOutboxItem(clientTransactionId) {
+  return runRequest("readwrite", (store) => store.delete(clientTransactionId));
+}
+
+function runRequest(mode, createRequest) {
+  return new Promise((resolve, reject) => {
+    openDatabase().then((database) => {
+      const transaction = database.transaction(OUTBOX_STORE, mode);
+      const request = createRequest(transaction.objectStore(OUTBOX_STORE));
+      let result;
+
+      request.onsuccess = () => {
+        result = request.result;
+      };
+      request.onerror = () => reject(request.error || new Error("IndexedDB request failed"));
+      transaction.oncomplete = () => {
+        database.close();
+        resolve(result);
+      };
+      transaction.onerror = () => {
+        database.close();
+        reject(transaction.error || new Error("IndexedDB transaction failed"));
+      };
+      transaction.onabort = () => {
+        database.close();
+        reject(transaction.error || new Error("IndexedDB transaction aborted"));
+      };
+    }, reject);
+  });
+}
+
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+
+    request.onupgradeneeded = () => {
+      const database = request.result;
+
+      if (!database.objectStoreNames.contains(OUTBOX_STORE)) {
+        database.createObjectStore(OUTBOX_STORE, { keyPath: "clientTransactionId" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("IndexedDB open failed"));
+  });
+}
+
+async function broadcast(message) {
+  const clients = await self.clients.matchAll({ includeUncontrolled: true, type: "window" });
+  clients.forEach((client) => client.postMessage(message));
+}

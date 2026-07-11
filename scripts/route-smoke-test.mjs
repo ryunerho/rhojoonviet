@@ -40,6 +40,14 @@ const routeCases = [
     error: "소비일자를 확인해 주세요.",
   },
   {
+    name: "POST /api/transactions/offline-sync validates queued draft",
+    method: "POST",
+    path: "/api/transactions/offline-sync",
+    json: {},
+    status: 400,
+    error: "대기 항목 식별자를 확인해 주세요.",
+  },
+  {
     name: "PATCH /api/transactions/:id validates update body",
     method: "PATCH",
     path: "/api/transactions/route-smoke-id",

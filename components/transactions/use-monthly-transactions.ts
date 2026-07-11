@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
 import {
-  deleteCachedResponses,
   getCachedResponse,
   isCachedResponseFresh,
   setCachedResponse,
 } from "@/lib/client/response-cache";
+import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 import type { CalendarTransaction } from "@/types/calendar";
 
 type MonthlyTransactionsResponse = {
@@ -21,14 +22,7 @@ type UseMonthlyTransactionsOptions = {
 };
 
 const CACHE_MAX_AGE_MS = 30_000;
-const TRANSACTION_QUERY_PREFIXES = [
-  "/api/transactions/calendar",
-  "/api/transactions/analytics",
-];
-
-export function invalidateMonthlyTransactionsCache() {
-  deleteCachedResponses((key) => TRANSACTION_QUERY_PREFIXES.some((prefix) => key.startsWith(prefix)));
-}
+export { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 
 export function useMonthlyTransactions({ errorMessage, url }: UseMonthlyTransactionsOptions) {
   const initialCache = getCachedResponse<MonthlyTransactionsResponse>(url);
@@ -101,6 +95,16 @@ export function useMonthlyTransactions({ errorMessage, url }: UseMonthlyTransact
     void Promise.resolve().then(() => load(controller.signal));
 
     return () => controller.abort();
+  }, [load]);
+
+  useEffect(() => {
+    const handleSyncedTransactions = () => {
+      invalidateMonthlyTransactionsCache();
+      void load(undefined, true);
+    };
+
+    window.addEventListener(TRANSACTIONS_SYNCED_EVENT, handleSyncedTransactions);
+    return () => window.removeEventListener(TRANSACTIONS_SYNCED_EVENT, handleSyncedTransactions);
   }, [load]);
 
   const isCurrent = dataUrl === url;

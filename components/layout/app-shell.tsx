@@ -7,6 +7,7 @@ import { CalendarView } from "@/components/calendar/calendar-view";
 import { DatabaseView } from "@/components/database/database-view";
 import { ElectricView } from "@/components/electric/electric-view";
 import { SpendingForm } from "@/components/forms/spending-form";
+import { PwaStatusBanner } from "@/components/pwa/pwa-status-banner";
 import { BottomTabNav } from "@/components/tabs/bottom-tab-nav";
 import { APP_TABS } from "@/components/tabs/tab-config";
 import { TabPlaceholder } from "@/components/tabs/tab-placeholder";
@@ -39,6 +40,7 @@ export function AppShell({ initialTab = "spending" }: AppShellProps) {
           <TabPlaceholder
             description={activeConfig.description}
           >
+            <PwaStatusBanner />
             {activeTab === "spending" && <SpendingForm />}
             {activeTab === "calendar" && <CalendarView />}
             {activeTab === "analytics" && <AnalyticsView />}

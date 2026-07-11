@@ -1,6 +1,7 @@
 import { badRequest, internalServerError, jsonCreated, serviceUnavailable } from "@/lib/api/errors";
 import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { isClientTransactionId } from "@/lib/transactions/offline-sync";
 import { SPENDING_CATEGORIES, type TransactionDraft } from "@/types/transactions";
 
 const TRANSACTION_SELECT =
@@ -20,9 +21,26 @@ export async function POST(request: Request) {
     return serviceUnavailable();
   }
 
+  if (body.clientTransactionId) {
+    const existing = await supabase
+      .from("transactions")
+      .select(TRANSACTION_SELECT)
+      .eq("id", body.clientTransactionId)
+      .maybeSingle();
+
+    if (existing.error) {
+      return internalServerError("소비 내역 중복 확인 중 오류가 발생했습니다.", existing.error);
+    }
+
+    if (existing.data) {
+      return Response.json({ transaction: existing.data });
+    }
+  }
+
   const { data, error } = await supabase
     .from("transactions")
     .insert({
+      ...(body.clientTransactionId ? { id: body.clientTransactionId } : {}),
       user_id: null,
       spent_date: body.spentDate,
       category: body.category,
@@ -38,6 +56,10 @@ export async function POST(request: Request) {
     .single();
 
   if (error) {
+    if (error.code === "23505" && body.clientTransactionId) {
+      return Response.json({ transaction: { id: body.clientTransactionId } });
+    }
+
     return internalServerError("소비 내역 저장 중 오류가 발생했습니다.", error);
   }
 
@@ -45,6 +67,10 @@ export async function POST(request: Request) {
 }
 
 function validateTransactionDraft(body: Partial<TransactionDraft>) {
+  if (body.clientTransactionId && !isClientTransactionId(body.clientTransactionId)) {
+    return "소비 내역 식별자를 확인해 주세요.";
+  }
+
   if (!body.spentDate || !isIsoDate(body.spentDate)) {
     return "소비일자를 확인해 주세요.";
   }

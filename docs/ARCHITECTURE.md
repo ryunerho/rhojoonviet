@@ -32,6 +32,7 @@ components/
   electric/
   forms/
   layout/
+  pwa/
   tabs/
   transactions/
   ui/
@@ -43,8 +44,11 @@ lib/
   db-excel/
   electric/
   fx/
+  pwa/
   supabase/
 types/
+public/
+  sw.js
 ```
 
 ## 3. 라우팅 전략
@@ -76,6 +80,8 @@ MVP에서는 모바일 앱형 단일 화면 경험을 우선한다.
   - 기간, 카테고리, 페이지 조건으로 소비 내역 조회
 - `POST /api/transactions`
   - 소비 내역 생성
+- `POST /api/transactions/offline-sync`
+  - 오프라인 대기 항목을 동기화 시점 환율로 변환해 멱등 저장
 - `PATCH /api/transactions/:id`
   - 소비 내역 수정
 - `DELETE /api/transactions/:id`
@@ -162,18 +168,23 @@ amount_vnd = amount_krw / vnd_to_krw
 
 환율 출처, 고시 기준 시각, 앱 조회 시각, 고시 단위는 저장할 수 있지만 화면에는 표시하지 않는다.
 
-## 8. 모바일 앱 확장 전략
+## 8. PWA와 모바일 앱 확장 전략
 
-MVP는 PWA 우선으로 설계한다.
+MVP는 설치 가능한 PWA를 지원한다.
 
 - 앱 셸과 하단 탭 구조를 모바일 앱과 유사하게 유지한다.
 - 도메인 로직은 React 컴포넌트 밖으로 분리한다.
 - API 응답 타입은 명확하게 정의한다.
 - UI 컴포넌트는 기능 단위로 작게 나눈다.
+- Web App Manifest는 `standalone` 표시 모드와 기존 앱 아이콘을 사용한다.
+- 서비스 워커는 앱 셸과 정적 자산만 캐시하며 `/api/**` 응답은 캐시하지 않는다.
+- 오프라인 신규 소비 입력은 IndexedDB outbox에 원본 입력값만 저장한다.
+- Background Sync를 우선 사용하고, 미지원 또는 실패 시 `online` 이벤트와 수동 재시도로 보완한다.
+- 동기화 API는 클라이언트 UUID를 거래 ID로 사용해 응답 유실과 중복 재시도에도 한 건만 저장한다.
+- 오프라인 대기 항목은 서버 동기화 시점 환율로 VND/KRW 금액을 계산한다.
 
 향후 선택지:
 
-- PWA 설치 지원
 - Capacitor 같은 웹뷰 기반 앱 래핑
 - React Native 앱으로 UI 재구현하고 도메인 로직 일부 공유
 

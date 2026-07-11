@@ -12,12 +12,14 @@ import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions
 type CalendarQuickAddSheetProps = {
   initialDate: string;
   onClose: () => void;
+  onQueued: (date: string) => Promise<void> | void;
   onSaved: (date: string) => Promise<void> | void;
 };
 
 export function CalendarQuickAddSheet({
   initialDate,
   onClose,
+  onQueued,
   onSaved,
 }: CalendarQuickAddSheetProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -35,6 +37,7 @@ export function CalendarQuickAddSheet({
     handleSubmit,
     handleVndChange,
     memo,
+    offlineMode,
     rateStatus,
     saveState,
     saving,
@@ -42,6 +45,7 @@ export function CalendarQuickAddSheet({
     spentDate,
   } = useSpendingForm({
     initialSpentDate: initialDate,
+    onQueued,
     onSaved,
     showSavedPopupOnSuccess: false,
   });
@@ -62,7 +66,7 @@ export function CalendarQuickAddSheet({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [onClose, saving]);
 
-  const submitDisabled = !canSubmit || !activeCurrency || !formattedVnd || !formattedKrw || !spentDate;
+  const submitDisabled = !canSubmit || !activeCurrency || !spentDate;
 
   return (
     <div className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
@@ -188,7 +192,8 @@ export function CalendarQuickAddSheet({
           <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-2">
             <span className="text-xs font-semibold text-[var(--accent-strong)]">환율 상태</span>
             <span className="text-xs font-semibold text-[var(--accent-strong)]">
-              {displayRate ? `${displayRate} · ` : ""}{rateStatus}
+              {!offlineMode && displayRate ? `${displayRate} · ` : ""}
+              {offlineMode ? "동기화 시 재계산" : rateStatus}
             </span>
           </div>
 

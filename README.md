@@ -1,6 +1,6 @@
 # rhojoonviet
 
-베트남 생활비를 VND/KRW 기준으로 기록하고 분석하는 모바일 우선 웹 가계부입니다. 초기 버전은 Next.js 웹 앱으로 제공하고, 향후 PWA 또는 모바일 앱 확장을 고려합니다.
+베트남 생활비를 VND/KRW 기준으로 기록하고 분석하는 모바일 우선 설치형 웹 가계부입니다. Chrome에서 PWA로 설치하면 일반 Windows 앱처럼 독립 창으로 사용할 수 있습니다.
 
 ## 주요 기능
 
@@ -10,6 +10,8 @@
 - DB: Excel 다운로드, 업로드 미리보기, 기간교체 반영, 메모 검색
 - 전기: 계량기 입력 기반 월 사용량과 전기요금 계산
 - 선택 접근 제어: 앱 비밀번호와 HttpOnly 쿠키 세션
+- PWA: Chrome 설치, 독립 창 실행, 오프라인 앱 셸
+- 오프라인 소비 입력: 기기 대기열, 자동 동기화, 수동 재시도, 중복 저장 방지
 
 ## 기술 스택
 
@@ -36,6 +38,7 @@ components/
   electric/             전기 탭
   forms/                소비 입력 폼
   layout/               앱 셸
+  pwa/                  설치 안내와 오프라인 상태
   tabs/                 하단 탭 공통 구성
 lib/
   analytics/            분석 집계 도메인 함수
@@ -44,9 +47,11 @@ lib/
   db-excel/             Excel 다운로드/업로드 파싱
   electric/             전기요금 계산
   fx/                   VND/KRW 환율과 금액 계산
+  pwa/                  IndexedDB 소비 대기열
   supabase/             Supabase client lazy initialization
 supabase/migrations/   DB 스키마와 RPC SQL
 types/                  화면/API 공유 타입
+public/sw.js            앱 셸 캐시와 백그라운드 동기화
 docs/                   제품, UX, 아키텍처, DB, 작업 문서
 ```
 
@@ -156,6 +161,18 @@ npm test
 
 `npm test`는 도메인 스모크 테스트, 프로덕션 빌드, API route 스모크 테스트를 순서대로 실행합니다. route 스모크 테스트는 `next start`를 로컬 포트에서 실행하므로, 기본 포트 `3210`을 바꾸려면 `ROUTE_SMOKE_TEST_PORT`를 지정합니다.
 
+## Chrome에 앱으로 설치
+
+PWA 설치와 서비스 워커는 HTTPS 배포 환경 또는 `localhost`의 프로덕션 실행에서 확인합니다.
+
+1. Chrome에서 배포된 앱을 엽니다.
+2. 앱의 `rhojoonviet 설치` 안내에서 `설치`를 누릅니다.
+3. Chrome 설치 확인창에서 설치하면 주소창 없는 독립 창과 작업 표시줄 아이콘으로 실행됩니다.
+
+`나중에`를 선택하면 설치 안내는 30일 동안 다시 표시되지 않으며, 설치 완료 후에는 다시 표시되지 않습니다.
+
+오프라인에서는 신규 소비 입력만 지원합니다. 입력한 원본 금액과 통화는 기기의 IndexedDB에 대기 상태로 저장되고, 연결이 복구되면 동기화 시점 환율로 VND/KRW 금액을 계산해 Supabase에 저장합니다. 저장 성공을 서버가 확인한 항목만 기기에서 삭제합니다. 달력·분석 조회, 거래 수정·삭제, 전기 입력은 오프라인에서 지원하지 않습니다.
+
 ## 배포 전 확인
 
 - Vercel Environment Variables에 `.env.example`의 값을 환경별로 설정합니다.
@@ -163,6 +180,7 @@ npm test
 - 앱 비밀번호 방식을 사용할 경우 `APP_ACCESS_PASSWORD`와 `APP_SESSION_SECRET`을 함께 설정합니다.
 - Supabase migration 3개가 운영 DB에 적용되어 있어야 합니다.
 - 배포 전 `npm run lint`, `npm run build`, `npm test`를 실행합니다.
+- Chrome Application 패널에서 Manifest, Service Worker, IndexedDB 대기열을 확인합니다.
 
 ## 개발 규칙
 

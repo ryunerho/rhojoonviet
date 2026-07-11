@@ -148,6 +148,18 @@ export function CalendarView() {
     setEditMessage("");
   }
 
+  function handleQuickAddQueued(date: string) {
+    setSelectedDate(date);
+    const nextMonth = date.slice(0, 7);
+
+    if (nextMonth !== month) {
+      setMonth(nextMonth);
+    }
+
+    setQuickAddDate(null);
+    setEditMessage("");
+  }
+
   return (
     <div className="space-y-4">
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
@@ -382,6 +394,7 @@ export function CalendarView() {
           key={quickAddDate}
           initialDate={quickAddDate}
           onClose={() => setQuickAddDate(null)}
+          onQueued={handleQuickAddQueued}
           onSaved={handleQuickAddSaved}
         />
       )}

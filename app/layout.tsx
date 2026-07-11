@@ -1,5 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+
+import { PwaProvider } from "@/components/pwa/pwa-provider";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,8 +15,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  applicationName: "rhojoonviet",
   title: "rhojoonviet",
   description: "VND/KRW 기준 모바일 우선 가계부",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "rhojoonviet",
+    statusBarStyle: "default",
+  },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
@@ -27,6 +36,10 @@ export const metadata: Metadata = {
   },
 };
 
+export const viewport: Viewport = {
+  themeColor: "#159a73",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -34,7 +47,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ko" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body>{children}</body>
+      <body>
+        <PwaProvider>{children}</PwaProvider>
+      </body>
     </html>
   );
 }
