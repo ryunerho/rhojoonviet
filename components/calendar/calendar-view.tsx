@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CalendarQuickAddSheet } from "@/components/calendar/calendar-quick-add-sheet";
+import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { useMonthlyTransactions } from "@/components/transactions/use-monthly-transactions";
@@ -25,6 +26,7 @@ export function CalendarView() {
   const [selectedDate, setSelectedDate] = useState<string | null>(getTodayDateValue);
   const [editMessage, setEditMessage] = useState("");
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
+  const [showSaveCompletePopup, setShowSaveCompletePopup] = useState(false);
   const longPressTimeoutRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
   const lastTouchTapRef = useRef<{ date: string; timestamp: number } | null>(null);
@@ -142,7 +144,8 @@ export function CalendarView() {
     }
 
     setQuickAddDate(null);
-    setEditMessage("저장 완료");
+    setShowSaveCompletePopup(true);
+    setEditMessage("");
   }
 
   return (
@@ -381,6 +384,10 @@ export function CalendarView() {
           onClose={() => setQuickAddDate(null)}
           onSaved={handleQuickAddSaved}
         />
+      )}
+
+      {showSaveCompletePopup && (
+        <TransactionSaveCompletePopup onClose={() => setShowSaveCompletePopup(false)} />
       )}
 
       {transactionEdit.editingTransaction && (

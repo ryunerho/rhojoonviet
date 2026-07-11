@@ -47,7 +47,6 @@ export function useSpendingForm({
   onSaved,
   showSavedPopupOnSuccess = true,
 }: UseSpendingFormOptions = {}) {
-  const savedPopupButtonRef = useRef<HTMLButtonElement>(null);
   const submitLockedRef = useRef(false);
   const latestAmountRef = useRef<{
     activeCurrency: CurrencyCode | null;
@@ -122,12 +121,6 @@ export function useSpendingForm({
       isMounted = false;
     };
   }, []);
-
-  useEffect(() => {
-    if (showSavedPopup) {
-      savedPopupButtonRef.current?.focus();
-    }
-  }, [showSavedPopup]);
 
   const inputAmount = activeCurrency === "KRW" ? amountKrw : amountVnd;
   const canSubmit = Boolean(quote) && !saving;
@@ -307,7 +300,6 @@ export function useSpendingForm({
     handleVndChange,
     memo,
     rateStatus,
-    savedPopupButtonRef,
     saveState,
     saving,
     setMemo,

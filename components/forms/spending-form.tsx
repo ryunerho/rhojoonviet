@@ -1,8 +1,9 @@
 "use client";
 
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 
 import { useSpendingForm } from "@/components/forms/use-spending-form";
+import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { ActionButton } from "@/components/ui/action-button";
 import { StatusMessage } from "@/components/ui/status-message";
 import type { ExchangeGainLossResult } from "@/lib/fx/exchange-gain-loss";
@@ -32,7 +33,6 @@ export function SpendingForm() {
     handleVndChange,
     memo,
     rateStatus,
-    savedPopupButtonRef,
     saveState,
     saving,
     setMemo,
@@ -227,22 +227,7 @@ export function SpendingForm() {
     </form>
 
     {showSavedPopup && (
-      <div className="absolute inset-0 z-40 grid place-items-center bg-slate-950/35 px-8">
-        <button
-          ref={savedPopupButtonRef}
-          type="button"
-          onClick={() => setShowSavedPopup(false)}
-          className="w-full rounded-3xl bg-white px-5 py-7 text-center shadow-2xl ring-1 ring-emerald-100"
-        >
-          <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-strong)]">
-            <Check className="h-8 w-8" strokeWidth={3} />
-          </span>
-          <span className="block text-xl font-semibold text-slate-950">저장 완료</span>
-          <span className="mt-2 block text-sm font-medium text-slate-500">
-            소비 내역이 기록되었습니다.
-          </span>
-        </button>
-      </div>
+      <TransactionSaveCompletePopup onClose={() => setShowSavedPopup(false)} />
     )}
     </>
   );

@@ -84,6 +84,7 @@ export function CalendarQuickAddSheet({
             type="button"
             aria-label="닫기"
             disabled={saving}
+            tabIndex={-1}
             onClick={onClose}
             className="grid h-9 w-9 place-items-center rounded-md bg-slate-100 text-slate-600 disabled:opacity-50"
           >
@@ -150,6 +151,7 @@ export function CalendarQuickAddSheet({
             <input
               type="date"
               value={spentDate}
+              tabIndex={-1}
               onChange={(event) => handleSpentDateChange(event.target.value)}
               className="h-11 w-full appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none focus:border-[var(--accent)]"
             />
@@ -162,6 +164,22 @@ export function CalendarQuickAddSheet({
               rows={3}
               value={memo}
               onChange={(event) => setMemo(event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  event.key !== "Enter"
+                  || event.shiftKey
+                  || event.nativeEvent.isComposing
+                  || event.keyCode === 229
+                ) {
+                  return;
+                }
+
+                event.preventDefault();
+
+                if (!saving) {
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
               className="w-full resize-none appearance-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 outline-none focus:border-[var(--accent)]"
               placeholder="선택 입력"
             />

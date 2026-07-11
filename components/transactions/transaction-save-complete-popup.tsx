@@ -1,0 +1,42 @@
+"use client";
+
+import { Check } from "lucide-react";
+import { useEffect, useRef } from "react";
+
+type TransactionSaveCompletePopupProps = {
+  onClose: () => void;
+};
+
+export function TransactionSaveCompletePopup({ onClose }: TransactionSaveCompletePopupProps) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    buttonRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      aria-label="저장 완료 메시지 닫기"
+      onClick={onClose}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === "Escape") {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+      className="absolute inset-0 z-50 grid place-items-center bg-slate-950/35 px-8 focus-visible:outline-none"
+    >
+      <span className="w-full rounded-3xl bg-white px-5 py-7 text-center shadow-2xl ring-1 ring-emerald-100">
+        <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-strong)]">
+          <Check className="h-8 w-8" strokeWidth={3} />
+        </span>
+        <span className="block text-xl font-semibold text-slate-950">저장 완료</span>
+        <span className="mt-2 block text-sm font-medium text-slate-500">
+          소비 내역이 기록되었습니다.
+        </span>
+      </span>
+    </button>
+  );
+}
