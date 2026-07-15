@@ -11,6 +11,11 @@ import { useMonthlyTransactions } from "@/components/transactions/use-monthly-tr
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage } from "@/components/ui/status-message";
 import { addMonths, buildCalendarDays, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
+import {
+  hasCalendarTouchMoved,
+  isCalendarDoubleTap,
+  type CalendarTouchTap,
+} from "@/lib/calendar/touch-gesture";
 import { groupTransactionsByDate, formatCalendarAmount, sumTransactions } from "@/lib/calendar/transactions";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { formatIntegerAmount } from "@/lib/fx/money";
@@ -19,6 +24,15 @@ import type { SpendingCategory } from "@/types/transactions";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const COLOR_EXCLUDED_CATEGORY: SpendingCategory = "주거";
+const QUICK_ADD_OPEN_DELAY_MS = 80;
+
+type ActiveTouchGesture = {
+  date: string;
+  moved: boolean;
+  pointerId: number;
+  startX: number;
+  startY: number;
+};
 
 export function CalendarView() {
   const [month, setMonth] = useState(getCurrentMonthValue);
@@ -27,9 +41,11 @@ export function CalendarView() {
   const [editMessage, setEditMessage] = useState("");
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
   const [showSaveCompletePopup, setShowSaveCompletePopup] = useState(false);
+  const activeTouchGestureRef = useRef<ActiveTouchGesture | null>(null);
   const longPressTimeoutRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
-  const lastTouchTapRef = useRef<{ date: string; timestamp: number } | null>(null);
+  const quickAddOpenTimeoutRef = useRef<number | null>(null);
+  const lastTouchTapRef = useRef<CalendarTouchTap | null>(null);
   const lastTouchPointerUpAtRef = useRef(0);
   const query = useMonthlyTransactions({
     errorMessage: "달력 데이터를 불러오지 못했습니다.",
@@ -77,6 +93,10 @@ export function CalendarView() {
     if (longPressTimeoutRef.current) {
       window.clearTimeout(longPressTimeoutRef.current);
     }
+
+    if (quickAddOpenTimeoutRef.current) {
+      window.clearTimeout(quickAddOpenTimeoutRef.current);
+    }
   }, []);
 
   function clearLongPressTimer() {
@@ -90,7 +110,15 @@ export function CalendarView() {
     window.getSelection()?.removeAllRanges();
   }
 
+  function clearScheduledQuickAdd() {
+    if (quickAddOpenTimeoutRef.current) {
+      window.clearTimeout(quickAddOpenTimeoutRef.current);
+      quickAddOpenTimeoutRef.current = null;
+    }
+  }
+
   function openQuickAdd(date: string) {
+    clearScheduledQuickAdd();
     lastTouchTapRef.current = null;
     setSelectedDate(date);
     setEditMessage("");
@@ -113,10 +141,13 @@ export function CalendarView() {
       return;
     }
 
-    const lastTap = lastTouchTapRef.current;
-
-    if (lastTap?.date === date && timestamp - lastTap.timestamp <= 350) {
-      openQuickAdd(date);
+    if (isCalendarDoubleTap(lastTouchTapRef.current, date, timestamp)) {
+      lastTouchTapRef.current = null;
+      clearScheduledQuickAdd();
+      quickAddOpenTimeoutRef.current = window.setTimeout(() => {
+        quickAddOpenTimeoutRef.current = null;
+        openQuickAdd(date);
+      }, QUICK_ADD_OPEN_DELAY_MS);
       return;
     }
 
@@ -124,13 +155,73 @@ export function CalendarView() {
     setSelectedDate(date);
   }
 
-  function startLongPress(date: string) {
+  function startTouchGesture(
+    date: string,
+    pointerId: number,
+    clientX: number,
+    clientY: number,
+  ) {
     longPressTriggeredRef.current = false;
     clearLongPressTimer();
+    activeTouchGestureRef.current = {
+      date,
+      moved: false,
+      pointerId,
+      startX: clientX,
+      startY: clientY,
+    };
     longPressTimeoutRef.current = window.setTimeout(() => {
+      const gesture = activeTouchGestureRef.current;
+
+      if (!gesture || gesture.pointerId !== pointerId || gesture.moved) {
+        return;
+      }
+
       longPressTriggeredRef.current = true;
-      openQuickAdd(date);
+      openQuickAdd(gesture.date);
     }, 550);
+  }
+
+  function updateTouchGesture(pointerId: number, clientX: number, clientY: number) {
+    const gesture = activeTouchGestureRef.current;
+
+    if (!gesture || gesture.pointerId !== pointerId || gesture.moved) {
+      return;
+    }
+
+    if (hasCalendarTouchMoved(gesture.startX, gesture.startY, clientX, clientY)) {
+      gesture.moved = true;
+      lastTouchTapRef.current = null;
+      clearLongPressTimer();
+    }
+  }
+
+  function finishTouchGesture(pointerId: number) {
+    const gesture = activeTouchGestureRef.current;
+
+    if (!gesture || gesture.pointerId !== pointerId) {
+      return false;
+    }
+
+    activeTouchGestureRef.current = null;
+
+    if (gesture.moved) {
+      longPressTriggeredRef.current = false;
+      lastTouchTapRef.current = null;
+      return false;
+    }
+
+    return true;
+  }
+
+  function cancelTouchGesture(pointerId: number) {
+    if (activeTouchGestureRef.current?.pointerId === pointerId) {
+      activeTouchGestureRef.current = null;
+    }
+
+    longPressTriggeredRef.current = false;
+    lastTouchTapRef.current = null;
+    clearLongPressTimer();
   }
 
   async function handleQuickAddSaved(date: string) {
@@ -266,28 +357,40 @@ export function CalendarView() {
                 type="button"
                 onPointerDown={(event) => {
                   if (event.pointerType !== "mouse") {
-                    event.preventDefault();
                     clearTextSelection();
-                    startLongPress(day.date);
+                    startTouchGesture(
+                      day.date,
+                      event.pointerId,
+                      event.clientX,
+                      event.clientY,
+                    );
+                  }
+                }}
+                onPointerMove={(event) => {
+                  if (event.pointerType !== "mouse") {
+                    updateTouchGesture(event.pointerId, event.clientX, event.clientY);
                   }
                 }}
                 onPointerUp={(event) => {
                   if (event.pointerType !== "mouse") {
-                    event.preventDefault();
                     clearTextSelection();
                     lastTouchPointerUpAtRef.current = event.timeStamp;
                     clearLongPressTimer();
+
+                    if (!finishTouchGesture(event.pointerId)) {
+                      return;
+                    }
+
                     handleTouchDateRelease(day.date, event.timeStamp);
                     return;
                   }
 
                   clearLongPressTimer();
                 }}
-                onPointerCancel={() => {
+                onPointerCancel={(event) => {
                   clearTextSelection();
-                  clearLongPressTimer();
+                  cancelTouchGesture(event.pointerId);
                 }}
-                onPointerLeave={clearLongPressTimer}
                 onClick={(event) => {
                   if (
                     lastTouchPointerUpAtRef.current > 0

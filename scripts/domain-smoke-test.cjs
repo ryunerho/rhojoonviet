@@ -173,6 +173,28 @@ test("calendar month helpers generate stable ranges and grids", () => {
   assert.equal(days.length, 42);
 });
 
+test("calendar touch gesture helpers separate scrolling from double taps", () => {
+  const {
+    hasCalendarTouchMoved,
+    isCalendarDoubleTap,
+  } = requireProject("lib/calendar/touch-gesture.ts");
+
+  assert.equal(hasCalendarTouchMoved(10, 10, 15, 16), false);
+  assert.equal(hasCalendarTouchMoved(10, 10, 10, 21), true);
+  assert.equal(
+    isCalendarDoubleTap({ date: "2026-07-15", timestamp: 1000 }, "2026-07-15", 1300),
+    true,
+  );
+  assert.equal(
+    isCalendarDoubleTap({ date: "2026-07-15", timestamp: 1000 }, "2026-07-16", 1200),
+    false,
+  );
+  assert.equal(
+    isCalendarDoubleTap({ date: "2026-07-15", timestamp: 1000 }, "2026-07-15", 1400),
+    false,
+  );
+});
+
 test("analytics summary sorts category totals and filters details by date", () => {
   const {
     filterTransactionsByCategory,

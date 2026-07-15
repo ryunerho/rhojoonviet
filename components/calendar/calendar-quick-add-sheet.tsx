@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useSpendingForm } from "@/components/forms/use-spending-form";
 import { ActionButton } from "@/components/ui/action-button";
@@ -23,6 +23,7 @@ export function CalendarQuickAddSheet({
   onSaved,
 }: CalendarQuickAddSheetProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const [interactionReady, setInteractionReady] = useState(false);
   const {
     activeCurrency,
     canSubmit,
@@ -52,6 +53,9 @@ export function CalendarQuickAddSheet({
 
   useEffect(() => {
     closeButtonRef.current?.focus({ preventScroll: true });
+
+    const timer = window.setTimeout(() => setInteractionReady(true), 180);
+    return () => window.clearTimeout(timer);
   }, []);
 
   useEffect(() => {
@@ -74,7 +78,10 @@ export function CalendarQuickAddSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="calendar-quick-add-title"
-        className="scrollbar-hidden max-h-[calc(100%-2rem)] w-full overflow-y-auto rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl"
+        className={[
+          "scrollbar-hidden max-h-[calc(100%-2rem)] w-full overflow-y-auto rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl",
+          interactionReady ? "pointer-events-auto" : "pointer-events-none",
+        ].join(" ")}
       >
         <div className="mb-4 flex items-center justify-between">
           <div>
