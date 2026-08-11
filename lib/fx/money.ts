@@ -1,5 +1,3 @@
-import type { CurrencyCode } from "@/lib/fx/currency";
-
 const RATE_SCALE = BigInt(100000000);
 
 export function sanitizeIntegerInput(value: string) {
@@ -30,25 +28,41 @@ export function formatIntegerString(value: string | number) {
 }
 
 export function convertVndToKrw(amountVnd: string, vndToKrw: string) {
-  return convertByRate(amountVnd, vndToKrw, "VND");
+  return convertForeignToKrw(amountVnd, vndToKrw);
 }
 
 export function convertKrwToVnd(amountKrw: string, vndToKrw: string) {
-  return convertByRate(amountKrw, vndToKrw, "KRW");
+  return convertKrwToForeign(amountKrw, vndToKrw);
 }
 
-function convertByRate(amount: string, vndToKrw: string, sourceCurrency: CurrencyCode) {
+export function convertUsdToKrw(amountUsd: string, usdToKrw: string) {
+  return convertForeignToKrw(amountUsd, usdToKrw);
+}
+
+export function convertKrwToUsd(amountKrw: string, usdToKrw: string) {
+  return convertKrwToForeign(amountKrw, usdToKrw);
+}
+
+function convertForeignToKrw(amount: string, foreignToKrw: string) {
   const sanitizedAmount = sanitizeIntegerInput(amount);
 
   if (!sanitizedAmount) {
     return "";
   }
 
-  const scaledRate = parseRateToScaledInteger(vndToKrw);
+  const scaledRate = parseRateToScaledInteger(foreignToKrw);
 
-  if (sourceCurrency === "VND") {
-    return roundDivide(BigInt(sanitizedAmount) * scaledRate, RATE_SCALE).toString();
+  return roundDivide(BigInt(sanitizedAmount) * scaledRate, RATE_SCALE).toString();
+}
+
+function convertKrwToForeign(amount: string, foreignToKrw: string) {
+  const sanitizedAmount = sanitizeIntegerInput(amount);
+
+  if (!sanitizedAmount) {
+    return "";
   }
+
+  const scaledRate = parseRateToScaledInteger(foreignToKrw);
 
   return roundDivide(BigInt(sanitizedAmount) * RATE_SCALE, scaledRate).toString();
 }

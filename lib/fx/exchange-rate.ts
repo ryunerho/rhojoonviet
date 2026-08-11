@@ -5,6 +5,12 @@ export type ExchangeRateQuote = {
   status: ExchangeRateStatus;
 };
 
+export type ExchangeRateSnapshot = ExchangeRateQuote & {
+  usdToKrw: string | null;
+  usdStatus: ExchangeRateStatus;
+};
+
 export interface ExchangeRateProvider {
   getVndKrwRate(): Promise<ExchangeRateQuote>;
+  getExchangeRates(): Promise<ExchangeRateSnapshot>;
 }

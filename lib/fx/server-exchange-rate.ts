@@ -1,11 +1,15 @@
 import "server-only";
 
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
-import type { ExchangeRateQuote, ExchangeRateStatus } from "@/lib/fx/exchange-rate";
+import type {
+  ExchangeRateQuote,
+  ExchangeRateSnapshot,
+  ExchangeRateStatus,
+} from "@/lib/fx/exchange-rate";
 
 type ProviderName = "OPENEXCHANGE" | "ERAPI";
 
-type ProviderQuote = ExchangeRateQuote & {
+type ProviderQuote = ExchangeRateSnapshot & {
   source: string;
   publishedAt: string | null;
 };
@@ -31,6 +35,15 @@ const DEFAULT_ERAPI_EXCHANGE_RATE_URL = "https://open.er-api.com/v6/latest/USD";
 const DEFAULT_PROVIDER_PRIORITY: ProviderName[] = ["OPENEXCHANGE", "ERAPI"];
 
 export async function getCurrentVndKrwRate(): Promise<ExchangeRateQuote> {
+  const snapshot = await getCurrentExchangeRates();
+
+  return {
+    vndToKrw: snapshot.vndToKrw,
+    status: snapshot.status,
+  };
+}
+
+export async function getCurrentExchangeRates(): Promise<ExchangeRateSnapshot> {
   const failures: string[] = [];
 
   for (const provider of getProviderPriority()) {
@@ -44,6 +57,8 @@ export async function getCurrentVndKrwRate(): Promise<ExchangeRateQuote> {
       return {
         vndToKrw: quote.vndToKrw,
         status: quote.status,
+        usdToKrw: quote.usdToKrw,
+        usdStatus: quote.usdStatus,
       };
     } catch (error) {
       failures.push(`${provider}: ${error instanceof Error ? error.message : "알 수 없는 오류"}`);
@@ -55,7 +70,7 @@ export async function getCurrentVndKrwRate(): Promise<ExchangeRateQuote> {
     return cachedQuote;
   }
 
-  throw new Error(`VND/KRW 환율 조회에 실패했습니다. ${failures.join(" / ")}`.trim());
+  throw new Error(`VND/USD 환율 조회에 실패했습니다. ${failures.join(" / ")}`.trim());
 }
 
 function getProviderPriority() {
@@ -91,6 +106,8 @@ async function fetchOpenExchangeRate(): Promise<ProviderQuote> {
   return {
     vndToKrw: formatVndToKrw(krwPerUsd / vndPerUsd),
     status: "정상",
+    usdToKrw: formatUsdToKrw(krwPerUsd),
+    usdStatus: "정상",
     source: "Open Exchange Rates",
     publishedAt: payload.timestamp ? new Date(payload.timestamp * 1000).toISOString() : null,
   };
@@ -110,6 +127,8 @@ async function fetchErApiExchangeRate(): Promise<ProviderQuote> {
   return {
     vndToKrw: formatVndToKrw(krwPerUsd / vndPerUsd),
     status: "정상",
+    usdToKrw: formatUsdToKrw(krwPerUsd),
+    usdStatus: "정상",
     source: "ExchangeRate-API",
     publishedAt: payload.time_last_update_unix
       ? new Date(payload.time_last_update_unix * 1000).toISOString()
@@ -155,6 +174,14 @@ function formatVndToKrw(rate: number) {
   return rate.toFixed(8);
 }
 
+function formatUsdToKrw(rate: number) {
+  if (!Number.isFinite(rate) || rate <= 0) {
+    throw new Error("USD/KRW 환율 값이 올바르지 않습니다.");
+  }
+
+  return rate.toFixed(8);
+}
+
 async function saveExchangeRateLog(quote: ProviderQuote) {
   const supabase = getSupabaseAdminClient();
 
@@ -171,7 +198,7 @@ async function saveExchangeRateLog(quote: ProviderQuote) {
   });
 }
 
-async function getCachedExchangeRate(): Promise<ExchangeRateQuote | null> {
+async function getCachedExchangeRate(): Promise<ExchangeRateSnapshot | null> {
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
@@ -204,5 +231,7 @@ async function getCachedExchangeRate(): Promise<ExchangeRateQuote | null> {
   return {
     vndToKrw: row.vnd_to_krw.toString(),
     status: "이상",
+    usdToKrw: null,
+    usdStatus: "이상",
   };
 }

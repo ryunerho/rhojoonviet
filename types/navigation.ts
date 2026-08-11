@@ -1,6 +1,6 @@
 import type { ComponentType, SVGProps } from "react";
 
-export type AppTabId = "spending" | "calendar" | "analytics" | "database" | "electric";
+export type AppTabId = "calendar" | "analytics" | "calculator" | "electric" | "database";
 
 export type AppTab = {
   id: AppTabId;

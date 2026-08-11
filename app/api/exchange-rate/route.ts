@@ -1,11 +1,11 @@
 import { internalServerError, jsonOk } from "@/lib/api/errors";
-import { getCurrentVndKrwRate } from "@/lib/fx/server-exchange-rate";
+import { getCurrentExchangeRates } from "@/lib/fx/server-exchange-rate";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const quote = await getCurrentVndKrwRate();
+    const quote = await getCurrentExchangeRates();
 
     return jsonOk(quote, {
       headers: {

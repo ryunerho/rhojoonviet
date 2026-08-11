@@ -83,7 +83,9 @@ function toArrayBuffer(buffer) {
 
 test("money conversion keeps VND/KRW integer values stable", () => {
   const {
+    convertKrwToUsd,
     convertKrwToVnd,
+    convertUsdToKrw,
     convertVndToKrw,
     formatIntegerAmount,
     formatIntegerString,
@@ -95,7 +97,17 @@ test("money conversion keeps VND/KRW integer values stable", () => {
   assert.equal(formatIntegerString("-001234"), "-1,234");
   assert.equal(convertVndToKrw("100000", "0.0056"), "560");
   assert.equal(convertKrwToVnd("560", "0.0056"), "100000");
+  assert.equal(convertUsdToKrw("10", "1420"), "14200");
+  assert.equal(convertKrwToUsd("14200", "1420"), "10");
   assert.throws(() => convertVndToKrw("1000", "0"), /유효하지 않은 환율/);
+});
+
+test("exchange rate display formats USD/KRW as a whole KRW amount", () => {
+  const { formatUsdToKrwRate } = requireProject("lib/fx/exchange-rate-display.ts");
+
+  assert.equal(formatUsdToKrwRate("1420.49"), "1,420");
+  assert.equal(formatUsdToKrwRate(null), "");
+  assert.equal(formatUsdToKrwRate("0"), "");
 });
 
 test("offline transaction sync validates IDs and applies the sync-time rate", () => {

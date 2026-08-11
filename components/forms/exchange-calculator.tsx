@@ -1,0 +1,266 @@
+"use client";
+
+import { useExchangeCalculator } from "@/components/forms/use-exchange-calculator";
+import type { ExchangeGainLossResult } from "@/lib/fx/exchange-gain-loss";
+import type { ExchangeRateStatus } from "@/lib/fx/exchange-rate";
+import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
+
+export function ExchangeCalculator() {
+  const {
+    currentRate,
+    displayUsdRate,
+    displayVndRate,
+    exchangeGainLoss,
+    expectedRate,
+    formattedAmountUsd,
+    formattedAmountVnd,
+    formattedFxAmountVnd,
+    formattedUsdAmountKrw,
+    formattedVndAmountKrw,
+    handleCurrentRateChange,
+    handleExpectedRateChange,
+    handleFxAmountVndChange,
+    handleUsdChange,
+    handleUsdKrwChange,
+    handleVndChange,
+    handleVndKrwChange,
+    loadingRates,
+    usdActiveCurrency,
+    usdRateStatus,
+    vndActiveCurrency,
+    vndRateStatus,
+  } = useExchangeCalculator();
+  const exchangeSectionTitle = exchangeGainLoss.type === "gain"
+    ? "환차익 계산"
+    : exchangeGainLoss.type === "loss"
+      ? "환차손 계산"
+      : "환차익/손 계산";
+  const exchangeResultLabel = exchangeGainLoss.type === "gain"
+    ? "KRW 환차익"
+    : exchangeGainLoss.type === "loss"
+      ? "KRW 환차손"
+      : "KRW 환차익/손";
+
+  return (
+    <div className="w-full min-w-0 space-y-5">
+      <fieldset className="space-y-4">
+        <legend className="text-sm font-semibold text-slate-900">환율 계산</legend>
+
+        <CurrencyPair
+          title="VND → KRW"
+          foreignLabel="VND"
+          foreignValue={formattedAmountVnd}
+          krwValue={formattedVndAmountKrw}
+          foreignDisabled={vndActiveCurrency === "KRW"}
+          krwDisabled={vndActiveCurrency === "VND"}
+          onForeignChange={handleVndChange}
+          onKrwChange={handleVndKrwChange}
+        />
+
+        <CurrencyPair
+          title="USD → KRW"
+          foreignLabel="USD"
+          foreignValue={formattedAmountUsd}
+          krwValue={formattedUsdAmountKrw}
+          foreignDisabled={usdActiveCurrency === "KRW"}
+          krwDisabled={usdActiveCurrency === "USD"}
+          onForeignChange={handleUsdChange}
+          onKrwChange={handleUsdKrwChange}
+        />
+      </fieldset>
+
+      <div className="flex items-start justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-3">
+        <span className="pt-1 text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
+        <div className="space-y-1.5">
+          <RateStatusLine
+            currency="VND"
+            rate={displayVndRate}
+            status={vndRateStatus}
+            loading={loadingRates}
+          />
+          <RateStatusLine
+            currency="USD"
+            rate={displayUsdRate}
+            status={usdRateStatus}
+            loading={loadingRates}
+          />
+        </div>
+      </div>
+
+      <section className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+        <h2 className="text-sm font-semibold text-slate-900">{exchangeSectionTitle}</h2>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block min-w-0">
+            <span className="mb-1 block text-xs font-medium text-slate-500">VND</span>
+            <input
+              inputMode="numeric"
+              value={formattedFxAmountVnd}
+              onChange={(event) => {
+                preserveFormattedNumberCaret(event.currentTarget);
+                handleFxAmountVndChange(event.currentTarget.value);
+              }}
+              className={inputClassName}
+              placeholder="VND"
+            />
+          </label>
+
+          <label className="block min-w-0">
+            <span className="mb-1 block text-xs font-medium text-slate-500">{exchangeResultLabel}</span>
+            <input
+              value={exchangeGainLoss.display}
+              readOnly
+              className={getExchangeResultInputClass(exchangeGainLoss.type)}
+              aria-label="KRW 환차익 또는 환차손"
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block min-w-0">
+            <span className="mb-1 block text-xs font-medium text-slate-500">현재 환율</span>
+            <input
+              inputMode="decimal"
+              value={currentRate}
+              onFocus={(event) => moveCaretToEnd(event.currentTarget)}
+              onClick={(event) => moveCaretToEnd(event.currentTarget)}
+              onPointerUp={(event) => moveCaretToEnd(event.currentTarget)}
+              onChange={(event) => {
+                preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
+                handleCurrentRateChange(event.currentTarget.value);
+              }}
+              className={inputClassName}
+              placeholder="0.00"
+              aria-label="현재 환율"
+            />
+          </label>
+
+          <label className="block min-w-0">
+            <span className="mb-1 block text-xs font-medium text-slate-500">예상 환율</span>
+            <input
+              inputMode="decimal"
+              value={expectedRate}
+              onFocus={(event) => moveCaretToEnd(event.currentTarget)}
+              onClick={(event) => moveCaretToEnd(event.currentTarget)}
+              onPointerUp={(event) => moveCaretToEnd(event.currentTarget)}
+              onChange={(event) => {
+                preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
+                handleExpectedRateChange(event.currentTarget.value);
+              }}
+              className={inputClassName}
+              placeholder="5.64"
+            />
+          </label>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+type CurrencyPairProps = {
+  title: string;
+  foreignLabel: "VND" | "USD";
+  foreignValue: string;
+  krwValue: string;
+  foreignDisabled: boolean;
+  krwDisabled: boolean;
+  onForeignChange: (value: string) => void;
+  onKrwChange: (value: string) => void;
+};
+
+function CurrencyPair({
+  title,
+  foreignLabel,
+  foreignValue,
+  krwValue,
+  foreignDisabled,
+  krwDisabled,
+  onForeignChange,
+  onKrwChange,
+}: CurrencyPairProps) {
+  return (
+    <section className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
+      <h2 className="text-xs font-semibold text-slate-700">{title}</h2>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block w-full min-w-0">
+          <span className="mb-1 block text-xs font-medium text-slate-500">{foreignLabel}</span>
+          <input
+            inputMode="numeric"
+            value={foreignValue}
+            disabled={foreignDisabled}
+            onChange={(event) => {
+              preserveFormattedNumberCaret(event.currentTarget);
+              onForeignChange(event.currentTarget.value);
+            }}
+            className={currencyInputClassName}
+            placeholder="0"
+            aria-label={`${foreignLabel} 금액`}
+          />
+        </label>
+        <label className="block w-full min-w-0">
+          <span className="mb-1 block text-xs font-medium text-slate-500">KRW</span>
+          <input
+            inputMode="numeric"
+            value={krwValue}
+            disabled={krwDisabled}
+            onChange={(event) => {
+              preserveFormattedNumberCaret(event.currentTarget);
+              onKrwChange(event.currentTarget.value);
+            }}
+            className={currencyInputClassName}
+            placeholder="0"
+            aria-label={`${foreignLabel} 환산 KRW 금액`}
+          />
+        </label>
+      </div>
+    </section>
+  );
+}
+
+type RateStatusLineProps = {
+  currency: "VND" | "USD";
+  rate: string;
+  status: ExchangeRateStatus;
+  loading: boolean;
+};
+
+function RateStatusLine({ currency, rate, status, loading }: RateStatusLineProps) {
+  return (
+    <div className="flex items-center justify-end gap-2 text-sm font-semibold text-[var(--accent-strong)]">
+      <span>{currency}</span>
+      <span className="min-w-12 text-right">{loading ? "조회 중" : rate || "-"}</span>
+      <span className="min-w-12 rounded-md bg-white px-2 py-1 text-center">
+        {loading ? "대기" : status}
+      </span>
+    </div>
+  );
+}
+
+const inputClassName = "h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]";
+const currencyInputClassName = `${inputClassName} disabled:bg-slate-100 disabled:text-slate-500`;
+
+function getExchangeResultInputClass(type: ExchangeGainLossResult["type"]) {
+  const baseClass = "h-11 w-full min-w-0 appearance-none rounded-md border px-2 text-sm font-semibold outline-none";
+
+  if (type === "gain") {
+    return `${baseClass} border-emerald-200 bg-emerald-50 text-emerald-700`;
+  }
+
+  if (type === "loss") {
+    return `${baseClass} border-red-200 bg-red-50 text-red-700`;
+  }
+
+  return `${baseClass} border-slate-200 bg-slate-100 text-slate-500`;
+}
+
+function moveCaretToEnd(input: HTMLInputElement) {
+  requestAnimationFrame(() => {
+    const position = input.value.length;
+
+    try {
+      input.setSelectionRange(position, position);
+    } catch {
+      // Some mobile browsers can reject selection updates for transient input states.
+    }
+  });
+}

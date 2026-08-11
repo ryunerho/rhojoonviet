@@ -6,7 +6,7 @@ import { AnalyticsView } from "@/components/analytics/analytics-view";
 import { CalendarView } from "@/components/calendar/calendar-view";
 import { DatabaseView } from "@/components/database/database-view";
 import { ElectricView } from "@/components/electric/electric-view";
-import { SpendingForm } from "@/components/forms/spending-form";
+import { ExchangeCalculator } from "@/components/forms/exchange-calculator";
 import { PwaStatusBanner } from "@/components/pwa/pwa-status-banner";
 import { BottomTabNav } from "@/components/tabs/bottom-tab-nav";
 import { APP_TABS } from "@/components/tabs/tab-config";
@@ -17,7 +17,7 @@ type AppShellProps = {
   initialTab?: AppTabId;
 };
 
-export function AppShell({ initialTab = "spending" }: AppShellProps) {
+export function AppShell({ initialTab = "calendar" }: AppShellProps) {
   const [activeTab, setActiveTab] = useState<AppTabId>(initialTab);
 
   const activeConfig = useMemo(
@@ -41,11 +41,11 @@ export function AppShell({ initialTab = "spending" }: AppShellProps) {
             description={activeConfig.description}
           >
             <PwaStatusBanner />
-            {activeTab === "spending" && <SpendingForm />}
             {activeTab === "calendar" && <CalendarView />}
             {activeTab === "analytics" && <AnalyticsView />}
-            {activeTab === "database" && <DatabaseView />}
+            {activeTab === "calculator" && <ExchangeCalculator />}
             {activeTab === "electric" && <ElectricView />}
+            {activeTab === "database" && <DatabaseView />}
           </TabPlaceholder>
         </div>
 

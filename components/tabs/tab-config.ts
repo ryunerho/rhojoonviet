@@ -1,15 +1,8 @@
-import { BarChart3, CalendarDays, Database, ReceiptText, Zap } from "lucide-react";
+import { BarChart3, Calculator, CalendarDays, Database, Zap } from "lucide-react";
 
 import type { AppTab } from "@/types/navigation";
 
 export const APP_TABS: AppTab[] = [
-  {
-    id: "spending",
-    label: "소비",
-    title: "소비",
-    description: "VND/KRW 금액, 카테고리, 소비일자, 메모를 입력할 화면입니다.",
-    Icon: ReceiptText,
-  },
   {
     id: "calendar",
     label: "달력",
@@ -23,6 +16,13 @@ export const APP_TABS: AppTab[] = [
     title: "분석",
     description: "기간별 소비를 카테고리별 금액과 목록으로 정리할 화면입니다.",
     Icon: BarChart3,
+  },
+  {
+    id: "calculator",
+    label: "계산",
+    title: "계산",
+    description: "VND/USD 금액을 KRW로 환산하고 환차익 또는 환차손을 계산합니다.",
+    Icon: Calculator,
   },
   {
     id: "electric",
