@@ -8,7 +8,7 @@
 - 금액 계산의 기준 통화는 VND이다.
 - KRW 금액은 저장 시점의 환율로 계산해 함께 저장한다.
 - 과거 거래는 이후 환율 변경으로 자동 재계산하지 않는다.
-- 원격 Supabase 적용 전에는 `supabase/migrations/20260511000000_initial_schema.sql`을 기준으로 검토한다.
+- 원격 Supabase 변경은 `supabase/migrations/`의 모든 파일을 시간순으로 검토하고, 데이터 백업과 dry-run 뒤에 적용한다.
 
 ## 2. MVP 포함 테이블
 
@@ -43,7 +43,7 @@ MVP 스키마에는 다음 테이블을 포함한다.
 
 ## 4. `transactions`
 
-소비 탭에서 입력한 소비 내역을 저장한다. 사용자가 입력한 원본 금액과 저장 시점 환산 결과를 함께 보존한다.
+달력 탭에서 입력한 소비 내역을 저장한다. 사용자가 입력한 원본 금액과 저장 시점 환산 결과를 함께 보존한다.
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
@@ -132,13 +132,15 @@ create unique index electric_meter_readings_user_date_unique_idx
 
 ## 6. `exchange_rate_logs`
 
-VND/KRW 환율 조회 결과를 저장한다. 소비 탭 화면에는 `정상`/`이상` 상태와 계산용 숫자 환율을 표시할 수 있지만, 로그는 디버깅과 과거 계산 재현성을 위해 보존한다.
+VND/KRW 환율 조회 결과를 저장한다. 계산 탭 화면에는 VND와 USD의 `정상`/`이상` 상태와 계산용 숫자 환율을 표시하지만, 거래 저장 환율은 VND/KRW만 사용한다. 로그는 디버깅과 과거 계산 재현성을 위해 보존한다.
 
 | 컬럼 | 타입 | 설명 |
 |---|---|---|
 | `id` | `uuid primary key default gen_random_uuid()` | 환율 로그 ID |
 | `vnd_to_krw` | `numeric(18,8) not null` | 1 VND당 KRW |
 | `status` | `text not null` | `정상` 또는 `이상` |
+| `usd_to_krw` | `numeric(18,8) null` | 계산 탭 fallback용 1 USD당 KRW |
+| `usd_status` | `text not null default '이상'` | USD 환율 상태 |
 | `source` | `text null` | 환율 제공자 |
 | `published_at` | `timestamptz null` | 고시 시각 |
 | `fetched_at` | `timestamptz not null default now()` | 앱 조회 시각 |
@@ -149,6 +151,8 @@ VND/KRW 환율 조회 결과를 저장한다. 소비 탭 화면에는 `정상`/`
 
 - `vnd_to_krw > 0`
 - `status in ('정상','이상')`
+- `usd_to_krw is null or usd_to_krw > 0`
+- `usd_status in ('정상','이상')`
 
 인덱스:
 
@@ -188,18 +192,23 @@ memo
 - `exchange_rate_status`는 `정상` 또는 `이상`이어야 한다.
 - 업로드 파일의 모든 소비일자는 지정 기간 안에 있어야 한다.
 
-보류 사항:
+정합성 정책:
 
-- `amount_vnd`, `amount_krw`, `input_currency`, `input_amount` 충돌 시 우선순위
-- Excel 업로드 구현 시 `import_jobs` 또는 업로드 로그 테이블 추가 여부
+- `input_currency = VND`이면 `input_amount = amount_vnd`여야 한다.
+- `input_currency = KRW`이면 `input_amount = amount_krw`여야 한다.
+- 원본 금액과 `vnd_to_krw`의 환산 결과가 반대 통화 저장 금액과 일치해야 한다.
+- preview 서명 토큰의 파일 해시·범위·기존 행 수가 commit 시점과 일치해야 한다.
+- 별도 `import_jobs` 테이블은 현재 사용하지 않는다.
 
 ## 8. RLS와 Auth
 
-MVP에서는 서버 API를 통해 DB에 접근하는 구조를 기본으로 한다.
+운영 데이터는 서버 API를 통해서만 접근한다.
 
-- MVP에서는 RLS 정책 전체 구현을 생략한다.
-- 공개 URL 배포 전에는 Vercel Deployment Protection, 앱 비밀번호, Supabase Auth 중 하나를 결정해야 한다.
-- 향후 Supabase Auth 도입 시 `user_id = auth.uid()` 기준 RLS를 추가한다.
+- `transactions`, `electric_meter_readings`, `exchange_rate_logs`는 RLS를 활성화한다.
+- `PUBLIC`, `anon`, `authenticated`의 테이블·시퀀스·함수 권한은 제거한다.
+- 서버 API만 `service_role`로 조회·생성·수정·삭제한다.
+- 새 public 객체도 기본 권한이 익명 역할에 자동 부여되지 않도록 default privileges를 제한한다.
+- 향후 Supabase Auth 도입 시 `user_id = auth.uid()` 기준 정책을 새 migration으로 추가한다.
 
 향후 RLS 방향:
 
@@ -239,8 +248,15 @@ MVP 첫 DB 스키마에서는 생략한다. Excel 업로드 구현 시 미리보
 
 ## 10. 마이그레이션 파일
 
-현재 추천 스키마는 다음 파일에 구현되어 있다.
+현재 스키마와 보안 정책은 다음 migration에 구현되어 있다.
 
 ```text
 supabase/migrations/20260511000000_initial_schema.sql
+supabase/migrations/20260511001000_replace_transactions_rpc.sql
+supabase/migrations/20260512000000_update_transaction_categories.sql
+supabase/migrations/20260811000000_lock_down_public_data.sql
+supabase/migrations/20260811001000_harden_transaction_import.sql
+supabase/migrations/20260811002000_add_usd_exchange_rate_cache.sql
+supabase/migrations/20260811003000_atomic_electric_readings.sql
+supabase/migrations/20260811004000_keep_legacy_import_compatible.sql
 ```

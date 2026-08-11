@@ -1,4 +1,5 @@
-const CACHE_VERSION = "rhojoonviet-shell-v1";
+const CACHE_PREFIX = "rhojoonviet-shell-";
+const CACHE_VERSION = `${CACHE_PREFIX}v2`;
 const STATIC_ASSETS = [
   "/manifest.webmanifest",
   "/icon-192.png",
@@ -22,7 +23,9 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     Promise.all([
       caches.keys().then((keys) => Promise.all(
-        keys.filter((key) => key !== CACHE_VERSION).map((key) => caches.delete(key)),
+        keys
+          .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_VERSION)
+          .map((key) => caches.delete(key)),
       )),
       self.clients.claim(),
     ]),
@@ -38,6 +41,11 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (url.pathname.startsWith("/api/")) {
+    event.respondWith(fetch(request));
+    return;
+  }
+
+  if (request.mode === "navigate" && url.pathname === "/login") {
     event.respondWith(fetch(request));
     return;
   }
@@ -66,13 +74,17 @@ self.addEventListener("message", (event) => {
   if (event.data?.type === "CACHE_APP_SHELL") {
     event.waitUntil(cacheAppShell(event.data.assetUrls));
   }
+
+  if (event.data?.type === "CLEAR_APP_CACHE") {
+    event.waitUntil(clearAppShellCaches());
+  }
 });
 
 async function networkFirstNavigation(request) {
   try {
     const response = await fetch(request);
 
-    if (isCacheableNavigation(response)) {
+    if (isCacheableNavigation(request, response)) {
       const cache = await caches.open(CACHE_VERSION);
       await cache.put(request, response.clone());
       await cache.put("/", response.clone());
@@ -103,7 +115,7 @@ async function staleWhileRevalidate(request) {
 async function cacheAppShell(assetUrls = []) {
   const response = await fetch("/", { credentials: "include", cache: "reload" });
 
-  if (isCacheableNavigation(response)) {
+  if (isCacheableNavigation(new Request(new URL("/", self.location.origin)), response)) {
     const cache = await caches.open(CACHE_VERSION);
     await cache.put("/", response);
     await Promise.allSettled(
@@ -114,10 +126,20 @@ async function cacheAppShell(assetUrls = []) {
   }
 }
 
-function isCacheableNavigation(response) {
+function isCacheableNavigation(request, response) {
+  const requestUrl = new URL(request.url);
+  const responseUrl = new URL(response.url || request.url);
+
   return response.ok
     && !response.redirected
+    && requestUrl.pathname === "/"
+    && responseUrl.pathname === "/"
     && (response.headers.get("content-type") || "").includes("text/html");
+}
+
+async function clearAppShellCaches() {
+  const keys = await caches.keys();
+  await Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX)).map((key) => caches.delete(key)));
 }
 
 function isStaticAsset(pathname) {
@@ -175,26 +197,31 @@ function deleteOutboxItem(clientTransactionId) {
 function runRequest(mode, createRequest) {
   return new Promise((resolve, reject) => {
     openDatabase().then((database) => {
-      const transaction = database.transaction(OUTBOX_STORE, mode);
-      const request = createRequest(transaction.objectStore(OUTBOX_STORE));
-      let result;
+      try {
+        const transaction = database.transaction(OUTBOX_STORE, mode);
+        const request = createRequest(transaction.objectStore(OUTBOX_STORE));
+        let result;
 
-      request.onsuccess = () => {
-        result = request.result;
-      };
-      request.onerror = () => reject(request.error || new Error("IndexedDB request failed"));
-      transaction.oncomplete = () => {
+        request.onsuccess = () => {
+          result = request.result;
+        };
+        request.onerror = () => reject(request.error || new Error("IndexedDB request failed"));
+        transaction.oncomplete = () => {
+          database.close();
+          resolve(result);
+        };
+        transaction.onerror = () => {
+          database.close();
+          reject(transaction.error || new Error("IndexedDB transaction failed"));
+        };
+        transaction.onabort = () => {
+          database.close();
+          reject(transaction.error || new Error("IndexedDB transaction aborted"));
+        };
+      } catch (error) {
         database.close();
-        resolve(result);
-      };
-      transaction.onerror = () => {
-        database.close();
-        reject(transaction.error || new Error("IndexedDB transaction failed"));
-      };
-      transaction.onabort = () => {
-        database.close();
-        reject(transaction.error || new Error("IndexedDB transaction aborted"));
-      };
+        reject(error);
+      }
     }, reject);
   });
 }
@@ -202,6 +229,7 @@ function runRequest(mode, createRequest) {
 function openDatabase() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+    let blocked = false;
 
     request.onupgradeneeded = () => {
       const database = request.result;
@@ -210,8 +238,22 @@ function openDatabase() {
         database.createObjectStore(OUTBOX_STORE, { keyPath: "clientTransactionId" });
       }
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const database = request.result;
+
+      if (blocked) {
+        database.close();
+        return;
+      }
+
+      database.onversionchange = () => database.close();
+      resolve(database);
+    };
     request.onerror = () => reject(request.error || new Error("IndexedDB open failed"));
+    request.onblocked = () => {
+      blocked = true;
+      reject(new Error("IndexedDB open blocked"));
+    };
   });
 }
 

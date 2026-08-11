@@ -10,6 +10,7 @@ export type ElectricReadingRow = {
 };
 
 const CENTI_SCALE = BigInt(100);
+const MAX_METER_CENTI = BigInt("999999999999999999");
 
 export function buildElectricReadingsResponse(
   rows: ElectricReadingRow[],
@@ -104,7 +105,7 @@ export function normalizeMeterValue(value: string) {
 
   const centi = parseMeterToCenti(trimmed);
 
-  if (centi < BigInt(0)) {
+  if (centi < BigInt(0) || centi > MAX_METER_CENTI) {
     return null;
   }
 

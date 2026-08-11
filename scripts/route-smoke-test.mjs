@@ -7,7 +7,9 @@ const host = "127.0.0.1";
 const port = Number(process.env.ROUTE_SMOKE_TEST_PORT ?? 3210);
 const baseUrl = `http://${host}:${port}`;
 const serverLogs = [];
+const testPassword = "route-smoke-password";
 let serverExit = null;
+let sessionCookie = "";
 
 const server = spawn(
   process.execPath,
@@ -16,7 +18,9 @@ const server = spawn(
     cwd: process.cwd(),
     env: {
       ...process.env,
-      APP_ACCESS_PASSWORD: "",
+      APP_ACCESS_MAX_AGE_DAYS: "1",
+      APP_ACCESS_PASSWORD: testPassword,
+      APP_SESSION_SECRET: "route-smoke-session-secret-with-sufficient-length",
       NEXT_TELEMETRY_DISABLED: "1",
       PORT: String(port),
     },
@@ -115,6 +119,8 @@ const routeCases = [
 
 try {
   await waitForServer();
+  await assertAuthenticationBoundary();
+  sessionCookie = await login();
 
   for (const routeCase of routeCases) {
     await assertRouteCase(routeCase);
@@ -142,11 +148,11 @@ async function waitForServer() {
     }
 
     try {
-      const response = await fetch(`${baseUrl}/api/transactions/calendar?month=bad`, {
+      const response = await fetch(`${baseUrl}/login`, {
         redirect: "manual",
       });
 
-      if (response.status === 400) {
+      if (response.status === 200) {
         return;
       }
     } catch {
@@ -163,7 +169,9 @@ async function assertRouteCase(routeCase) {
   const init = {
     method: routeCase.method ?? "GET",
     redirect: "manual",
-    headers: {},
+    headers: {
+      Cookie: sessionCookie,
+    },
   };
 
   if ("json" in routeCase) {
@@ -198,6 +206,53 @@ async function assertRouteCase(routeCase) {
   }
 
   console.log(`ok - ${routeCase.name}`);
+}
+
+async function assertAuthenticationBoundary() {
+  const response = await fetch(`${baseUrl}/api/transactions/calendar?month=2026-08`, {
+    redirect: "manual",
+  });
+  const payload = await response.json();
+
+  if (response.status !== 401 || payload?.error !== "로그인이 필요합니다.") {
+    throw new Error(`unauthenticated API request was not rejected: ${response.status}`);
+  }
+
+  console.log("ok - protected API returns JSON 401 without a session");
+}
+
+async function login() {
+  const failedResponse = await fetch(`${baseUrl}/api/login`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Forwarded-For": "127.0.0.1",
+    },
+    body: JSON.stringify({ password: "wrong-password" }),
+  });
+
+  if (failedResponse.status !== 401) {
+    throw new Error(`invalid password was not rejected: ${failedResponse.status}`);
+  }
+
+  console.log("ok - invalid app password is rejected");
+
+  const response = await fetch(`${baseUrl}/api/login`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Forwarded-For": "127.0.0.1",
+    },
+    body: JSON.stringify({ password: testPassword }),
+  });
+  const setCookie = response.headers.get("set-cookie");
+
+  if (response.status !== 200 || !setCookie) {
+    throw new Error(`valid app password did not create a session: ${response.status}`);
+  }
+
+  console.log("ok - valid app password creates a session");
+  return setCookie.split(";", 1)[0];
 }
 
 async function stopServer() {

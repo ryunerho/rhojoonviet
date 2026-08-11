@@ -15,6 +15,8 @@ export type DbExcelPreviewResponse = {
   validRows: number;
   errorRows: number;
   existingRowsToReplace: number;
+  commitAuthorizationConfigured: boolean;
+  previewToken: string | null;
   canCommit: boolean;
   errors: DbExcelRowError[];
 };

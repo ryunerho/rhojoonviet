@@ -1,5 +1,6 @@
 import { badRequest, internalServerError, jsonOk, serviceUnavailable } from "@/lib/api/errors";
 import { parseTransactionImportRequest } from "@/lib/db-excel/import-request";
+import { hashImportFile, validateImportPreviewToken } from "@/lib/db-excel/preview-token";
 import { parseTransactionsWorkbook } from "@/lib/db-excel/transactions";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type { DbExcelCommitResponse } from "@/types/db-excel";
@@ -17,6 +18,27 @@ export async function POST(request: Request) {
   }
 
   const arrayBuffer = await parsed.file.arrayBuffer();
+  const previewSecret = process.env.APP_SESSION_SECRET?.trim() ?? "";
+
+  if (!previewSecret) {
+    return serviceUnavailable("Excel 반영 인증 설정이 누락되었습니다.");
+  }
+
+  if (!parsed.previewToken) {
+    return badRequest("업로드 미리보기를 다시 생성해 주세요.");
+  }
+
+  const previewAuthorization = validateImportPreviewToken(parsed.previewToken, {
+    scope: parsed.scope,
+    from: parsed.from,
+    to: parsed.to,
+    fileSha256: hashImportFile(arrayBuffer),
+  }, previewSecret);
+
+  if (!previewAuthorization) {
+    return badRequest("미리보기와 파일 또는 교체 범위가 일치하지 않습니다. 미리보기를 다시 생성해 주세요.");
+  }
+
   const result = await parseTransactionsWorkbook(arrayBuffer, {
     scope: parsed.scope,
     from: parsed.from,
@@ -42,7 +64,12 @@ export async function POST(request: Request) {
     p_from: parsed.from,
     p_to: parsed.to,
     p_transactions: result.validRows,
+    p_expected_existing_count: previewAuthorization.expectedExistingRows,
   });
+
+  if (error?.message?.includes("Import target changed after preview")) {
+    return badRequest("미리보기 이후 대상 데이터가 변경되었습니다. 미리보기를 다시 생성해 주세요.");
+  }
 
   if (error) {
     return internalServerError("Excel 업로드 반영 중 오류가 발생했습니다.", error);

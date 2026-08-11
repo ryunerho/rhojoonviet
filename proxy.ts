@@ -7,28 +7,40 @@ export async function proxy(request: NextRequest) {
   const secret = process.env.APP_SESSION_SECRET;
   const pathname = request.nextUrl.pathname;
 
-  if (!password) {
-    return NextResponse.next();
-  }
-
   if (isPublicPath(pathname)) {
     return NextResponse.next();
   }
 
+  if (process.env.NODE_ENV !== "production" && !password) {
+    return NextResponse.next();
+  }
+
+  if (!password || !secret) {
+    return configurationErrorResponse(request);
+  }
+
   const session = request.cookies.get(SESSION_COOKIE_NAME)?.value;
 
-  if (secret && await validateSessionToken(session, secret)) {
+  if (await validateSessionToken(session, secret)) {
     return NextResponse.next();
+  }
+
+  if (pathname.startsWith("/api/")) {
+    return NextResponse.json(
+      { error: "로그인이 필요합니다." },
+      {
+        status: 401,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      },
+    );
   }
 
   const loginUrl = request.nextUrl.clone();
   loginUrl.pathname = "/login";
   loginUrl.search = "";
   loginUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
-
-  if (!secret) {
-    loginUrl.searchParams.set("error", "config");
-  }
 
   return NextResponse.redirect(loginUrl);
 }
@@ -46,4 +58,25 @@ function isPublicPath(pathname: string) {
     || pathname === "/manifest.webmanifest"
     || pathname.startsWith("/_next/")
     || pathname === "/favicon.ico";
+}
+
+function configurationErrorResponse(request: NextRequest) {
+  if (request.nextUrl.pathname.startsWith("/api/")) {
+    return NextResponse.json(
+      { error: "운영 접근 제어가 설정되지 않았습니다." },
+      {
+        status: 503,
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      },
+    );
+  }
+
+  const loginUrl = request.nextUrl.clone();
+  loginUrl.pathname = "/login";
+  loginUrl.search = "";
+  loginUrl.searchParams.set("error", "config");
+
+  return NextResponse.redirect(loginUrl);
 }

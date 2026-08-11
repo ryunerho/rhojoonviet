@@ -4,12 +4,12 @@
 
 ## 주요 기능
 
-- 소비 입력: VND/KRW 양방향 환산, 카테고리, 날짜, 메모 저장
-- 달력: 월별 소비 합계, 날짜별 상세, 거래 수정
+- 달력: 월별 소비 합계, 날짜별 상세, 빠른 소비 입력과 거래 수정
 - 분석: 월별 카테고리 비율, 금액 목록, 카테고리 상세
+- 계산: VND/KRW·USD/KRW 환산, 환율 상태, VND 기준 환차익/손 계산
 - DB: Excel 다운로드, 업로드 미리보기, 기간교체 반영, 메모 검색
 - 전기: 계량기 입력 기반 월 사용량과 전기요금 계산
-- 선택 접근 제어: 앱 비밀번호와 HttpOnly 쿠키 세션
+- 운영 접근 제어: 앱 비밀번호와 HttpOnly 서명 쿠키 세션
 - PWA: Chrome 설치, 독립 창 실행, 오프라인 앱 셸
 - 오프라인 소비 입력: 기기 대기열, 자동 동기화, 수동 재시도, 중복 저장 방지
 
@@ -36,7 +36,7 @@ components/
   calendar/             달력 탭
   database/             DB 탭
   electric/             전기 탭
-  forms/                소비 입력 폼
+  forms/                달력 소비 입력/수정과 계산 폼
   layout/               앱 셸
   pwa/                  설치 안내와 오프라인 상태
   tabs/                 하단 탭 공통 구성
@@ -46,7 +46,7 @@ lib/
   calendar/             달력 날짜/거래 계산
   db-excel/             Excel 다운로드/업로드 파싱
   electric/             전기요금 계산
-  fx/                   VND/KRW 환율과 금액 계산
+  fx/                   VND/KRW·USD/KRW 환율과 금액 계산
   pwa/                  IndexedDB 소비 대기열
   supabase/             Supabase client lazy initialization
 supabase/migrations/   DB 스키마와 RPC SQL
@@ -85,14 +85,16 @@ OPEN_EXCHANGE_BASE_URL=https://openexchangerates.org/api/latest.json
 ERAPI_EXCHANGE_RATE_URL=https://open.er-api.com/v6/latest/USD
 EXCHANGE_RATE_TIMEOUT_MS=5000
 EXCHANGE_RATE_CACHE_MAX_AGE_HOURS=72
+EXCHANGE_RATE_REFRESH_MIN_AGE_MINUTES=15
+EXCHANGE_RATE_LOG_RETENTION_DAYS=365
 EXCHANGE_RATE_PROVIDER_PRIORITY=OPENEXCHANGE,ERAPI
 ```
 
 주의사항:
 
 - `SUPABASE_SERVICE_ROLE_KEY`는 서버 전용입니다. `NEXT_PUBLIC_` 접두사를 붙이지 않습니다.
-- `APP_ACCESS_PASSWORD`를 설정하면 `/login`을 통한 앱 비밀번호 보호가 켜집니다.
-- `APP_ACCESS_PASSWORD`를 설정할 때는 `APP_SESSION_SECRET`도 반드시 설정합니다.
+- 개발 환경에서는 `APP_ACCESS_PASSWORD`가 없어도 실행할 수 있습니다.
+- 운영 환경에서는 `APP_ACCESS_PASSWORD`와 `APP_SESSION_SECRET`이 모두 필수이며, 하나라도 없으면 앱이 접근을 거부합니다.
 - `APP_SESSION_SECRET`은 추측하기 어려운 긴 난수 문자열을 사용합니다.
 - 환율 조회는 Open Exchange Rates를 우선 사용하고, 설정에 따라 ExchangeRate-API fallback을 사용합니다.
 - 환경 변수가 없어도 빌드는 가능하지만, 저장/조회/환율 기능은 제한됩니다.
@@ -105,9 +107,26 @@ Supabase 프로젝트를 만든 뒤 SQL editor 또는 Supabase CLI로 migration�
 supabase/migrations/20260511000000_initial_schema.sql
 supabase/migrations/20260511001000_replace_transactions_rpc.sql
 supabase/migrations/20260512000000_update_transaction_categories.sql
+supabase/migrations/20260811000000_lock_down_public_data.sql
+supabase/migrations/20260811001000_harden_transaction_import.sql
+supabase/migrations/20260811002000_add_usd_exchange_rate_cache.sql
+supabase/migrations/20260811003000_atomic_electric_readings.sql
+supabase/migrations/20260811004000_keep_legacy_import_compatible.sql
 ```
 
-현재 MVP는 서버 API가 service role key로 DB에 접근하는 구조입니다. RLS/Auth 도입은 `docs/DECISIONS.md`의 보류 의사결정을 확인한 뒤 진행합니다.
+운영 테이블은 RLS가 활성화되어 있고 `anon`/`authenticated`의 직접 권한은 제거되어 있습니다. 앱 데이터는 서버 API의 service role을 통해서만 접근합니다. Supabase Auth를 도입할 때는 사용자별 RLS 정책을 별도로 설계합니다.
+
+운영 DB를 변경하기 전에는 JSON 백업을 생성할 수 있습니다.
+
+```bash
+node scripts/backup-supabase.mjs <output-directory>
+```
+
+권한 변경 뒤에는 익명 접근 차단과 service role 접근을 함께 확인합니다.
+
+```bash
+node scripts/supabase-access-smoke-test.mjs
+```
 
 ## 실행 명령어
 
@@ -159,7 +178,9 @@ npm run test:routes
 npm test
 ```
 
-`npm test`는 도메인 스모크 테스트, 프로덕션 빌드, API route 스모크 테스트를 순서대로 실행합니다. route 스모크 테스트는 `next start`를 로컬 포트에서 실행하므로, 기본 포트 `3210`을 바꾸려면 `ROUTE_SMOKE_TEST_PORT`를 지정합니다.
+`npm test`는 도메인·PWA 스모크 테스트, 프로덕션 빌드, 운영 인증 설정 누락 차단 테스트, 인증된 API route 스모크 테스트를 순서대로 실행합니다. route 스모크 테스트는 `next start`를 로컬 포트에서 실행하므로, 기본 포트 `3210`을 바꾸려면 `ROUTE_SMOKE_TEST_PORT`를 지정합니다.
+
+`main` push와 pull request에서는 GitHub Actions가 `npm ci`, lint, 전체 테스트·빌드, 운영 의존성 감사를 동일하게 실행합니다.
 
 ## Chrome에 앱으로 설치
 
@@ -176,18 +197,20 @@ PWA 설치와 서비스 워커는 HTTPS 배포 환경 또는 `localhost`의 프�
 ## 배포 전 확인
 
 - Vercel Environment Variables에 `.env.example`의 값을 환경별로 설정합니다.
-- 공개 URL에 배포할 때는 Vercel Deployment Protection, 앱 비밀번호, Supabase Auth 중 접근 제어 방식을 확정합니다.
-- 앱 비밀번호 방식을 사용할 경우 `APP_ACCESS_PASSWORD`와 `APP_SESSION_SECRET`을 함께 설정합니다.
-- Supabase migration 3개가 운영 DB에 적용되어 있어야 합니다.
+- 운영 및 Preview 환경에 앱 비밀번호를 사용할 경우 `APP_ACCESS_PASSWORD`와 `APP_SESSION_SECRET`을 함께 설정합니다.
+- Supabase migration이 운영 DB에 순서대로 적용되어 있어야 합니다.
+- `node scripts/supabase-access-smoke-test.mjs`로 익명 Data API 접근이 거부되는지 확인합니다.
 - 배포 전 `npm run lint`, `npm run build`, `npm test`를 실행합니다.
+- 의존성 변경 후 `npm audit --omit=dev`를 실행합니다.
 - Chrome Application 패널에서 Manifest, Service Worker, IndexedDB 대기열을 확인합니다.
 
 ## 개발 규칙
 
 작업 전에는 `AGENTS.md`와 `docs/` 문서를 먼저 확인합니다. 특히 다음 정책은 구현 시 반드시 지켜야 합니다.
 
-- 하단 탭은 `소비`, `달력`, `분석`, `전기`, `DB` 5개입니다.
+- 하단 탭은 `달력`, `분석`, `계산`, `전기`, `DB` 5개입니다.
+- 소비 입력과 수정은 달력 탭에서 처리하고, 계산 탭은 소비 데이터를 저장하지 않습니다.
 - 모바일에서는 전체 viewport를 사용하고, 데스크톱에서는 390px-430px 폭의 앱 컨테이너를 중앙에 둡니다.
 - 금액 계산과 환율 계산은 UI에 흩어두지 않고 도메인 함수로 분리합니다.
 - Excel 업로드는 미리보기 후 사용자가 확인한 경우에만 기간교체 방식으로 DB에 반영합니다.
-- 공개 배포 전 접근 제어 방식은 반드시 확인합니다.
+- 운영 앱은 인증 환경 변수가 누락되어도 열리지 않는 fail-closed 상태를 유지합니다.

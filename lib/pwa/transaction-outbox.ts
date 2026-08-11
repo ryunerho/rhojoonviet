@@ -121,26 +121,31 @@ function runRequest<T = undefined>(
 ) {
   return new Promise<T>((resolve, reject) => {
     void openDatabase().then((database) => {
-      const transaction = database.transaction(OUTBOX_STORE, mode);
-      const request = createRequest(transaction.objectStore(OUTBOX_STORE));
-      let result: T;
+      try {
+        const transaction = database.transaction(OUTBOX_STORE, mode);
+        const request = createRequest(transaction.objectStore(OUTBOX_STORE));
+        let result: T;
 
-      request.onsuccess = () => {
-        result = request.result;
-      };
-      request.onerror = () => reject(request.error ?? new Error("오프라인 저장소 처리에 실패했습니다."));
-      transaction.oncomplete = () => {
+        request.onsuccess = () => {
+          result = request.result;
+        };
+        request.onerror = () => reject(request.error ?? new Error("오프라인 저장소 처리에 실패했습니다."));
+        transaction.oncomplete = () => {
+          database.close();
+          resolve(result);
+        };
+        transaction.onerror = () => {
+          database.close();
+          reject(transaction.error ?? new Error("오프라인 저장소 처리에 실패했습니다."));
+        };
+        transaction.onabort = () => {
+          database.close();
+          reject(transaction.error ?? new Error("오프라인 저장소 처리가 취소되었습니다."));
+        };
+      } catch (error) {
         database.close();
-        resolve(result);
-      };
-      transaction.onerror = () => {
-        database.close();
-        reject(transaction.error ?? new Error("오프라인 저장소 처리에 실패했습니다."));
-      };
-      transaction.onabort = () => {
-        database.close();
-        reject(transaction.error ?? new Error("오프라인 저장소 처리가 취소되었습니다."));
-      };
+        reject(error);
+      }
     }, reject);
   });
 }
@@ -148,6 +153,7 @@ function runRequest<T = undefined>(
 function openDatabase() {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+    let blocked = false;
 
     request.onupgradeneeded = () => {
       const database = request.result;
@@ -156,7 +162,21 @@ function openDatabase() {
         database.createObjectStore(OUTBOX_STORE, { keyPath: "clientTransactionId" });
       }
     };
-    request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("오프라인 저장소를 열지 못했습니다."));
+    request.onblocked = () => {
+      blocked = true;
+      reject(new Error("다른 앱 창이 오프라인 저장소 업데이트를 막고 있습니다. 다른 창을 닫고 다시 시도해 주세요."));
+    };
+    request.onsuccess = () => {
+      const database = request.result;
+
+      if (blocked) {
+        database.close();
+        return;
+      }
+
+      database.onversionchange = () => database.close();
+      resolve(database);
+    };
   });
 }

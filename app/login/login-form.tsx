@@ -60,6 +60,7 @@ export function LoginForm({ configError }: { configError: boolean }) {
             <input
               type="password"
               value={password}
+              disabled={configError}
               onChange={(event) => {
                 setPassword(event.target.value);
                 setError("");
@@ -72,13 +73,13 @@ export function LoginForm({ configError }: { configError: boolean }) {
 
           {(error || configError) && (
             <StatusMessage tone="error" className="mt-3">
-              {error || "APP_SESSION_SECRET 환경변수를 설정한 뒤 다시 시도해 주세요."}
+              {error || "운영 접근 제어 환경변수를 설정한 뒤 다시 시도해 주세요."}
             </StatusMessage>
           )}
 
           <ActionButton
             type="submit"
-            disabled={loading || !password}
+            disabled={configError || loading || !password}
             className="mt-5"
           >
             {loading ? "로그인 중" : "로그인"}

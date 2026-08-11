@@ -162,12 +162,16 @@ export function PwaProvider({ children }: { children: ReactNode }) {
 
     const handleMessage = (event: MessageEvent<{ type?: string }>) => {
       if (event.data?.type === "OUTBOX_UPDATED") {
-        void refreshPendingCount();
+        void refreshPendingCount().catch(() => {
+          setError("오프라인 저장소를 확인하지 못했습니다. 다시 시도해 주세요.");
+        });
       }
 
       if (event.data?.type === "TRANSACTIONS_SYNCED") {
         invalidateMonthlyTransactionsCache();
-        void refreshPendingCount();
+        void refreshPendingCount().catch(() => {
+          setError("오프라인 저장소를 확인하지 못했습니다. 다시 시도해 주세요.");
+        });
         window.dispatchEvent(new CustomEvent(TRANSACTIONS_SYNCED_EVENT));
       }
     };

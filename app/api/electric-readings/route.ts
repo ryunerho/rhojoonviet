@@ -9,7 +9,6 @@ import {
   isIsoDate,
   isMonthValue,
   normalizeMeterValue,
-  parseMeterToCenti,
   type ElectricReadingRow,
 } from "@/lib/electric/calculations";
 import { ELECTRIC_RATE_VND_PER_KWH } from "@/lib/electric/constants";
@@ -62,61 +61,33 @@ export async function POST(request: Request) {
     return serviceUnavailable();
   }
 
-  const range = getMonthRange(month);
-  const { data: monthData, error: monthError } = await supabase
-    .from("electric_meter_readings")
-    .select(ELECTRIC_SELECT)
-    .is("user_id", null)
-    .gte("reading_date", range.start)
-    .lt("reading_date", range.end)
-    .order("reading_date", { ascending: true });
+  const saveResult = await supabase.rpc("upsert_electric_reading", {
+    p_reading_date: readingDate,
+    p_meter_value: meterValue,
+    p_rate_vnd_per_unit: ELECTRIC_RATE_VND_PER_KWH,
+    p_vnd_to_krw: vndToKrw,
+  });
 
-  if (monthError) {
-    return internalServerError("전기 데이터를 불러오지 못했습니다.", monthError);
+  if (saveResult.error?.message?.includes("lower than previous")) {
+    return badRequest("입력한 계량기 수치가 해당 월 기준값 또는 이전 입력값보다 작습니다.");
   }
 
-  const existingRows = (monthData ?? []) as ElectricReadingRow[];
-  const monotonicError = validateMonotonicReadings(existingRows, readingDate, meterValue);
-
-  if (monotonicError) {
-    return badRequest(monotonicError);
+  if (saveResult.error?.message?.includes("higher than next")) {
+    return badRequest("입력한 계량기 수치가 이후 날짜의 기존 계량기 수치보다 큽니다.");
   }
-
-  const existing = existingRows.find((row) => row.reading_date === readingDate);
-  const payload = {
-    reading_date: readingDate,
-    meter_value: meterValue,
-    rate_vnd_per_unit: ELECTRIC_RATE_VND_PER_KWH,
-    vnd_to_krw: vndToKrw,
-  };
-
-  const saveResult = existing
-    ? await supabase
-        .from("electric_meter_readings")
-        .update(payload)
-        .eq("id", existing.id)
-        .select(ELECTRIC_SELECT)
-        .single()
-    : await supabase
-        .from("electric_meter_readings")
-        .insert({
-          user_id: null,
-          ...payload,
-        })
-        .select(ELECTRIC_SELECT)
-        .single();
 
   if (saveResult.error) {
     return internalServerError("전기 기록 저장 중 오류가 발생했습니다.", saveResult.error);
   }
 
-  const savedRow = saveResult.data as ElectricReadingRow;
-  const nextMonthData = existing
-    ? existingRows.map((row) => row.id === savedRow.id ? savedRow : row)
-    : [...existingRows, savedRow];
+  const nextMonthData = await fetchMonthRows(supabase, month);
+
+  if (nextMonthData.error) {
+    return internalServerError("전기 데이터를 불러오지 못했습니다.", nextMonthData.error);
+  }
 
   return jsonOk<ElectricReadingsResponse>(
-    buildElectricReadingsResponse(nextMonthData, month, true),
+    buildElectricReadingsResponse(nextMonthData.data, month, true),
   );
 }
 
@@ -173,34 +144,4 @@ async function fetchMonthRows(supabase: SupabaseClient, monthValue: string) {
     data: (data ?? []) as ElectricReadingRow[],
     error: null,
   };
-}
-
-function validateMonotonicReadings(rows: ElectricReadingRow[], readingDate: string, meterValue: string) {
-  const nextRows = [
-    ...rows.filter((row) => row.reading_date !== readingDate),
-    {
-      id: "pending",
-      reading_date: readingDate,
-      meter_value: meterValue,
-      rate_vnd_per_unit: ELECTRIC_RATE_VND_PER_KWH.toString(),
-      vnd_to_krw: "1",
-    },
-  ].sort((a, b) => a.reading_date.localeCompare(b.reading_date));
-
-  for (let index = 1; index < nextRows.length; index += 1) {
-    const previous = nextRows[index - 1];
-    const current = nextRows[index];
-    const previousMeter = parseMeterToCenti(previous.meter_value.toString());
-    const currentMeter = parseMeterToCenti(current.meter_value.toString());
-
-    if (currentMeter < previousMeter) {
-      if (current.reading_date === readingDate) {
-        return "입력한 계량기 수치가 해당 월 기준값 또는 이전 입력값보다 작습니다.";
-      }
-
-      return "입력한 계량기 수치가 이후 날짜의 기존 계량기 수치보다 큽니다.";
-    }
-  }
-
-  return null;
 }

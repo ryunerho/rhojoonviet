@@ -10,6 +10,7 @@ export type ParsedTransactionImportRequest =
       from: string | null;
       to: string | null;
       file: File;
+      previewToken: string | null;
     }
   | {
       error: string;
@@ -21,6 +22,7 @@ export async function parseTransactionImportRequest(request: Request): Promise<P
   const from = getFormText(formData, "from");
   const to = getFormText(formData, "to");
   const file = formData.get("file");
+  const previewToken = getFormText(formData, "preview_token");
 
   if (scope !== "all" && scope !== "range") {
     return {
@@ -65,6 +67,7 @@ export async function parseTransactionImportRequest(request: Request): Promise<P
     from: scope === "range" ? from : null,
     to: scope === "range" ? to : null,
     file,
+    previewToken,
   };
 }
 

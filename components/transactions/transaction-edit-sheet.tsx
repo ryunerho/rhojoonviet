@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import type { EditTransactionState } from "@/components/transactions/transaction-edit-types";
 import { ActionButton } from "@/components/ui/action-button";
+import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
 import { convertKrwToVnd, convertVndToKrw, formatIntegerAmount, sanitizeIntegerInput } from "@/lib/fx/money";
 import { preserveFormattedNumberCaret } from "@/lib/input/caret";
 import { shouldSubmitMemoOnEnter } from "@/lib/input/memo-submit";
@@ -35,6 +36,10 @@ export function TransactionEditSheet({
     amountKrw: transaction.amountKrw,
     activeCurrency: transaction.inputCurrency,
     memo: transaction.memo ?? "",
+  });
+  const { dialogRef, initialFocusRef } = useModalDialogFocus({
+    closeDisabled: saving || deleting,
+    onClose,
   });
 
   function handleVndChange(value: string) {
@@ -68,17 +73,25 @@ export function TransactionEditSheet({
 
   return (
     <div className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
-      <div className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="transaction-edit-title"
+        className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl"
+      >
         <div className="mb-4 flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-[var(--accent-strong)]">소비 수정</p>
-            <h2 className="text-xl font-semibold text-slate-950">{transaction.spentDate}</h2>
+            <h2 id="transaction-edit-title" className="text-xl font-semibold text-slate-950">{transaction.spentDate}</h2>
           </div>
           <button
+            ref={initialFocusRef}
             type="button"
             aria-label="닫기"
+            disabled={saving || deleting}
             onClick={onClose}
-            className="grid h-9 w-9 place-items-center rounded-md bg-slate-100 text-slate-600"
+            className="grid h-9 w-9 place-items-center rounded-md bg-slate-100 text-slate-600 disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>

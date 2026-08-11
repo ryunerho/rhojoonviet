@@ -81,6 +81,54 @@ function toArrayBuffer(buffer) {
   return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
 }
 
+test("login password comparison and rate limiting fail securely", () => {
+  const { passwordsMatch } = requireProject("lib/auth/password.ts");
+  const {
+    checkLoginRateLimit,
+    clearLoginFailures,
+    recordLoginFailure,
+  } = requireProject("lib/auth/login-rate-limit.ts");
+  const clientKey = `domain-test-${Date.now()}`;
+  const now = Date.now();
+
+  assert.equal(passwordsMatch("correct-password", "correct-password"), true);
+  assert.equal(passwordsMatch("wrong-password", "correct-password"), false);
+
+  for (let index = 0; index < 5; index += 1) {
+    assert.equal(checkLoginRateLimit(clientKey, now).allowed, true);
+    recordLoginFailure(clientKey, now);
+  }
+
+  assert.equal(checkLoginRateLimit(clientKey, now).allowed, false);
+  clearLoginFailures(clientKey);
+  assert.equal(checkLoginRateLimit(clientKey, now).allowed, true);
+});
+
+test("Excel preview authorization binds the file and target range", () => {
+  const {
+    createImportPreviewToken,
+    hashImportFile,
+    validateImportPreviewToken,
+  } = requireProject("lib/db-excel/preview-token.ts");
+  const secret = "domain-smoke-preview-secret";
+  const fileSha256 = hashImportFile(toArrayBuffer(Buffer.from("workbook-a")));
+  const expected = {
+    scope: "range",
+    from: "2026-05-01",
+    to: "2026-05-31",
+    fileSha256,
+  };
+  const token = createImportPreviewToken({
+    ...expected,
+    expectedExistingRows: 7,
+  }, secret);
+
+  assert.equal(validateImportPreviewToken(token, expected, secret)?.expectedExistingRows, 7);
+  assert.equal(validateImportPreviewToken(token, { ...expected, to: "2026-06-30" }, secret), null);
+  assert.equal(validateImportPreviewToken(token, { ...expected, fileSha256: "changed" }, secret), null);
+  assert.equal(validateImportPreviewToken(`${token}tampered`, expected, secret), null);
+});
+
 test("money conversion keeps VND/KRW integer values stable", () => {
   const {
     convertKrwToUsd,
@@ -345,6 +393,28 @@ test("Excel export/import parser validates reusable transaction workbook shape",
 
   assert.equal(outOfRange.validRows.length, 0);
   assert.equal(outOfRange.errors[0].column, "spent_date");
+
+  const inconsistentWorkbook = await createTransactionsWorkbookBuffer([
+    {
+      spent_date: "2026-05-03",
+      category: "식비",
+      amount_vnd: "100000",
+      amount_krw: "999",
+      input_currency: "VND",
+      input_amount: "100000",
+      vnd_to_krw: "0.0056",
+      exchange_rate_status: "정상",
+      memo: null,
+    },
+  ]);
+  const inconsistent = await parseTransactionsWorkbook(toArrayBuffer(inconsistentWorkbook), {
+    scope: "all",
+    from: null,
+    to: null,
+  });
+
+  assert.equal(inconsistent.validRows.length, 0);
+  assert.equal(inconsistent.errors.some((error) => error.column === "amount_krw"), true);
 });
 
 function transaction(overrides) {

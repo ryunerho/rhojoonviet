@@ -56,14 +56,14 @@ public/
 MVP에서는 모바일 앱형 단일 화면 경험을 우선한다.
 
 - `/`에서 앱 셸을 렌더링한다.
-- 하단 탭 상태에 따라 소비, 달력, 분석, 전기, DB 화면을 전환한다.
+- 하단 탭 상태에 따라 달력, 분석, 계산, 전기, DB 화면을 전환한다.
 - 필요하면 내부적으로 쿼리 파라미터를 사용해 탭 상태를 보존한다.
   - 예: `/?tab=calendar`
-- 향후 화면별 URL이 필요하면 `/spending`, `/calendar`, `/analytics`, `/electricity`, `/database`로 분리할 수 있다.
+  - 향후 화면별 URL이 필요하면 `/calendar`, `/analytics`, `/calculator`, `/electricity`, `/database`로 분리할 수 있다.
 
 ## 4. 데이터 접근 전략
 
-클라이언트에서 Supabase 테이블에 직접 쓰는 구조보다 Next.js API Route 또는 Server Action을 통해 접근하는 구조를 기본으로 한다.
+클라이언트는 Supabase 테이블에 직접 접근하지 않고 Next.js API Route 또는 Server Action을 통해서만 접근한다. 운영 테이블은 RLS가 활성화되어 있고 `PUBLIC`, `anon`, `authenticated` 권한이 제거되어 있으며, 서버의 service role만 데이터에 접근한다.
 
 이유:
 
@@ -101,7 +101,7 @@ MVP에서는 모바일 앱형 단일 화면 경험을 우선한다.
 ### 환율
 
 - `GET /api/exchange-rate`
-  - 최신 VND/KRW 환율 조회
+  - 최신 VND/KRW와 USD/KRW 환율 조회
 - `POST /api/exchange-rate/refresh`
   - 환율 새로고침
 
@@ -128,6 +128,7 @@ MVP에서는 모바일 앱형 단일 화면 경험을 우선한다.
 다음 로직은 UI 컴포넌트에 직접 두지 않고 `lib/domain`에 분리한다.
 
 - VND/KRW 환산
+- USD/KRW 보조 환산
 - 금액 포맷
 - 거래 입력 검증
 - 달력 월 범위 계산
@@ -147,7 +148,7 @@ MVP에서는 모바일 앱형 단일 화면 경험을 우선한다.
 
 ## 7. 환율 구조
 
-환율은 VND/KRW만 사용한다.
+거래 저장과 분석은 VND/KRW만 사용하고, 계산 탭은 USD/KRW를 보조 환율로 함께 사용한다.
 
 - `vnd_to_krw`는 1 VND당 KRW 값이다.
 - VND에서 KRW로 변환할 때는 곱한다.
@@ -160,11 +161,12 @@ amount_krw = amount_vnd * vnd_to_krw
 amount_vnd = amount_krw / vnd_to_krw
 ```
 
-소비 탭 UI에는 환율 상태와 계산용 숫자 환율을 표시할 수 있다.
+계산 탭 UI에는 VND와 USD 환율 상태와 계산용 숫자 환율을 표시한다.
 
 - 상태 성공: `정상`
 - 상태 실패: `이상`
 - 보조 UI: VND 금액, 현재 환율, 예상 환율을 입력해 KRW 기준 환차익/손을 계산한다.
+- USD는 소수점 첫째 자리까지 입력·표시하며 거래 테이블에는 저장하지 않는다.
 
 환율 출처, 고시 기준 시각, 앱 조회 시각, 고시 단위는 저장할 수 있지만 화면에는 표시하지 않는다.
 
@@ -178,6 +180,7 @@ MVP는 설치 가능한 PWA를 지원한다.
 - UI 컴포넌트는 기능 단위로 작게 나눈다.
 - Web App Manifest는 `standalone` 표시 모드와 기존 앱 아이콘을 사용한다.
 - 서비스 워커는 앱 셸과 정적 자산만 캐시하며 `/api/**` 응답은 캐시하지 않는다.
+- 로그인 화면과 인증 응답은 캐시하지 않으며, 로그아웃 시 사용자별 앱 셸 캐시를 정리한다.
 - 오프라인 신규 소비 입력은 IndexedDB outbox에 원본 입력값만 저장한다.
 - Background Sync를 우선 사용하고, 미지원 또는 실패 시 `online` 이벤트와 수동 재시도로 보완한다.
 - 동기화 API는 클라이언트 UUID를 거래 ID로 사용해 응답 유실과 중복 재시도에도 한 건만 저장한다.
@@ -211,12 +214,10 @@ MVP는 설치 가능한 PWA를 지원한다.
 
 ## 10. 보안 기본 방향
 
-MVP는 개인 단일 사용자 기준이지만, 공개 URL 배포 시 접근 제어가 필요하다.
-
-가능한 접근 방식:
-
-- Vercel Deployment Protection
-- 간단한 앱 비밀번호 (`APP_ACCESS_PASSWORD`, `APP_SESSION_SECRET`)
-- Supabase Auth
-
-현재 코드에는 앱 비밀번호 기반 접근 제어가 선택 기능으로 구현되어 있다. 공개 URL 배포 전에는 Vercel Deployment Protection, 앱 비밀번호, Supabase Auth 중 어떤 방식을 운영 기본값으로 사용할지 최종 확인한다.
+- 운영 배포는 앱 비밀번호와 HttpOnly HMAC 서명 쿠키를 기본 접근 제어로 사용한다.
+- 운영에서 비밀번호 또는 세션 비밀키가 누락되면 API는 `503`, 화면은 설정 오류 로그인 화면으로 이동하는 fail-closed 정책을 적용한다.
+- 보호되지 않은 API 요청은 HTML 리다이렉트가 아니라 JSON `401`을 반환한다.
+- 로그인 실패는 IP별 횟수 제한과 일정한 최소 응답 지연을 적용한다.
+- Supabase Data API는 익명·인증 클라이언트가 직접 읽거나 쓸 수 없고 서버 service role만 사용한다.
+- Supabase Auth를 도입할 경우 `user_id = auth.uid()` 기반 사용자별 RLS 정책을 새 migration으로 추가한다.
+- Vercel Deployment Protection은 필요 시 앱 비밀번호 앞단에 추가할 수 있다.

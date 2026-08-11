@@ -1,11 +1,12 @@
 "use client";
 
 import { ChevronDown, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useSpendingForm } from "@/components/forms/use-spending-form";
 import { ActionButton } from "@/components/ui/action-button";
 import { StatusMessage } from "@/components/ui/status-message";
+import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
 import { preserveFormattedNumberCaret } from "@/lib/input/caret";
 import { shouldSubmitMemoOnEnter } from "@/lib/input/memo-submit";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
@@ -23,7 +24,6 @@ export function CalendarQuickAddSheet({
   onQueued,
   onSaved,
 }: CalendarQuickAddSheetProps) {
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [interactionReady, setInteractionReady] = useState(false);
   const {
     activeCurrency,
@@ -51,31 +51,22 @@ export function CalendarQuickAddSheet({
     onSaved,
     showSavedPopupOnSuccess: false,
   });
+  const { dialogRef, initialFocusRef } = useModalDialogFocus({
+    closeDisabled: saving,
+    onClose,
+  });
 
   useEffect(() => {
-    closeButtonRef.current?.focus({ preventScroll: true });
-
     const timer = window.setTimeout(() => setInteractionReady(true), 180);
     return () => window.clearTimeout(timer);
   }, []);
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !saving) {
-        event.preventDefault();
-        onClose();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose, saving]);
 
   const submitDisabled = !canSubmit || !activeCurrency || !spentDate;
 
   return (
     <div className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="calendar-quick-add-title"
@@ -92,11 +83,10 @@ export function CalendarQuickAddSheet({
             </h2>
           </div>
           <button
-            ref={closeButtonRef}
+            ref={initialFocusRef}
             type="button"
             aria-label="닫기"
             disabled={saving}
-            tabIndex={-1}
             onClick={onClose}
             className="grid h-9 w-9 place-items-center rounded-md bg-slate-100 text-slate-600 disabled:opacity-50"
           >
@@ -163,7 +153,6 @@ export function CalendarQuickAddSheet({
             <input
               type="date"
               value={spentDate}
-              tabIndex={-1}
               onChange={(event) => handleSpentDateChange(event.target.value)}
               className="h-11 w-full appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none focus:border-[var(--accent)]"
             />

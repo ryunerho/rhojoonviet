@@ -4,10 +4,13 @@ import { Download, FileSpreadsheet, Search, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
+import { LogoutButton } from "@/components/auth/logout-button";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { ActionButton } from "@/components/ui/action-button";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
 import { formatIntegerString } from "@/lib/fx/money";
+import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
+import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
 import type { CalendarTransaction } from "@/types/calendar";
 import type { DbExcelCommitResponse, DbExcelPreviewResponse, DbExcelScope } from "@/types/db-excel";
 
@@ -91,7 +94,7 @@ export function DatabaseView() {
     return "";
   }, [from, scope, to]);
 
-  const canCommit = Boolean(preview?.canCommit && file && confirmed && !committing);
+  const canCommit = Boolean(preview?.canCommit && preview.previewToken && file && confirmed && !committing);
 
   function handleScopeChange(nextScope: DbExcelScope) {
     setScope(nextScope);
@@ -214,7 +217,7 @@ export function DatabaseView() {
     try {
       const response = await fetch("/api/transactions/import/commit", {
         method: "POST",
-        body: buildUploadFormData(file),
+        body: buildUploadFormData(file, preview.previewToken),
       });
 
       if (!response.ok) {
@@ -229,6 +232,18 @@ export function DatabaseView() {
       });
       setPreview(null);
       setConfirmed(false);
+      invalidateMonthlyTransactionsCache();
+      window.dispatchEvent(new CustomEvent(TRANSACTIONS_SYNCED_EVENT));
+      if (searchSubmitted && searchQuery.trim()) {
+        await refreshSearchResults(searchQuery.trim()).catch(() => {
+          setSearchResults([]);
+          setSearchSubmitted(false);
+          setSearchStatus({
+            type: "info",
+            message: "Excel 반영은 완료되었지만 기존 검색 결과는 초기화했습니다. 다시 검색해 주세요.",
+          });
+        });
+      }
     } catch (error) {
       setStatus({
         type: "error",
@@ -239,7 +254,7 @@ export function DatabaseView() {
     }
   }
 
-  function buildUploadFormData(uploadFile: File) {
+  function buildUploadFormData(uploadFile: File, previewToken?: string | null) {
     const formData = new FormData();
     formData.set("scope", scope);
 
@@ -249,6 +264,10 @@ export function DatabaseView() {
     }
 
     formData.set("file", uploadFile);
+
+    if (previewToken) {
+      formData.set("preview_token", previewToken);
+    }
 
     return formData;
   }
@@ -459,6 +478,12 @@ export function DatabaseView() {
             </StatusMessage>
           )}
 
+          {preview.supabaseConfigured && !preview.commitAuthorizationConfigured && (
+            <StatusMessage tone="error" size="xs">
+              APP_SESSION_SECRET가 없어 미리보기를 DB에 반영할 수 없습니다.
+            </StatusMessage>
+          )}
+
           {preview.errors.length > 0 && (
             <div className="max-h-44 space-y-2 overflow-y-auto rounded-md bg-white p-2">
               {preview.errors.map((error, index) => (
@@ -583,6 +608,16 @@ export function DatabaseView() {
           onDelete={transactionEdit.deleteEdit}
         />
       )}
+
+      <section className="space-y-3 border-t border-slate-100 pt-4">
+        <div>
+          <p className="font-semibold text-slate-950">접근 제어</p>
+          <p className="mt-1 text-xs leading-5 text-slate-500">
+            이 기기의 앱 세션과 저장된 앱 화면 캐시를 정리합니다. 오프라인 입력 대기열은 삭제하지 않습니다.
+          </p>
+        </div>
+        <LogoutButton />
+      </section>
     </div>
   );
 }

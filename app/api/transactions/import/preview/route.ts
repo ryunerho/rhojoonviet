@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { badRequest, internalServerError, jsonOk } from "@/lib/api/errors";
 import { parseTransactionImportRequest } from "@/lib/db-excel/import-request";
+import { createImportPreviewToken, hashImportFile } from "@/lib/db-excel/preview-token";
 import { parseTransactionsWorkbook } from "@/lib/db-excel/transactions";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type { DbExcelPreviewResponse, DbExcelRowError, DbExcelScope } from "@/types/db-excel";
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
   });
 
   const supabase = getSupabaseAdminClient();
+  const previewSecret = process.env.APP_SESSION_SECRET?.trim() ?? "";
   let existingRowsToReplace = 0;
 
   if (supabase) {
@@ -33,8 +35,23 @@ export async function POST(request: Request) {
     existingRowsToReplace = countResult.count;
   }
 
+  const canCommit = Boolean(supabase)
+    && Boolean(previewSecret)
+    && result.errors.length === 0
+    && result.validRows.length > 0;
+  const previewToken = canCommit
+    ? createImportPreviewToken({
+        scope: parsed.scope,
+        from: parsed.from,
+        to: parsed.to,
+        fileSha256: hashImportFile(arrayBuffer),
+        expectedExistingRows: existingRowsToReplace,
+      }, previewSecret)
+    : null;
+
   return jsonOk<DbExcelPreviewResponse>({
     supabaseConfigured: Boolean(supabase),
+    commitAuthorizationConfigured: Boolean(previewSecret),
     scope: parsed.scope,
     from: parsed.from,
     to: parsed.to,
@@ -42,7 +59,8 @@ export async function POST(request: Request) {
     validRows: result.validRows.length,
     errorRows: countErrorRows(result.errors),
     existingRowsToReplace,
-    canCommit: Boolean(supabase) && result.errors.length === 0 && result.validRows.length > 0,
+    previewToken,
+    canCommit,
     errors: result.errors,
   });
 }

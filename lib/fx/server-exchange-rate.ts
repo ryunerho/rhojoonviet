@@ -27,12 +27,19 @@ type ErApiLatestResponse = {
 
 type ExchangeRateLogRow = {
   vnd_to_krw: string | number;
+  status: ExchangeRateStatus;
+  usd_to_krw: string | number | null;
+  usd_status: ExchangeRateStatus;
   fetched_at: string;
 };
 
 const DEFAULT_OPEN_EXCHANGE_BASE_URL = "https://openexchangerates.org/api/latest.json";
 const DEFAULT_ERAPI_EXCHANGE_RATE_URL = "https://open.er-api.com/v6/latest/USD";
 const DEFAULT_PROVIDER_PRIORITY: ProviderName[] = ["OPENEXCHANGE", "ERAPI"];
+const DEFAULT_REFRESH_MIN_AGE_MINUTES = 15;
+const DEFAULT_CACHE_MAX_AGE_HOURS = 72;
+const DEFAULT_LOG_RETENTION_DAYS = 365;
+let inFlightExchangeRateRequest: Promise<ExchangeRateSnapshot> | null = null;
 
 export async function getCurrentVndKrwRate(): Promise<ExchangeRateQuote> {
   const snapshot = await getCurrentExchangeRates();
@@ -44,6 +51,33 @@ export async function getCurrentVndKrwRate(): Promise<ExchangeRateQuote> {
 }
 
 export async function getCurrentExchangeRates(): Promise<ExchangeRateSnapshot> {
+  if (inFlightExchangeRateRequest) {
+    return inFlightExchangeRateRequest;
+  }
+
+  const request = loadCurrentExchangeRates();
+  inFlightExchangeRateRequest = request;
+
+  try {
+    return await request;
+  } finally {
+    if (inFlightExchangeRateRequest === request) {
+      inFlightExchangeRateRequest = null;
+    }
+  }
+}
+
+async function loadCurrentExchangeRates(): Promise<ExchangeRateSnapshot> {
+  const freshCacheMinutes = readPositiveNumber(
+    process.env.EXCHANGE_RATE_REFRESH_MIN_AGE_MINUTES,
+    DEFAULT_REFRESH_MIN_AGE_MINUTES,
+  );
+  const freshCachedQuote = await getCachedExchangeRate(freshCacheMinutes / 60, false);
+
+  if (freshCachedQuote) {
+    return freshCachedQuote;
+  }
+
   const failures: string[] = [];
 
   for (const provider of getProviderPriority()) {
@@ -65,7 +99,11 @@ export async function getCurrentExchangeRates(): Promise<ExchangeRateSnapshot> {
     }
   }
 
-  const cachedQuote = await getCachedExchangeRate();
+  const maxCacheAgeHours = readPositiveNumber(
+    process.env.EXCHANGE_RATE_CACHE_MAX_AGE_HOURS,
+    DEFAULT_CACHE_MAX_AGE_HOURS,
+  );
+  const cachedQuote = await getCachedExchangeRate(maxCacheAgeHours, true);
   if (cachedQuote) {
     return cachedQuote;
   }
@@ -189,16 +227,25 @@ async function saveExchangeRateLog(quote: ProviderQuote) {
     return;
   }
 
-  await supabase.from("exchange_rate_logs").insert({
+  const { error } = await supabase.from("exchange_rate_logs").insert({
     vnd_to_krw: quote.vndToKrw,
     status: quote.status,
     source: quote.source,
     published_at: quote.publishedAt,
     error_message: null,
+    usd_to_krw: quote.usdToKrw,
+    usd_status: quote.usdStatus,
   });
+
+  if (error) {
+    console.error("환율 로그 저장에 실패했습니다.", error);
+    return;
+  }
+
+  await pruneOldExchangeRateLogs(supabase);
 }
 
-async function getCachedExchangeRate(): Promise<ExchangeRateSnapshot | null> {
+async function getCachedExchangeRate(maxAgeHours: number, markAsFallback: boolean): Promise<ExchangeRateSnapshot | null> {
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
@@ -207,7 +254,7 @@ async function getCachedExchangeRate(): Promise<ExchangeRateSnapshot | null> {
 
   const { data, error } = await supabase
     .from("exchange_rate_logs")
-    .select("vnd_to_krw, fetched_at")
+    .select("vnd_to_krw, status, usd_to_krw, usd_status, fetched_at")
     .eq("status", "정상" satisfies ExchangeRateStatus)
     .order("fetched_at", { ascending: false })
     .limit(1)
@@ -218,8 +265,11 @@ async function getCachedExchangeRate(): Promise<ExchangeRateSnapshot | null> {
   }
 
   const row = data as ExchangeRateLogRow;
-  const maxAgeHours = Number(process.env.EXCHANGE_RATE_CACHE_MAX_AGE_HOURS ?? "72");
   const fetchedAtMs = new Date(row.fetched_at).getTime();
+
+  if (!markAsFallback && (!row.usd_to_krw || row.usd_status !== "정상")) {
+    return null;
+  }
 
   if (Number.isFinite(maxAgeHours) && maxAgeHours > 0 && Number.isFinite(fetchedAtMs)) {
     const ageMs = Date.now() - fetchedAtMs;
@@ -230,8 +280,30 @@ async function getCachedExchangeRate(): Promise<ExchangeRateSnapshot | null> {
 
   return {
     vndToKrw: row.vnd_to_krw.toString(),
-    status: "이상",
-    usdToKrw: null,
-    usdStatus: "이상",
+    status: markAsFallback ? "이상" : row.status,
+    usdToKrw: row.usd_to_krw?.toString() ?? null,
+    usdStatus: markAsFallback ? "이상" : row.usd_status,
   };
+}
+
+async function pruneOldExchangeRateLogs(supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>) {
+  const retentionDays = readPositiveNumber(
+    process.env.EXCHANGE_RATE_LOG_RETENTION_DAYS,
+    DEFAULT_LOG_RETENTION_DAYS,
+  );
+  const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
+  const { error } = await supabase
+    .from("exchange_rate_logs")
+    .delete()
+    .lt("fetched_at", cutoff);
+
+  if (error) {
+    console.error("오래된 환율 로그 정리에 실패했습니다.", error);
+  }
+}
+
+function readPositiveNumber(value: string | undefined, fallback: number) {
+  const parsed = Number(value);
+
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }

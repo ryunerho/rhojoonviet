@@ -2,6 +2,7 @@ import "server-only";
 
 import ExcelJS from "exceljs";
 
+import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 import type { DbExcelRowError, DbExcelScope } from "@/types/db-excel";
 
@@ -19,6 +20,7 @@ export const TRANSACTION_EXCEL_COLUMNS = [
 
 export const MAX_TRANSACTION_EXCEL_FILE_SIZE_BYTES = 2 * 1024 * 1024;
 export const MAX_TRANSACTION_EXCEL_IMPORT_ROWS = 5000;
+const MAX_NUMERIC_18_INTEGER = BigInt("999999999999999999");
 
 type TransactionExcelColumn = (typeof TRANSACTION_EXCEL_COLUMNS)[number];
 
@@ -294,7 +296,7 @@ function parseTransactionRow(
     errors.push({
       row: rowNumber,
       column: "amount_vnd",
-      message: "VND 금액은 0보다 큰 정수여야 합니다.",
+      message: "VND 금액은 0보다 크고 18자리 이하인 정수여야 합니다.",
     });
   }
 
@@ -302,7 +304,7 @@ function parseTransactionRow(
     errors.push({
       row: rowNumber,
       column: "amount_krw",
-      message: "KRW 금액은 0보다 큰 정수여야 합니다.",
+      message: "KRW 금액은 0보다 크고 18자리 이하인 정수여야 합니다.",
     });
   }
 
@@ -318,7 +320,7 @@ function parseTransactionRow(
     errors.push({
       row: rowNumber,
       column: "input_amount",
-      message: "입력 금액은 0보다 큰 정수여야 합니다.",
+      message: "입력 금액은 0보다 크고 18자리 이하인 정수여야 합니다.",
     });
   }
 
@@ -326,7 +328,7 @@ function parseTransactionRow(
     errors.push({
       row: rowNumber,
       column: "vnd_to_krw",
-      message: "저장 당시 환율은 0보다 큰 숫자이며 소수 8자리 이하여야 합니다.",
+      message: "저장 당시 환율은 0보다 큰 numeric(18,8) 범위의 숫자여야 합니다.",
     });
   }
 
@@ -336,6 +338,38 @@ function parseTransactionRow(
       column: "exchange_rate_status",
       message: "환율 상태는 정상 또는 이상이어야 합니다.",
     });
+  }
+
+  if (amountVnd && amountKrw && inputAmount && vndToKrw && (inputCurrency === "VND" || inputCurrency === "KRW")) {
+    if (inputCurrency === "VND" && inputAmount !== amountVnd) {
+      errors.push({
+        row: rowNumber,
+        column: "input_amount",
+        message: "입력 통화가 VND이면 input_amount와 amount_vnd가 같아야 합니다.",
+      });
+    } else if (inputCurrency === "KRW" && inputAmount !== amountKrw) {
+      errors.push({
+        row: rowNumber,
+        column: "input_amount",
+        message: "입력 통화가 KRW이면 input_amount와 amount_krw가 같아야 합니다.",
+      });
+    }
+
+    const consistencyError = validateConvertedTransactionAmounts({
+      amountVnd,
+      amountKrw,
+      inputCurrency,
+      inputAmount,
+      vndToKrw,
+    });
+
+    if (consistencyError) {
+      errors.push({
+        row: rowNumber,
+        column: inputCurrency === "VND" ? "amount_krw" : "amount_vnd",
+        message: consistencyError,
+      });
+    }
   }
 
   if (errors.length > 0 || !spentDate || !amountVnd || !amountKrw || !inputAmount || !vndToKrw) {
@@ -428,7 +462,7 @@ function parseExcelSerialDate(value: number) {
 
 function parsePositiveIntegerCell(cell: unknown) {
   if (typeof cell === "number") {
-    if (!Number.isInteger(cell) || cell <= 0) {
+    if (!Number.isSafeInteger(cell) || cell <= 0 || BigInt(cell) > MAX_NUMERIC_18_INTEGER) {
       return null;
     }
 
@@ -444,25 +478,12 @@ function parsePositiveDecimalCell(cell: unknown) {
       return null;
     }
 
-    const fixed = cell.toFixed(8);
-
-    return /^0\.0+$/.test(fixed) ? null : fixed.replace(/\.?0+$/, "");
+    return normalizePositiveDecimalString(cell.toFixed(8));
   }
 
   const normalized = stringifyCell(cell).trim().replace(/,/g, "");
 
-  if (!/^\d+(\.\d{1,8})?$/.test(normalized)) {
-    return null;
-  }
-
-  const [integerPart, fractionPart] = normalized.split(".");
-  const normalizedInteger = integerPart.replace(/^0+(?=\d)/, "");
-
-  if (BigInt(normalizedInteger) === BigInt(0) && (!fractionPart || BigInt(fractionPart) === BigInt(0))) {
-    return null;
-  }
-
-  return fractionPart ? `${normalizedInteger}.${fractionPart}` : normalizedInteger;
+  return normalizePositiveDecimalString(normalized);
 }
 
 function normalizePositiveIntegerString(value: string) {
@@ -472,11 +493,36 @@ function normalizePositiveIntegerString(value: string) {
 
   const normalizedInteger = value.replace(/^0+(?=\d)/, "") || "0";
 
-  if (BigInt(normalizedInteger) <= BigInt(0)) {
+  const parsed = BigInt(normalizedInteger);
+
+  if (parsed <= BigInt(0) || parsed > MAX_NUMERIC_18_INTEGER) {
     return null;
   }
 
   return normalizedInteger;
+}
+
+function normalizePositiveDecimalString(value: string) {
+  if (!/^\d+(\.\d{1,8})?$/.test(value)) {
+    return null;
+  }
+
+  const [integerPart, fractionPart] = value.split(".");
+  const normalizedInteger = integerPart.replace(/^0+(?=\d)/, "");
+  const normalizedFraction = fractionPart?.replace(/0+$/, "") ?? "";
+
+  if (normalizedInteger.length > 10) {
+    return null;
+  }
+
+  const isZero = BigInt(normalizedInteger) === BigInt(0)
+    && (!normalizedFraction || BigInt(normalizedFraction) === BigInt(0));
+
+  if (isZero) {
+    return null;
+  }
+
+  return normalizedFraction ? `${normalizedInteger}.${normalizedFraction}` : normalizedInteger;
 }
 
 function isIsoDate(value: string) {

@@ -406,6 +406,12 @@ export function CalendarView() {
                   clearLongPressTimer();
                   openQuickAdd(day.date);
                 }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    openQuickAdd(day.date);
+                  }
+                }}
                 onContextMenu={(event) => {
                   event.preventDefault();
                   clearTextSelection();
@@ -416,6 +422,7 @@ export function CalendarView() {
                   getDayCellBackgroundClass(day.isCurrentMonth, isWeekendColumn, day.isToday),
                   isSelected ? "ring-2 ring-inset ring-[var(--accent)]" : "",
                 ].join(" ")}
+                aria-label={`${day.date}${dailyTransactions.length > 0 ? `, ${formatFullAmount(dailyTotal, currency)}` : ", 소비 내역 없음"}. 소비 입력 열기`}
                 style={{
                   userSelect: "none",
                   WebkitUserSelect: "none",
