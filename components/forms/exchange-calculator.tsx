@@ -47,7 +47,6 @@ export function ExchangeCalculator() {
         <legend className="text-sm font-semibold text-slate-900">환율 계산</legend>
 
         <CurrencyPair
-          title="VND → KRW"
           foreignLabel="VND"
           foreignValue={formattedAmountVnd}
           krwValue={formattedVndAmountKrw}
@@ -58,7 +57,6 @@ export function ExchangeCalculator() {
         />
 
         <CurrencyPair
-          title="USD → KRW"
           foreignLabel="USD"
           foreignValue={formattedAmountUsd}
           krwValue={formattedUsdAmountKrw}
@@ -66,6 +64,7 @@ export function ExchangeCalculator() {
           krwDisabled={usdActiveCurrency === "USD"}
           onForeignChange={handleUsdChange}
           onKrwChange={handleUsdKrwChange}
+          foreignInputMode="decimal"
         />
       </fieldset>
 
@@ -158,7 +157,6 @@ export function ExchangeCalculator() {
 }
 
 type CurrencyPairProps = {
-  title: string;
   foreignLabel: "VND" | "USD";
   foreignValue: string;
   krwValue: string;
@@ -166,10 +164,10 @@ type CurrencyPairProps = {
   krwDisabled: boolean;
   onForeignChange: (value: string) => void;
   onKrwChange: (value: string) => void;
+  foreignInputMode?: "numeric" | "decimal";
 };
 
 function CurrencyPair({
-  title,
   foreignLabel,
   foreignValue,
   krwValue,
@@ -177,19 +175,22 @@ function CurrencyPair({
   krwDisabled,
   onForeignChange,
   onKrwChange,
+  foreignInputMode = "numeric",
 }: CurrencyPairProps) {
   return (
-    <section className="space-y-2 rounded-md border border-slate-200 bg-slate-50 p-3">
-      <h2 className="text-xs font-semibold text-slate-700">{title}</h2>
+    <section className="rounded-md border border-slate-200 bg-slate-50 p-3">
       <div className="grid grid-cols-2 gap-3">
         <label className="block w-full min-w-0">
           <span className="mb-1 block text-xs font-medium text-slate-500">{foreignLabel}</span>
           <input
-            inputMode="numeric"
+            inputMode={foreignInputMode}
             value={foreignValue}
             disabled={foreignDisabled}
             onChange={(event) => {
-              preserveFormattedNumberCaret(event.currentTarget);
+              preserveFormattedNumberCaret(
+                event.currentTarget,
+                foreignInputMode === "decimal" ? isDecimalCaretToken : undefined,
+              );
               onForeignChange(event.currentTarget.value);
             }}
             className={currencyInputClassName}

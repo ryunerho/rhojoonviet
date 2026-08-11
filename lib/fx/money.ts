@@ -1,4 +1,5 @@
 const RATE_SCALE = BigInt(100000000);
+const USD_AMOUNT_SCALE = BigInt(100);
 
 export function sanitizeIntegerInput(value: string) {
   return value.replace(/[^\d]/g, "").replace(/^0+(?=\d)/, "");
@@ -12,6 +13,34 @@ export function formatIntegerAmount(value: string) {
   }
 
   return formatIntegerString(sanitized);
+}
+
+export function sanitizeUsdInput(value: string) {
+  const normalized = value.replace(/,/g, "").replace(/[^\d.]/g, "");
+
+  if (!normalized) {
+    return "";
+  }
+
+  const hasDecimalPoint = normalized.includes(".");
+  const [integerPart = "", ...fractionParts] = normalized.split(".");
+  const integer = integerPart.replace(/^0+(?=\d)/, "") || "0";
+  const fraction = fractionParts.join("").slice(0, 2);
+
+  return hasDecimalPoint ? `${integer}.${fraction}` : integer;
+}
+
+export function formatUsdAmount(value: string) {
+  const sanitized = sanitizeUsdInput(value);
+
+  if (!sanitized) {
+    return "";
+  }
+
+  const [integer, fraction] = sanitized.split(".");
+  const formattedInteger = formatIntegerString(integer);
+
+  return sanitized.includes(".") ? `${formattedInteger}.${fraction ?? ""}` : formattedInteger;
 }
 
 export function formatIntegerString(value: string | number) {
@@ -28,22 +57,42 @@ export function formatIntegerString(value: string | number) {
 }
 
 export function convertVndToKrw(amountVnd: string, vndToKrw: string) {
-  return convertForeignToKrw(amountVnd, vndToKrw);
+  return convertIntegerForeignToKrw(amountVnd, vndToKrw);
 }
 
 export function convertKrwToVnd(amountKrw: string, vndToKrw: string) {
-  return convertKrwToForeign(amountKrw, vndToKrw);
+  return convertKrwToIntegerForeign(amountKrw, vndToKrw);
 }
 
 export function convertUsdToKrw(amountUsd: string, usdToKrw: string) {
-  return convertForeignToKrw(amountUsd, usdToKrw);
+  const amountCents = parseUsdToCents(amountUsd);
+
+  if (amountCents === null) {
+    return "";
+  }
+
+  const scaledRate = parseRateToScaledInteger(usdToKrw);
+
+  return roundDivide(amountCents * scaledRate, RATE_SCALE * USD_AMOUNT_SCALE).toString();
 }
 
 export function convertKrwToUsd(amountKrw: string, usdToKrw: string) {
-  return convertKrwToForeign(amountKrw, usdToKrw);
+  const sanitizedAmount = sanitizeIntegerInput(amountKrw);
+
+  if (!sanitizedAmount) {
+    return "";
+  }
+
+  const scaledRate = parseRateToScaledInteger(usdToKrw);
+  const amountCents = roundDivide(
+    BigInt(sanitizedAmount) * RATE_SCALE * USD_AMOUNT_SCALE,
+    scaledRate,
+  );
+
+  return formatUsdCents(amountCents);
 }
 
-function convertForeignToKrw(amount: string, foreignToKrw: string) {
+function convertIntegerForeignToKrw(amount: string, foreignToKrw: string) {
   const sanitizedAmount = sanitizeIntegerInput(amount);
 
   if (!sanitizedAmount) {
@@ -55,7 +104,7 @@ function convertForeignToKrw(amount: string, foreignToKrw: string) {
   return roundDivide(BigInt(sanitizedAmount) * scaledRate, RATE_SCALE).toString();
 }
 
-function convertKrwToForeign(amount: string, foreignToKrw: string) {
+function convertKrwToIntegerForeign(amount: string, foreignToKrw: string) {
   const sanitizedAmount = sanitizeIntegerInput(amount);
 
   if (!sanitizedAmount) {
@@ -65,6 +114,26 @@ function convertKrwToForeign(amount: string, foreignToKrw: string) {
   const scaledRate = parseRateToScaledInteger(foreignToKrw);
 
   return roundDivide(BigInt(sanitizedAmount) * RATE_SCALE, scaledRate).toString();
+}
+
+function parseUsdToCents(value: string) {
+  const sanitized = sanitizeUsdInput(value);
+
+  if (!sanitized) {
+    return null;
+  }
+
+  const [integerPart, fractionPart = ""] = sanitized.split(".");
+  const normalizedFraction = fractionPart.padEnd(2, "0");
+
+  return BigInt(integerPart) * USD_AMOUNT_SCALE + BigInt(normalizedFraction || "0");
+}
+
+function formatUsdCents(amountCents: bigint) {
+  const integerPart = amountCents / USD_AMOUNT_SCALE;
+  const fractionPart = (amountCents % USD_AMOUNT_SCALE).toString().padStart(2, "0");
+
+  return `${integerPart}.${fractionPart}`;
 }
 
 function parseRateToScaledInteger(rate: string) {

@@ -17,7 +17,9 @@ import {
   convertUsdToKrw,
   convertVndToKrw,
   formatIntegerAmount,
+  formatUsdAmount,
   sanitizeIntegerInput,
+  sanitizeUsdInput,
 } from "@/lib/fx/money";
 
 type VndPairCurrency = "VND" | "KRW" | null;
@@ -104,7 +106,7 @@ export function useExchangeCalculator() {
 
   const formattedAmountVnd = useMemo(() => formatIntegerAmount(amountVnd), [amountVnd]);
   const formattedVndAmountKrw = useMemo(() => formatIntegerAmount(vndAmountKrw), [vndAmountKrw]);
-  const formattedAmountUsd = useMemo(() => formatIntegerAmount(amountUsd), [amountUsd]);
+  const formattedAmountUsd = useMemo(() => formatUsdAmount(amountUsd), [amountUsd]);
   const formattedUsdAmountKrw = useMemo(() => formatIntegerAmount(usdAmountKrw), [usdAmountKrw]);
   const formattedFxAmountVnd = useMemo(() => formatIntegerAmount(fxAmountVnd), [fxAmountVnd]);
   const displayVndRate = useMemo(() => formatRatePerHundredVnd(quote?.vndToKrw), [quote]);
@@ -143,7 +145,7 @@ export function useExchangeCalculator() {
   }
 
   function handleUsdChange(value: string) {
-    const nextAmount = sanitizeIntegerInput(value);
+    const nextAmount = sanitizeUsdInput(value);
     setAmountUsd(nextAmount);
 
     if (!nextAmount) {

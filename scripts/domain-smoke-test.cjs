@@ -89,7 +89,9 @@ test("money conversion keeps VND/KRW integer values stable", () => {
     convertVndToKrw,
     formatIntegerAmount,
     formatIntegerString,
+    formatUsdAmount,
     sanitizeIntegerInput,
+    sanitizeUsdInput,
   } = requireProject("lib/fx/money.ts");
 
   assert.equal(sanitizeIntegerInput("00₫1,234원"), "1234");
@@ -97,15 +99,17 @@ test("money conversion keeps VND/KRW integer values stable", () => {
   assert.equal(formatIntegerString("-001234"), "-1,234");
   assert.equal(convertVndToKrw("100000", "0.0056"), "560");
   assert.equal(convertKrwToVnd("560", "0.0056"), "100000");
-  assert.equal(convertUsdToKrw("10", "1420"), "14200");
-  assert.equal(convertKrwToUsd("14200", "1420"), "10");
+  assert.equal(sanitizeUsdInput("USD 0012.345"), "12.34");
+  assert.equal(formatUsdAmount("1234.50"), "1,234.50");
+  assert.equal(convertUsdToKrw("10.25", "1420.50"), "14560");
+  assert.equal(convertKrwToUsd("14560", "1420.50"), "10.25");
   assert.throws(() => convertVndToKrw("1000", "0"), /유효하지 않은 환율/);
 });
 
-test("exchange rate display formats USD/KRW as a whole KRW amount", () => {
+test("exchange rate display formats USD/KRW to two decimal places", () => {
   const { formatUsdToKrwRate } = requireProject("lib/fx/exchange-rate-display.ts");
 
-  assert.equal(formatUsdToKrwRate("1420.49"), "1,420");
+  assert.equal(formatUsdToKrwRate("1420.49"), "1,420.49");
   assert.equal(formatUsdToKrwRate(null), "");
   assert.equal(formatUsdToKrwRate("0"), "");
 });

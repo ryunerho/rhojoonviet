@@ -11,5 +11,7 @@ export function formatUsdToKrwRate(usdToKrw: string | null | undefined) {
     return "";
   }
 
-  return formatIntegerString(Math.round(rate));
+  const [integerPart, fractionPart] = rate.toFixed(2).split(".");
+
+  return `${formatIntegerString(integerPart)}.${fractionPart}`;
 }
