@@ -7,6 +7,7 @@ import { useSpendingForm } from "@/components/forms/use-spending-form";
 import { ActionButton } from "@/components/ui/action-button";
 import { StatusMessage } from "@/components/ui/status-message";
 import { preserveFormattedNumberCaret } from "@/lib/input/caret";
+import { shouldSubmitMemoOnEnter } from "@/lib/input/memo-submit";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
 type CalendarQuickAddSheetProps = {
@@ -176,12 +177,12 @@ export function CalendarQuickAddSheet({
               value={memo}
               onChange={(event) => setMemo(event.target.value)}
               onKeyDown={(event) => {
-                if (
-                  event.key !== "Enter"
-                  || event.shiftKey
-                  || event.nativeEvent.isComposing
-                  || event.keyCode === 229
-                ) {
+                if (!shouldSubmitMemoOnEnter({
+                  key: event.key,
+                  shiftKey: event.shiftKey,
+                  isComposing: event.nativeEvent.isComposing,
+                  keyCode: event.keyCode,
+                })) {
                   return;
                 }
 

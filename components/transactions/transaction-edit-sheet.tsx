@@ -7,6 +7,7 @@ import type { EditTransactionState } from "@/components/transactions/transaction
 import { ActionButton } from "@/components/ui/action-button";
 import { convertKrwToVnd, convertVndToKrw, formatIntegerAmount, sanitizeIntegerInput } from "@/lib/fx/money";
 import { preserveFormattedNumberCaret } from "@/lib/input/caret";
+import { shouldSubmitMemoOnEnter } from "@/lib/input/memo-submit";
 import type { CalendarTransaction } from "@/types/calendar";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
@@ -58,6 +59,13 @@ export function TransactionEditSheet({
     }));
   }
 
+  const submitDisabled = saving
+    || deleting
+    || !form.activeCurrency
+    || !form.amountVnd
+    || !form.amountKrw
+    || !form.spentDate;
+
   return (
     <div className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
       <div className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl">
@@ -76,6 +84,15 @@ export function TransactionEditSheet({
           </button>
         </div>
 
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+
+            if (!submitDisabled) {
+              onSave(form);
+            }
+          }}
+        >
         <div className="space-y-3">
           <label className="block w-full min-w-0">
             <span className="mb-1 block text-xs font-semibold text-slate-600">카테고리</span>
@@ -142,6 +159,22 @@ export function TransactionEditSheet({
               rows={3}
               value={form.memo}
               onChange={(event) => setForm((prev) => ({ ...prev, memo: event.target.value }))}
+              onKeyDown={(event) => {
+                if (!shouldSubmitMemoOnEnter({
+                  key: event.key,
+                  shiftKey: event.shiftKey,
+                  isComposing: event.nativeEvent.isComposing,
+                  keyCode: event.keyCode,
+                })) {
+                  return;
+                }
+
+                event.preventDefault();
+
+                if (!saving && !deleting) {
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
               className="w-full min-w-0 resize-none appearance-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
             />
           </label>
@@ -149,9 +182,8 @@ export function TransactionEditSheet({
 
         <div className="mt-4 grid grid-cols-2 gap-2">
           <ActionButton
-            type="button"
-            disabled={saving || deleting || !form.activeCurrency || !form.amountVnd || !form.amountKrw || !form.spentDate}
-            onClick={() => onSave(form)}
+            type="submit"
+            disabled={submitDisabled}
             size="md"
           >
             {saving ? "저장 중" : "수정 저장"}
@@ -166,6 +198,7 @@ export function TransactionEditSheet({
             {deleting ? "삭제 중" : "항목 삭제"}
           </ActionButton>
         </div>
+        </form>
       </div>
     </div>
   );
