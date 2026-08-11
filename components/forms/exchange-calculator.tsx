@@ -70,14 +70,14 @@ export function ExchangeCalculator() {
 
       <div className="flex items-start justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-3">
         <span className="pt-1 text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
-        <div className="space-y-1.5">
-          <RateStatusLine
+        <div className="grid w-48 grid-cols-[3rem_1fr_3.25rem] items-center gap-x-2 gap-y-1.5 text-sm font-semibold text-[var(--accent-strong)]">
+          <RateStatusCells
             currency="VND"
             rate={displayVndRate}
             status={vndRateStatus}
             loading={loadingRates}
           />
-          <RateStatusLine
+          <RateStatusCells
             currency="USD"
             rate={displayUsdRate}
             status={usdRateStatus}
@@ -218,22 +218,24 @@ function CurrencyPair({
   );
 }
 
-type RateStatusLineProps = {
+type RateStatusCellsProps = {
   currency: "VND" | "USD";
   rate: string;
   status: ExchangeRateStatus;
   loading: boolean;
 };
 
-function RateStatusLine({ currency, rate, status, loading }: RateStatusLineProps) {
+function RateStatusCells({ currency, rate, status, loading }: RateStatusCellsProps) {
   return (
-    <div className="flex items-center justify-end gap-2 text-sm font-semibold text-[var(--accent-strong)]">
-      <span>{currency}</span>
-      <span className="min-w-12 text-right">{loading ? "조회 중" : rate || "-"}</span>
-      <span className="min-w-12 rounded-md bg-white px-2 py-1 text-center">
+    <>
+      <span className="justify-self-start">{currency}</span>
+      <span className="justify-self-end whitespace-nowrap text-right tabular-nums">
+        {loading ? "조회 중" : rate || "-"}
+      </span>
+      <span className="w-full rounded-md bg-white px-2 py-1 text-center">
         {loading ? "대기" : status}
       </span>
-    </div>
+    </>
   );
 }
 

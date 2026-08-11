@@ -1,5 +1,5 @@
 const RATE_SCALE = BigInt(100000000);
-const USD_AMOUNT_SCALE = BigInt(100);
+const USD_AMOUNT_SCALE = BigInt(10);
 
 export function sanitizeIntegerInput(value: string) {
   return value.replace(/[^\d]/g, "").replace(/^0+(?=\d)/, "");
@@ -25,7 +25,7 @@ export function sanitizeUsdInput(value: string) {
   const hasDecimalPoint = normalized.includes(".");
   const [integerPart = "", ...fractionParts] = normalized.split(".");
   const integer = integerPart.replace(/^0+(?=\d)/, "") || "0";
-  const fraction = fractionParts.join("").slice(0, 2);
+  const fraction = fractionParts.join("").slice(0, 1);
 
   return hasDecimalPoint ? `${integer}.${fraction}` : integer;
 }
@@ -124,14 +124,14 @@ function parseUsdToCents(value: string) {
   }
 
   const [integerPart, fractionPart = ""] = sanitized.split(".");
-  const normalizedFraction = fractionPart.padEnd(2, "0");
+  const normalizedFraction = fractionPart.padEnd(1, "0");
 
   return BigInt(integerPart) * USD_AMOUNT_SCALE + BigInt(normalizedFraction || "0");
 }
 
 function formatUsdCents(amountCents: bigint) {
   const integerPart = amountCents / USD_AMOUNT_SCALE;
-  const fractionPart = (amountCents % USD_AMOUNT_SCALE).toString().padStart(2, "0");
+  const fractionPart = (amountCents % USD_AMOUNT_SCALE).toString();
 
   return `${integerPart}.${fractionPart}`;
 }
