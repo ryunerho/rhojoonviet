@@ -240,24 +240,45 @@ test("calendar month helpers generate stable ranges and grids", () => {
 
 test("calendar daily color basis excludes housing and other categories", () => {
   const {
+    buildDailyColorAverageBasis,
     filterDailyColorBasisTransactions,
+    getDailyAmountTone,
+    groupTransactionsByDate,
     sumTransactions,
   } = requireProject("lib/calendar/transactions.ts");
   const transactions = [
     transaction({ id: "food", spentDate: "2026-05-01", category: "식비", amountVnd: "1000", amountKrw: "6" }),
-    transaction({ id: "housing", spentDate: "2026-05-01", category: "주거", amountVnd: "2000", amountKrw: "12" }),
-    transaction({ id: "other", spentDate: "2026-05-01", category: "기타", amountVnd: "3000", amountKrw: "18" }),
+    transaction({ id: "housing", spentDate: "2026-05-01", category: "주거", amountVnd: "10000000", amountKrw: "60000" }),
+    transaction({ id: "other", spentDate: "2026-05-02", category: "기타", amountVnd: "50000000", amountKrw: "300000" }),
+    transaction({ id: "life", spentDate: "2026-05-03", category: "생활", amountVnd: "2000", amountKrw: "12" }),
+    transaction({ id: "other-with-life", spentDate: "2026-05-03", category: "기타", amountVnd: "70000000", amountKrw: "420000" }),
+    transaction({ id: "housing-only-pair", spentDate: "2026-05-04", category: "주거", amountVnd: "80000000", amountKrw: "480000" }),
+    transaction({ id: "other-only-pair", spentDate: "2026-05-04", category: "기타", amountVnd: "90000000", amountKrw: "540000" }),
   ];
+  const changedExcludedAmounts = transactions.map((item) => ({
+    ...item,
+    amountVnd: item.category === "주거" || item.category === "기타" ? "1" : item.amountVnd,
+  }));
 
-  assert.equal(sumTransactions(transactions, "VND"), "6000");
+  assert.equal(sumTransactions(transactions, "VND"), "300003000");
   assert.deepEqual(
     filterDailyColorBasisTransactions(transactions).map((item) => item.id),
-    ["food"],
+    ["food", "life"],
   );
-  assert.equal(
-    sumTransactions(filterDailyColorBasisTransactions(transactions), "VND"),
-    "1000",
+  assert.deepEqual(
+    buildDailyColorAverageBasis(groupTransactionsByDate(transactions), "VND"),
+    { total: "3000", dateCount: 2 },
   );
+  assert.deepEqual(
+    buildDailyColorAverageBasis(groupTransactionsByDate(changedExcludedAmounts), "VND"),
+    { total: "3000", dateCount: 2 },
+  );
+  assert.equal(getDailyAmountTone("0", "3000", 2), "neutral");
+  assert.equal(getDailyAmountTone("1000", "3000", 2), "low");
+  assert.equal(getDailyAmountTone("1500", "3000", 2), "normal");
+  assert.equal(getDailyAmountTone("2000", "3000", 2), "high");
+  assert.equal(getDailyAmountTone("1201400", "15092488", 17), "high");
+  assert.equal(getDailyAmountTone("838857", "15092488", 17), "normal");
 });
 
 test("service worker replaces stale app shells and announces the update", async () => {

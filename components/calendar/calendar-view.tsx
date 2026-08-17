@@ -17,16 +17,25 @@ import {
   type CalendarTouchTap,
 } from "@/lib/calendar/touch-gesture";
 import {
+  buildDailyColorAverageBasis,
   filterDailyColorBasisTransactions,
   formatCalendarAmount,
+  getDailyAmountTone,
   groupTransactionsByDate,
   sumTransactions,
 } from "@/lib/calendar/transactions";
+import type { DailyAmountTone } from "@/lib/calendar/transactions";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { formatIntegerAmount } from "@/lib/fx/money";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const QUICK_ADD_OPEN_DELAY_MS = 80;
+const DAILY_AMOUNT_TONE_CLASSES: Record<DailyAmountTone, string> = {
+  neutral: "text-slate-400",
+  low: "bg-emerald-50 text-emerald-600",
+  normal: "bg-amber-50 text-amber-600",
+  high: "bg-red-50 text-red-600",
+};
 
 type ActiveTouchGesture = {
   date: string;
@@ -80,16 +89,10 @@ export function CalendarView() {
   const byDate = useMemo(() => groupTransactionsByDate(transactions), [transactions]);
   const selectedTransactions = selectedDate ? byDate[selectedDate] ?? [] : [];
   const monthTotal = sumTransactions(transactions, currency);
-  const dailyAverageBasis = useMemo(() => {
-    const dailyTotals = Object.values(byDate)
-      .map((dailyTransactions) => sumTransactions(filterDailyColorBasisTransactions(dailyTransactions), currency))
-      .filter((total) => total !== "0");
-
-    return {
-      monthTotal: sumAmountStrings(dailyTotals),
-      activeDateCount: dailyTotals.length,
-    };
-  }, [byDate, currency]);
+  const dailyAverageBasis = useMemo(
+    () => buildDailyColorAverageBasis(byDate, currency),
+    [byDate, currency],
+  );
 
   useEffect(() => () => {
     if (longPressTimeoutRef.current) {
@@ -347,11 +350,11 @@ export function CalendarView() {
             );
             const isSelected = day.date === selectedDate;
             const isWeekendColumn = index % 7 === 0 || index % 7 === 6;
-            const amountToneClass = getDailyAmountToneClass(
+            const amountToneClass = DAILY_AMOUNT_TONE_CLASSES[getDailyAmountTone(
               colorBasisTotal,
-              dailyAverageBasis.monthTotal,
-              dailyAverageBasis.activeDateCount,
-            );
+              dailyAverageBasis.total,
+              dailyAverageBasis.dateCount,
+            )];
             const displayAmountToneClass = day.isCurrentMonth
               ? amountToneClass
               : "bg-slate-300/70 text-slate-600 opacity-70";
@@ -545,10 +548,6 @@ function getTodayDateValue() {
   return `${year}-${month}-${day}`;
 }
 
-function sumAmountStrings(amounts: string[]) {
-  return amounts.reduce((total, amount) => total + BigInt(amount), BigInt(0)).toString();
-}
-
 function getDayCellBackgroundClass(isCurrentMonth: boolean, isWeekendColumn: boolean, isToday: boolean) {
   if (isToday) {
     return "border-yellow-300 bg-yellow-100 text-yellow-950";
@@ -563,25 +562,4 @@ function getDayCellBackgroundClass(isCurrentMonth: boolean, isWeekendColumn: boo
   }
 
   return "bg-white";
-}
-
-function getDailyAmountToneClass(dailyTotal: string, monthTotal: string, activeDateCount: number) {
-  if (activeDateCount <= 0 || dailyTotal === "0" || monthTotal === "0") {
-    return "text-slate-400";
-  }
-
-  const daily = BigInt(dailyTotal);
-  const total = BigInt(monthTotal);
-  const count = BigInt(activeDateCount);
-  const indexedDaily = daily * count * BigInt(100);
-
-  if (indexedDaily > total * BigInt(120)) {
-    return "bg-red-50 text-red-600";
-  }
-
-  if (indexedDaily < total * BigInt(80)) {
-    return "bg-emerald-50 text-emerald-600";
-  }
-
-  return "bg-amber-50 text-amber-600";
 }
