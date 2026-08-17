@@ -16,14 +16,16 @@ import {
   isCalendarDoubleTap,
   type CalendarTouchTap,
 } from "@/lib/calendar/touch-gesture";
-import { groupTransactionsByDate, formatCalendarAmount, sumTransactions } from "@/lib/calendar/transactions";
+import {
+  filterDailyColorBasisTransactions,
+  formatCalendarAmount,
+  groupTransactionsByDate,
+  sumTransactions,
+} from "@/lib/calendar/transactions";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { formatIntegerAmount } from "@/lib/fx/money";
-import type { CalendarTransaction } from "@/types/calendar";
-import type { SpendingCategory } from "@/types/transactions";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
-const COLOR_EXCLUDED_CATEGORY: SpendingCategory = "주거";
 const QUICK_ADD_OPEN_DELAY_MS = 80;
 
 type ActiveTouchGesture = {
@@ -80,7 +82,7 @@ export function CalendarView() {
   const monthTotal = sumTransactions(transactions, currency);
   const dailyAverageBasis = useMemo(() => {
     const dailyTotals = Object.values(byDate)
-      .map((dailyTransactions) => sumTransactions(filterColorBasisTransactions(dailyTransactions), currency))
+      .map((dailyTransactions) => sumTransactions(filterDailyColorBasisTransactions(dailyTransactions), currency))
       .filter((total) => total !== "0");
 
     return {
@@ -339,7 +341,10 @@ export function CalendarView() {
           {days.map((day, index) => {
             const dailyTransactions = byDate[day.date] ?? [];
             const dailyTotal = sumTransactions(dailyTransactions, currency);
-            const colorBasisTotal = sumTransactions(filterColorBasisTransactions(dailyTransactions), currency);
+            const colorBasisTotal = sumTransactions(
+              filterDailyColorBasisTransactions(dailyTransactions),
+              currency,
+            );
             const isSelected = day.date === selectedDate;
             const isWeekendColumn = index % 7 === 0 || index % 7 === 6;
             const amountToneClass = getDailyAmountToneClass(
@@ -538,10 +543,6 @@ function getTodayDateValue() {
   const day = `${date.getDate()}`.padStart(2, "0");
 
   return `${year}-${month}-${day}`;
-}
-
-function filterColorBasisTransactions(transactions: CalendarTransaction[]) {
-  return transactions.filter((transaction) => transaction.category !== COLOR_EXCLUDED_CATEGORY);
 }
 
 function sumAmountStrings(amounts: string[]) {

@@ -237,6 +237,28 @@ test("calendar month helpers generate stable ranges and grids", () => {
   assert.equal(days.length, 42);
 });
 
+test("calendar daily color basis excludes housing and other categories", () => {
+  const {
+    filterDailyColorBasisTransactions,
+    sumTransactions,
+  } = requireProject("lib/calendar/transactions.ts");
+  const transactions = [
+    transaction({ id: "food", spentDate: "2026-05-01", category: "식비", amountVnd: "1000", amountKrw: "6" }),
+    transaction({ id: "housing", spentDate: "2026-05-01", category: "주거", amountVnd: "2000", amountKrw: "12" }),
+    transaction({ id: "other", spentDate: "2026-05-01", category: "기타", amountVnd: "3000", amountKrw: "18" }),
+  ];
+
+  assert.equal(sumTransactions(transactions, "VND"), "6000");
+  assert.deepEqual(
+    filterDailyColorBasisTransactions(transactions).map((item) => item.id),
+    ["food"],
+  );
+  assert.equal(
+    sumTransactions(filterDailyColorBasisTransactions(transactions), "VND"),
+    "1000",
+  );
+});
+
 test("calendar touch gesture helpers separate scrolling from double taps", () => {
   const {
     hasCalendarTouchMoved,

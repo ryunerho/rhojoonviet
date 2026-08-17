@@ -1,6 +1,12 @@
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { formatIntegerString } from "@/lib/fx/money";
 import type { CalendarTransaction } from "@/types/calendar";
+import type { SpendingCategory } from "@/types/transactions";
+
+export const DAILY_COLOR_EXCLUDED_CATEGORIES: ReadonlySet<SpendingCategory> = new Set([
+  "주거",
+  "기타",
+]);
 
 export function groupTransactionsByDate(transactions: CalendarTransaction[]) {
   return transactions.reduce<Record<string, CalendarTransaction[]>>((acc, transaction) => {
@@ -14,6 +20,12 @@ export function sumTransactions(transactions: CalendarTransaction[], currency: C
     const amount = currency === "VND" ? transaction.amountVnd : transaction.amountKrw;
     return total + BigInt(normalizeIntegerString(amount));
   }, BigInt(0)).toString();
+}
+
+export function filterDailyColorBasisTransactions(transactions: CalendarTransaction[]) {
+  return transactions.filter(
+    (transaction) => !DAILY_COLOR_EXCLUDED_CATEGORIES.has(transaction.category),
+  );
 }
 
 export function formatCalendarAmount(value: string, currency: CurrencyCode) {
