@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "rhojoonviet-shell-";
-const CACHE_VERSION = `${CACHE_PREFIX}v2`;
+const CACHE_VERSION = `${CACHE_PREFIX}v3`;
 const STATIC_ASSETS = [
   "/manifest.webmanifest",
   "/icon-192.png",
@@ -20,16 +20,7 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    Promise.all([
-      caches.keys().then((keys) => Promise.all(
-        keys
-          .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_VERSION)
-          .map((key) => caches.delete(key)),
-      )),
-      self.clients.claim(),
-    ]),
-  );
+  event.waitUntil(activateServiceWorker());
 });
 
 self.addEventListener("fetch", (event) => {
@@ -52,6 +43,11 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(networkFirstNavigation(request));
+    return;
+  }
+
+  if (isNextStaticAsset(url.pathname)) {
+    event.respondWith(networkFirstStaticAsset(request));
     return;
   }
 
@@ -137,14 +133,47 @@ function isCacheableNavigation(request, response) {
     && (response.headers.get("content-type") || "").includes("text/html");
 }
 
+async function networkFirstStaticAsset(request) {
+  const cache = await caches.open(CACHE_VERSION);
+
+  try {
+    const response = await fetch(request, { cache: "no-cache" });
+
+    if (response.ok && !response.redirected) {
+      await cache.put(request, response.clone());
+    }
+
+    return response;
+  } catch {
+    return (await cache.match(request)) || Response.error();
+  }
+}
+
 async function clearAppShellCaches() {
   const keys = await caches.keys();
   await Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX)).map((key) => caches.delete(key)));
 }
 
+async function activateServiceWorker() {
+  const keys = await caches.keys();
+  const staleKeys = keys.filter(
+    (key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_VERSION,
+  );
+
+  await Promise.all(staleKeys.map((key) => caches.delete(key)));
+  await self.clients.claim();
+
+  if (staleKeys.length > 0) {
+    await broadcast({ type: "APP_SHELL_UPDATED" });
+  }
+}
+
+function isNextStaticAsset(pathname) {
+  return pathname.startsWith("/_next/static/");
+}
+
 function isStaticAsset(pathname) {
-  return pathname.startsWith("/_next/static/")
-    || pathname === "/manifest.webmanifest"
+  return pathname === "/manifest.webmanifest"
     || pathname === "/favicon.ico"
     || pathname === "/icon.svg"
     || pathname.startsWith("/icon-")

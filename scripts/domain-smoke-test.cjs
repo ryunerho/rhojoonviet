@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const Module = require("node:module");
 const path = require("node:path");
 const ts = require("typescript");
+const vm = require("node:vm");
 
 const rootDir = process.cwd();
 const originalLoad = Module._load;
@@ -257,6 +258,73 @@ test("calendar daily color basis excludes housing and other categories", () => {
     sumTransactions(filterDailyColorBasisTransactions(transactions), "VND"),
     "1000",
   );
+});
+
+test("service worker replaces stale app shells and announces the update", async () => {
+  const source = fs.readFileSync(path.join(rootDir, "public/sw.js"), "utf8");
+  const listeners = new Map();
+  const deletedKeys = [];
+  const messages = [];
+  const networkRequests = [];
+  const clients = [{ postMessage: (message) => messages.push(message) }];
+  const serviceWorker = {
+    addEventListener: (type, listener) => listeners.set(type, listener),
+    clients: {
+      claim: async () => undefined,
+      matchAll: async () => clients,
+    },
+    location: { origin: "https://example.test" },
+    skipWaiting: async () => undefined,
+  };
+  const cacheStorage = {
+    delete: async (key) => {
+      deletedKeys.push(key);
+      return true;
+    },
+    keys: async () => ["rhojoonviet-shell-v2", "rhojoonviet-shell-v3"],
+    open: async () => ({
+      addAll: async () => undefined,
+      match: async () => new Response("stale"),
+      put: async () => undefined,
+    }),
+  };
+
+  vm.runInNewContext(source, {
+    Request,
+    Response,
+    URL,
+    caches: cacheStorage,
+    fetch: async (request, options) => {
+      networkRequests.push({ request, options });
+      return new Response("fresh");
+    },
+    indexedDB: {},
+    self: serviceWorker,
+  });
+
+  let activation;
+  listeners.get("activate")({
+    waitUntil: (promise) => {
+      activation = promise;
+    },
+  });
+  await activation;
+
+  assert.deepEqual(deletedKeys, ["rhojoonviet-shell-v2"]);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].type, "APP_SHELL_UPDATED");
+
+  let assetResponse;
+  listeners.get("fetch")({
+    request: new Request("https://example.test/_next/static/chunks/app.js"),
+    respondWith: (promise) => {
+      assetResponse = promise;
+    },
+  });
+
+  assert.equal(await (await assetResponse).text(), "fresh");
+  assert.equal(networkRequests.length, 1);
+  assert.equal(networkRequests[0].options.cache, "no-cache");
 });
 
 test("calendar touch gesture helpers separate scrolling from double taps", () => {

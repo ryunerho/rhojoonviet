@@ -145,22 +145,27 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    void navigator.serviceWorker.register("/sw.js", { scope: "/" })
-      .then(() => navigator.serviceWorker.ready)
-      .then((registration) => {
-        const assetUrls = performance
-          .getEntriesByType("resource")
-          .map((entry) => new URL(entry.name))
-          .filter((url) => url.origin === window.location.origin && url.pathname.startsWith("/_next/static/"))
-          .map((url) => `${url.pathname}${url.search}`);
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloadingForUpdate = false;
+    const reloadForAppUpdate = () => {
+      if (reloadingForUpdate) {
+        return;
+      }
 
-        registration.active?.postMessage({ type: "CACHE_APP_SHELL", assetUrls });
-      })
-      .catch(() => {
-        setError("오프라인 기능을 준비하지 못했습니다. 앱을 새로고침해 주세요.");
-      });
-
+      reloadingForUpdate = true;
+      window.location.reload();
+    };
+    const handleControllerChange = () => {
+      if (hadController) {
+        reloadForAppUpdate();
+      }
+    };
     const handleMessage = (event: MessageEvent<{ type?: string }>) => {
+      if (event.data?.type === "APP_SHELL_UPDATED") {
+        reloadForAppUpdate();
+        return;
+      }
+
       if (event.data?.type === "OUTBOX_UPDATED") {
         void refreshPendingCount().catch(() => {
           setError("오프라인 저장소를 확인하지 못했습니다. 다시 시도해 주세요.");
@@ -176,8 +181,28 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       }
     };
 
+    navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange);
     navigator.serviceWorker.addEventListener("message", handleMessage);
-    return () => navigator.serviceWorker.removeEventListener("message", handleMessage);
+
+    void navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
+      .then(() => navigator.serviceWorker.ready)
+      .then((registration) => {
+        const assetUrls = performance
+          .getEntriesByType("resource")
+          .map((entry) => new URL(entry.name))
+          .filter((url) => url.origin === window.location.origin && url.pathname.startsWith("/_next/static/"))
+          .map((url) => `${url.pathname}${url.search}`);
+
+        registration.active?.postMessage({ type: "CACHE_APP_SHELL", assetUrls });
+      })
+      .catch(() => {
+        setError("오프라인 기능을 준비하지 못했습니다. 앱을 새로고침해 주세요.");
+      });
+
+    return () => {
+      navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
+      navigator.serviceWorker.removeEventListener("message", handleMessage);
+    };
   }, [refreshPendingCount]);
 
   useEffect(() => {
