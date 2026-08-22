@@ -7,6 +7,7 @@ import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/c
 
 export function ExchangeCalculator() {
   const {
+    activeCurrency,
     currentRate,
     displayUsdRate,
     displayVndRate,
@@ -15,19 +16,15 @@ export function ExchangeCalculator() {
     formattedAmountUsd,
     formattedAmountVnd,
     formattedFxAmountVnd,
-    formattedUsdAmountKrw,
-    formattedVndAmountKrw,
+    formattedAmountKrw,
     handleCurrentRateChange,
     handleExpectedRateChange,
     handleFxAmountVndChange,
     handleUsdChange,
-    handleUsdKrwChange,
+    handleKrwChange,
     handleVndChange,
-    handleVndKrwChange,
     loadingRates,
-    usdActiveCurrency,
     usdRateStatus,
-    vndActiveCurrency,
     vndRateStatus,
   } = useExchangeCalculator();
   const exchangeSectionTitle = exchangeGainLoss.type === "gain"
@@ -49,21 +46,21 @@ export function ExchangeCalculator() {
         <CurrencyPair
           foreignLabel="VND"
           foreignValue={formattedAmountVnd}
-          krwValue={formattedVndAmountKrw}
-          foreignDisabled={vndActiveCurrency === "KRW"}
-          krwDisabled={vndActiveCurrency === "VND"}
+          krwValue={formattedAmountKrw}
+          foreignDisabled={activeCurrency !== null && activeCurrency !== "VND"}
+          krwDisabled={activeCurrency !== null && activeCurrency !== "KRW"}
           onForeignChange={handleVndChange}
-          onKrwChange={handleVndKrwChange}
+          onKrwChange={handleKrwChange}
         />
 
         <CurrencyPair
           foreignLabel="USD"
           foreignValue={formattedAmountUsd}
-          krwValue={formattedUsdAmountKrw}
-          foreignDisabled={usdActiveCurrency === "KRW"}
-          krwDisabled={usdActiveCurrency === "USD"}
+          krwValue={formattedAmountKrw}
+          foreignDisabled={activeCurrency !== null && activeCurrency !== "USD"}
+          krwDisabled={activeCurrency !== null && activeCurrency !== "KRW"}
           onForeignChange={handleUsdChange}
-          onKrwChange={handleUsdKrwChange}
+          onKrwChange={handleKrwChange}
           foreignInputMode="decimal"
         />
       </fieldset>
