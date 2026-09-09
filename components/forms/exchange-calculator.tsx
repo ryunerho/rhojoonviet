@@ -1,11 +1,31 @@
 "use client";
 
+import { useEffect, useState } from "react";
+
+import { CalculatorAmountInput } from "@/components/forms/calculator-amount-input";
 import { useExchangeCalculator } from "@/components/forms/use-exchange-calculator";
 import type { ExchangeGainLossResult } from "@/lib/fx/exchange-gain-loss";
 import type { ExchangeRateStatus } from "@/lib/fx/exchange-rate";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 
 export function ExchangeCalculator() {
+  const [copyNotice, setCopyNotice] = useState<{ message: string } | null>(null);
+
+  useEffect(() => {
+    if (!copyNotice) return;
+    const timeout = setTimeout(() => setCopyNotice(null), 2500);
+    return () => clearTimeout(timeout);
+  }, [copyNotice]);
+
+  async function copyAmount(value: string, currency: "VND" | "USD" | "KRW") {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyNotice({ message: `${currency} ${value} 복사 완료` });
+    } catch {
+      setCopyNotice({ message: "복사하지 못했습니다. 다시 시도해 주세요." });
+    }
+  }
+
   const {
     activeCurrency,
     currentRate,
@@ -51,6 +71,7 @@ export function ExchangeCalculator() {
           krwDisabled={activeCurrency !== null && activeCurrency !== "KRW"}
           onForeignChange={handleVndChange}
           onKrwChange={handleKrwChange}
+          onCopy={copyAmount}
         />
 
         <CurrencyPair
@@ -61,9 +82,14 @@ export function ExchangeCalculator() {
           krwDisabled={activeCurrency !== null && activeCurrency !== "KRW"}
           onForeignChange={handleUsdChange}
           onKrwChange={handleKrwChange}
+          onCopy={copyAmount}
           foreignInputMode="decimal"
         />
       </fieldset>
+
+      <div role="status" aria-atomic="true" className={copyNotice ? "text-sm text-[var(--accent-strong)]" : "sr-only"}>
+        {copyNotice?.message ?? ""}
+      </div>
 
       <div className="flex items-start justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-3">
         <span className="pt-1 text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
@@ -161,6 +187,7 @@ type CurrencyPairProps = {
   krwDisabled: boolean;
   onForeignChange: (value: string) => void;
   onKrwChange: (value: string) => void;
+  onCopy: (value: string, currency: "VND" | "USD" | "KRW") => void;
   foreignInputMode?: "numeric" | "decimal";
 };
 
@@ -172,6 +199,7 @@ function CurrencyPair({
   krwDisabled,
   onForeignChange,
   onKrwChange,
+  onCopy,
   foreignInputMode = "numeric",
 }: CurrencyPairProps) {
   return (
@@ -179,35 +207,23 @@ function CurrencyPair({
       <div className="grid grid-cols-2 gap-3">
         <label className="block w-full min-w-0">
           <span className="mb-1 block text-xs font-medium text-slate-500">{foreignLabel}</span>
-          <input
+          <CalculatorAmountInput
             inputMode={foreignInputMode}
             value={foreignValue}
-            disabled={foreignDisabled}
-            onChange={(event) => {
-              preserveFormattedNumberCaret(
-                event.currentTarget,
-                foreignInputMode === "decimal" ? isDecimalCaretToken : undefined,
-              );
-              onForeignChange(event.currentTarget.value);
-            }}
-            className={currencyInputClassName}
-            placeholder="0"
-            aria-label={`${foreignLabel} 금액`}
+            readOnly={foreignDisabled}
+            onChange={onForeignChange}
+            onCopy={(value) => onCopy(value, foreignLabel)}
+            label={`${foreignLabel} 금액`}
           />
         </label>
         <label className="block w-full min-w-0">
           <span className="mb-1 block text-xs font-medium text-slate-500">KRW</span>
-          <input
-            inputMode="numeric"
+          <CalculatorAmountInput
             value={krwValue}
-            disabled={krwDisabled}
-            onChange={(event) => {
-              preserveFormattedNumberCaret(event.currentTarget);
-              onKrwChange(event.currentTarget.value);
-            }}
-            className={currencyInputClassName}
-            placeholder="0"
-            aria-label={`${foreignLabel} 환산 KRW 금액`}
+            readOnly={krwDisabled}
+            onChange={onKrwChange}
+            onCopy={(value) => onCopy(value, "KRW")}
+            label={`${foreignLabel} 환산 KRW 금액`}
           />
         </label>
       </div>
@@ -237,7 +253,6 @@ function RateStatusCells({ currency, rate, status, loading }: RateStatusCellsPro
 }
 
 const inputClassName = "h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]";
-const currencyInputClassName = `${inputClassName} disabled:bg-slate-100 disabled:text-slate-500`;
 
 function getExchangeResultInputClass(type: ExchangeGainLossResult["type"]) {
   const baseClass = "h-11 w-full min-w-0 appearance-none rounded-md border px-2 text-sm font-semibold outline-none";
