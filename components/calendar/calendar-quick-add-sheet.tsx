@@ -1,13 +1,14 @@
 "use client";
 
 import { ChevronDown, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useSpendingForm } from "@/components/forms/use-spending-form";
 import { ActionButton } from "@/components/ui/action-button";
 import { StatusMessage } from "@/components/ui/status-message";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
 import { preserveFormattedNumberCaret } from "@/lib/input/caret";
+import { focusMemoOnTab } from "@/lib/input/memo-navigation";
 import { shouldSubmitMemoOnEnter } from "@/lib/input/memo-submit";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
@@ -24,6 +25,7 @@ export function CalendarQuickAddSheet({
   onQueued,
   onSaved,
 }: CalendarQuickAddSheetProps) {
+  const memoRef = useRef<HTMLTextAreaElement>(null);
   const [interactionReady, setInteractionReady] = useState(false);
   const {
     activeCurrency,
@@ -104,6 +106,7 @@ export function CalendarQuickAddSheet({
                   inputMode="numeric"
                   value={formattedVnd}
                   disabled={activeCurrency === "KRW"}
+                  onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}
                   onChange={(event) => {
                     preserveFormattedNumberCaret(event.currentTarget);
                     handleVndChange(event.currentTarget.value);
@@ -118,6 +121,7 @@ export function CalendarQuickAddSheet({
                   inputMode="numeric"
                   value={formattedKrw}
                   disabled={activeCurrency === "VND"}
+                  onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}
                   onChange={(event) => {
                     preserveFormattedNumberCaret(event.currentTarget);
                     handleKrwChange(event.currentTarget.value);
@@ -162,6 +166,7 @@ export function CalendarQuickAddSheet({
           <label className="block min-w-0">
             <span className="mb-1 block text-xs font-semibold text-slate-600">메모</span>
             <textarea
+              ref={memoRef}
               rows={3}
               value={memo}
               onChange={(event) => setMemo(event.target.value)}

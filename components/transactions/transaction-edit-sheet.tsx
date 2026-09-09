@@ -1,13 +1,14 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { EditTransactionState } from "@/components/transactions/transaction-edit-types";
 import { ActionButton } from "@/components/ui/action-button";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
 import { convertKrwToVnd, convertVndToKrw, formatIntegerAmount, sanitizeIntegerInput } from "@/lib/fx/money";
 import { preserveFormattedNumberCaret } from "@/lib/input/caret";
+import { focusMemoOnTab } from "@/lib/input/memo-navigation";
 import { shouldSubmitMemoOnEnter } from "@/lib/input/memo-submit";
 import type { CalendarTransaction } from "@/types/calendar";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
@@ -29,6 +30,7 @@ export function TransactionEditSheet({
   onSave,
   onDelete,
 }: TransactionEditSheetProps) {
+  const memoRef = useRef<HTMLTextAreaElement>(null);
   const [form, setForm] = useState<EditTransactionState>({
     spentDate: transaction.spentDate,
     category: transaction.category,
@@ -133,6 +135,7 @@ export function TransactionEditSheet({
                   inputMode="numeric"
                   value={formatIntegerAmount(form.amountVnd)}
                   disabled={form.activeCurrency === "KRW"}
+                  onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}
                   onChange={(event) => {
                     preserveFormattedNumberCaret(event.currentTarget);
                     handleVndChange(event.currentTarget.value);
@@ -146,6 +149,7 @@ export function TransactionEditSheet({
                   inputMode="numeric"
                   value={formatIntegerAmount(form.amountKrw)}
                   disabled={form.activeCurrency === "VND"}
+                  onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}
                   onChange={(event) => {
                     preserveFormattedNumberCaret(event.currentTarget);
                     handleKrwChange(event.currentTarget.value);
@@ -169,6 +173,7 @@ export function TransactionEditSheet({
           <label className="block w-full min-w-0">
             <span className="mb-1 block text-xs font-semibold text-slate-600">메모</span>
             <textarea
+              ref={memoRef}
               rows={3}
               value={form.memo}
               onChange={(event) => setForm((prev) => ({ ...prev, memo: event.target.value }))}
