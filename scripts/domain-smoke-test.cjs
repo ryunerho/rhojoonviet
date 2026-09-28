@@ -469,6 +469,84 @@ test("electric calculations use the first monthly reading as baseline", () => {
   assert.equal(latest.cumulativeAmountVnd, "110000");
 });
 
+test("electric save blocks unconfirmed, stale, and invalid replacements before writing", async () => {
+  const existingReading = electricRow("existing-reading", "2026-05-10", 120);
+  const body = { readingDate: "2026-05-10", meterValue: "125", vndToKrw: "0.005" };
+
+  for (const replaceExisting of [
+    undefined,
+    { id: "another-reading", meterValue: "120" },
+    { id: existingReading.id, meterValue: "119" },
+  ]) {
+    const result = await invokeElectricSave({ ...body, replaceExisting }, { existingReading });
+    assert.equal(result.status, 409);
+    assert.equal(result.payload.code, "ELECTRIC_READING_EXISTS");
+    assert.deepEqual(result.payload.existingReading, {
+      id: existingReading.id,
+      readingDate: body.readingDate,
+      meterValue: "120",
+    });
+    assert.equal(result.rpcCalls.length, 0);
+    assert.deepEqual(result.lookups, [{ user_id: null, reading_date: body.readingDate }]);
+  }
+
+  const deleted = await invokeElectricSave({
+    ...body,
+    replaceExisting: { id: existingReading.id, meterValue: "120" },
+  });
+  assert.equal(deleted.status, 409);
+  assert.match(deleted.payload.error, /삭제/);
+  assert.equal(deleted.rpcCalls.length, 0);
+
+  const lookupFailed = await invokeElectricSave(body, { lookupError: { message: "mock lookup failure" } });
+  assert.equal(lookupFailed.status, 500);
+  assert.equal(lookupFailed.rpcCalls.length, 0);
+  assert.equal(lookupFailed.loggedErrors.length, 1);
+
+  for (const replaceExisting of [
+    null,
+    true,
+    {},
+    { id: "", meterValue: "120" },
+    { id: existingReading.id, meterValue: 120 },
+    { id: existingReading.id, meterValue: "-1" },
+    { id: existingReading.id, meterValue: "120.001" },
+  ]) {
+    const invalid = await invokeElectricSave({ ...body, replaceExisting }, { existingReading });
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.lookups.length, 0);
+    assert.equal(invalid.rpcCalls.length, 0);
+  }
+});
+
+test("electric save accepts a matching normalized confirmation or a new date", async () => {
+  const existingReading = electricRow("existing-reading", "2026-05-10", 120);
+  const body = { readingDate: "2026-05-10", meterValue: "125.00", vndToKrw: "0.005" };
+  const confirmed = await invokeElectricSave({
+    ...body,
+    replaceExisting: { id: existingReading.id, meterValue: "120.00" },
+  }, { existingReading });
+  const created = await invokeElectricSave(body);
+
+  for (const result of [confirmed, created]) {
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.lookups, [{ user_id: null, reading_date: body.readingDate }]);
+    assert.deepEqual(result.rpcCalls, [{
+      name: "upsert_electric_reading",
+      params: {
+        p_reading_date: body.readingDate,
+        p_meter_value: "125",
+        p_rate_vnd_per_unit: 4400,
+        p_vnd_to_krw: body.vndToKrw,
+      },
+    }]);
+    assert.deepEqual(result.monthQueries, [{ user_id: null, start: "2026-05-01", end: "2026-06-01" }]);
+    assert.equal(result.payload.summary.month, "2026-05");
+    assert.equal(result.payload.readings[0].meterValue, "125");
+    assert.equal(result.loggedErrors.length, 0);
+  }
+});
+
 test("Excel export/import parser validates reusable transaction workbook shape", async () => {
   const {
     createTransactionsWorkbookBuffer,
@@ -572,6 +650,70 @@ function electricRow(id, readingDate, meterValue) {
     created_at: `${readingDate}T00:00:00.000Z`,
     updated_at: `${readingDate}T00:00:00.000Z`,
   };
+}
+
+async function invokeElectricSave(body, { existingReading = null, lookupError = null } = {}) {
+  const supabaseModule = requireProject("lib/supabase/server.ts");
+  const originalGetClient = supabaseModule.getSupabaseAdminClient;
+  const originalFetch = globalThis.fetch;
+  const originalConsoleError = console.error;
+  const lookups = [];
+  const rpcCalls = [];
+  const monthQueries = [];
+  const loggedErrors = [];
+  let savedRow;
+  const client = {
+    from(table) {
+      assert.equal(table, "electric_meter_readings");
+      const filters = {};
+      const query = {
+        select() { return query; },
+        is(column, value) { filters[column] = value; return query; },
+        eq(column, value) { filters[column] = value; return query; },
+        gte(column, value) { assert.equal(column, "reading_date"); filters.start = value; return query; },
+        lt(column, value) { assert.equal(column, "reading_date"); filters.end = value; return query; },
+        async maybeSingle() {
+          lookups.push(filters);
+          return { data: existingReading, error: lookupError };
+        },
+        async order() {
+          monthQueries.push(filters);
+          assert.ok(savedRow, "month data should be queried only after a successful save");
+          return { data: [savedRow], error: null };
+        },
+      };
+      return query;
+    },
+    async rpc(name, params) {
+      rpcCalls.push({ name, params });
+      savedRow = electricRow(existingReading?.id ?? "new-reading", params.p_reading_date, params.p_meter_value);
+      return { data: [savedRow], error: null };
+    },
+  };
+
+  try {
+    supabaseModule.getSupabaseAdminClient = () => client;
+    globalThis.fetch = async () => { throw new Error("Network access is forbidden in electric route unit tests"); };
+    console.error = (...args) => loggedErrors.push(args);
+    const { POST } = requireProject("app/api/electric-readings/route.ts");
+    const response = await POST(new Request("http://localhost/api/electric-readings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }));
+    return {
+      status: response.status,
+      payload: await response.json(),
+      lookups,
+      rpcCalls,
+      monthQueries,
+      loggedErrors,
+    };
+  } finally {
+    supabaseModule.getSupabaseAdminClient = originalGetClient;
+    globalThis.fetch = originalFetch;
+    console.error = originalConsoleError;
+  }
 }
 
 (async () => {

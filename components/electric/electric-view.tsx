@@ -1,8 +1,9 @@
 "use client";
 
 import { Gauge, Save, Zap } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { ElectricReplacementDialog } from "@/components/electric/electric-replacement-dialog";
 import { useElectricReadings } from "@/components/electric/use-electric-readings";
 import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { ActionButton } from "@/components/ui/action-button";
@@ -13,11 +14,17 @@ import type { ExchangeRateQuote } from "@/lib/fx/exchange-rate";
 import { formatIntegerString } from "@/lib/fx/money";
 import { apiExchangeRateProvider } from "@/lib/fx/api-provider";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
-import type { ElectricMeterReading, ElectricReadingsResponse } from "@/types/electric";
+import type { ElectricMeterReading, ElectricReadingConflict, ElectricReadingsResponse } from "@/types/electric";
 
 type SaveState =
   | { type: "idle"; message: "" }
   | { type: StatusMessageTone; message: string };
+
+type ReadingDraft = { readingDate: string; meterValue: string; vndToKrw: string };
+type PendingReplacement = {
+  draft: ReadingDraft;
+  existingReading: ElectricReadingConflict["existingReading"];
+};
 
 const today = () => {
   const date = new Date();
@@ -40,6 +47,8 @@ export function ElectricView() {
   const [editMeterValue, setEditMeterValue] = useState("");
   const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
   const [saveCompleteAction, setSaveCompleteAction] = useState<"saved" | "updated" | null>(null);
+  const [pendingReplacement, setPendingReplacement] = useState<PendingReplacement | null>(null);
+  const mutationPendingRef = useRef(false);
   const electricQuery = useElectricReadings();
   const { data, loading } = electricQuery;
 
@@ -77,10 +86,15 @@ export function ElectricView() {
       ? summary.averageDailyAmountVnd
       : summary.averageDailyAmountKrw
     : "0";
-  const canSave = Boolean(readingDate && meterValue && quote && !saving);
+  const canSave = Boolean(readingDate && meterValue && quote && !saving && !mutatingId && !pendingReplacement);
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (mutationPendingRef.current || pendingReplacement) {
+      return;
+    }
+
     setSaveState({ type: "idle", message: "" });
 
     if (!quote) {
@@ -93,7 +107,17 @@ export function ElectricView() {
       return;
     }
 
+    await saveReading({ readingDate, meterValue, vndToKrw: quote.vndToKrw });
+  }
+
+  async function saveReading(draft: ReadingDraft, existingReading?: PendingReplacement["existingReading"]) {
+    if (mutationPendingRef.current) {
+      return;
+    }
+
+    mutationPendingRef.current = true;
     setSaving(true);
+    setSaveState({ type: "idle", message: "" });
 
     try {
       const response = await fetch("/api/electric-readings", {
@@ -102,32 +126,53 @@ export function ElectricView() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          readingDate,
-          meterValue,
-          vndToKrw: quote.vndToKrw,
+          ...draft,
+          ...(existingReading && {
+            replaceExisting: { id: existingReading.id, meterValue: existingReading.meterValue },
+          }),
         }),
       });
 
+      const payload = await response.json();
+
+      if (response.status === 409 && payload.code === "ELECTRIC_READING_EXISTS") {
+        const conflict = payload as ElectricReadingConflict;
+        setPendingReplacement({ draft, existingReading: conflict.existingReading });
+
+        if (existingReading) {
+          setSaveState({ type: "error", message: "기존 기록이 변경되었습니다. 최신 수치를 다시 확인해 주세요." });
+        }
+
+        return;
+      }
+
       if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
         throw new Error(payload.error ?? "저장에 실패했습니다.");
       }
 
-      const payload = (await response.json()) as ElectricReadingsResponse;
-      electricQuery.update(payload);
+      electricQuery.update(payload as ElectricReadingsResponse);
       setMeterValue("");
-      setSaveCompleteAction("saved");
+      setPendingReplacement(null);
+      setSelectedReadingId(null);
+      setEditingReadingId(null);
+      setEditMeterValue("");
+      setSaveCompleteAction(existingReading ? "updated" : "saved");
     } catch (error) {
       setSaveState({
         type: "error",
         message: error instanceof Error ? error.message : "저장에 실패했습니다.",
       });
     } finally {
+      mutationPendingRef.current = false;
       setSaving(false);
     }
   }
 
   async function handleUpdateReading(reading: ElectricMeterReading) {
+    if (mutationPendingRef.current || pendingReplacement) {
+      return;
+    }
+
     setSaveState({ type: "idle", message: "" });
 
     if (!editMeterValue) {
@@ -135,6 +180,7 @@ export function ElectricView() {
       return;
     }
 
+    mutationPendingRef.current = true;
     setMutatingId(reading.id);
 
     try {
@@ -165,11 +211,16 @@ export function ElectricView() {
         message: error instanceof Error ? error.message : "수정에 실패했습니다.",
       });
     } finally {
+      mutationPendingRef.current = false;
       setMutatingId(null);
     }
   }
 
   async function handleDeleteReading(reading: ElectricMeterReading) {
+    if (mutationPendingRef.current || pendingReplacement) {
+      return;
+    }
+
     const confirmed = window.confirm("정말 삭제하시겠습니까?");
 
     if (!confirmed) {
@@ -177,6 +228,7 @@ export function ElectricView() {
     }
 
     setSaveState({ type: "idle", message: "" });
+    mutationPendingRef.current = true;
     setMutatingId(reading.id);
 
     try {
@@ -201,6 +253,7 @@ export function ElectricView() {
         message: error instanceof Error ? error.message : "삭제에 실패했습니다.",
       });
     } finally {
+      mutationPendingRef.current = false;
       setMutatingId(null);
     }
   }
@@ -213,6 +266,7 @@ export function ElectricView() {
             <span className="mb-1 block text-sm font-semibold text-slate-900">일자</span>
             <input
               type="date"
+              disabled={saving || Boolean(pendingReplacement)}
               value={readingDate}
               onChange={(event) => {
                 setReadingDate(event.target.value);
@@ -226,6 +280,7 @@ export function ElectricView() {
             <span className="mb-1 block text-sm font-semibold text-slate-900">계량기</span>
             <input
               inputMode="decimal"
+              disabled={saving || Boolean(pendingReplacement)}
               value={formatMeterDisplay(meterValue)}
               onChange={(event) => {
                 preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
@@ -247,7 +302,7 @@ export function ElectricView() {
         </ActionButton>
       </form>
 
-      {(electricQuery.error || saveState.message) && (
+      {!pendingReplacement && (electricQuery.error || saveState.message) && (
         <StatusMessage tone={electricQuery.error ? "error" : saveState.type}>
           {electricQuery.error || saveState.message}
         </StatusMessage>
@@ -329,6 +384,7 @@ export function ElectricView() {
                 >
                   <button
                     type="button"
+                    disabled={saving || Boolean(mutatingId) || Boolean(pendingReplacement)}
                     onClick={() => {
                       setSelectedReadingId((current) => current === reading.id ? null : reading.id);
                       setEditingReadingId(null);
@@ -363,12 +419,26 @@ export function ElectricView() {
                   {isSelected && (
                     <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
                       {isEditing ? (
-                        <div className="space-y-2">
+                        <form
+                          className="space-y-2"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            void handleUpdateReading(reading);
+                          }}
+                        >
                           <label className="block w-full min-w-0">
                             <span className="mb-1 block text-xs font-semibold text-slate-600">계량기 수치</span>
                             <input
                               inputMode="decimal"
+                              enterKeyHint="done"
+                              disabled={saving || Boolean(mutatingId)}
                               value={formatMeterDisplay(editMeterValue)}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter"
+                                  && (event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat)) {
+                                  event.preventDefault();
+                                }
+                              }}
                               onChange={(event) => {
                                 preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
                                 setEditMeterValue(sanitizeMeterInput(event.currentTarget.value));
@@ -379,16 +449,15 @@ export function ElectricView() {
                           </label>
                           <div className="grid grid-cols-2 gap-2">
                             <ActionButton
-                              type="button"
-                              disabled={isMutating || !editMeterValue}
-                              onClick={() => handleUpdateReading(reading)}
+                              type="submit"
+                              disabled={saving || Boolean(mutatingId) || !editMeterValue}
                               size="md"
                             >
                               {isMutating ? "저장 중" : "수정 저장"}
                             </ActionButton>
                             <ActionButton
                               type="button"
-                              disabled={isMutating}
+                              disabled={saving || Boolean(mutatingId)}
                               onClick={() => {
                                 setEditingReadingId(null);
                                 setEditMeterValue("");
@@ -399,12 +468,12 @@ export function ElectricView() {
                               취소
                             </ActionButton>
                           </div>
-                        </div>
+                        </form>
                       ) : (
                         <div className="grid grid-cols-2 gap-2">
                           <ActionButton
                             type="button"
-                            disabled={isMutating}
+                            disabled={saving || Boolean(mutatingId)}
                             onClick={() => {
                               setEditingReadingId(reading.id);
                               setEditMeterValue(reading.meterValue);
@@ -416,7 +485,7 @@ export function ElectricView() {
                           </ActionButton>
                           <ActionButton
                             type="button"
-                            disabled={isMutating}
+                            disabled={saving || Boolean(mutatingId)}
                             onClick={() => handleDeleteReading(reading)}
                             size="md"
                             variant="danger"
@@ -433,6 +502,23 @@ export function ElectricView() {
           </div>
         )}
       </section>
+
+      {pendingReplacement && (
+        <ElectricReplacementDialog
+          readingDate={pendingReplacement.draft.readingDate}
+          previousValue={formatMeterDisplay(pendingReplacement.existingReading.meterValue)}
+          nextValue={formatMeterDisplay(pendingReplacement.draft.meterValue)}
+          saving={saving}
+          error={saveState.message}
+          onCancel={() => {
+            if (!mutationPendingRef.current) {
+              setPendingReplacement(null);
+              setSaveState({ type: "idle", message: "" });
+            }
+          }}
+          onConfirm={() => void saveReading(pendingReplacement.draft, pendingReplacement.existingReading)}
+        />
+      )}
 
       {saveCompleteAction && (
         <TransactionSaveCompletePopup

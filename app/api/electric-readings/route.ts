@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { badRequest, internalServerError, jsonOk, serviceUnavailable } from "@/lib/api/errors";
+import { badRequest, internalServerError, jsonError, jsonOk, serviceUnavailable } from "@/lib/api/errors";
 import {
   buildElectricReadingsResponse,
   getCurrentMonthValue,
@@ -13,7 +13,7 @@ import {
 } from "@/lib/electric/calculations";
 import { ELECTRIC_RATE_VND_PER_KWH } from "@/lib/electric/constants";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
-import type { ElectricReadingsResponse, SaveElectricReadingRequest } from "@/types/electric";
+import type { ElectricReadingConflict, ElectricReadingsResponse, SaveElectricReadingRequest } from "@/types/electric";
 
 const ELECTRIC_SELECT =
   "id, reading_date, meter_value, rate_vnd_per_unit, vnd_to_krw";
@@ -61,6 +61,38 @@ export async function POST(request: Request) {
     return serviceUnavailable();
   }
 
+  const { data: existingReading, error: existingError } = await supabase
+    .from("electric_meter_readings")
+    .select("id, reading_date, meter_value")
+    .is("user_id", null)
+    .eq("reading_date", readingDate)
+    .maybeSingle();
+
+  if (existingError) {
+    return internalServerError("기존 전기 기록을 확인하지 못했습니다. 다시 시도해 주세요.", existingError);
+  }
+
+  if (existingReading) {
+    const existingMeterValue = normalizeMeterValue(String(existingReading.meter_value)) as string;
+    const confirmation = body.replaceExisting;
+
+    if (!confirmation
+      || confirmation.id !== existingReading.id
+      || normalizeMeterValue(confirmation.meterValue) !== existingMeterValue) {
+      return jsonOk<ElectricReadingConflict>({
+        code: "ELECTRIC_READING_EXISTS",
+        error: "해당 날짜에 계량기 기록이 있습니다. 새 수치로 수정할지 확인해 주세요.",
+        existingReading: {
+          id: existingReading.id,
+          readingDate: existingReading.reading_date,
+          meterValue: existingMeterValue,
+        },
+      }, { status: 409 });
+    }
+  } else if (body.replaceExisting) {
+    return jsonError("수정할 기록이 삭제되었습니다. 취소 후 다시 저장해 주세요.", 409);
+  }
+
   const saveResult = await supabase.rpc("upsert_electric_reading", {
     p_reading_date: readingDate,
     p_meter_value: meterValue,
@@ -102,6 +134,15 @@ function validateBody(body: SaveElectricReadingRequest) {
 
   if (!body.vndToKrw || !/^\d+(\.\d{1,8})?$/.test(body.vndToKrw.trim()) || Number(body.vndToKrw) <= 0) {
     return "환율 상태를 확인해 주세요.";
+  }
+
+  if (body.replaceExisting !== undefined
+    && (!body.replaceExisting
+      || typeof body.replaceExisting.id !== "string"
+      || !body.replaceExisting.id
+      || typeof body.replaceExisting.meterValue !== "string"
+      || !normalizeMeterValue(body.replaceExisting.meterValue))) {
+    return "수정할 기존 기록을 다시 확인해 주세요.";
   }
 
   return null;

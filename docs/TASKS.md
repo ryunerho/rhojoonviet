@@ -127,3 +127,10 @@
 - 기존 UI/UX·기능·운영 데이터·미커밋 인수인계 및 로컬 검증 설정을 보존한다.
 - 완료 검증: `npm audit --omit=dev`와 개발 의존성을 포함한 `npm audit` 모두 취약점 0건. `npm run verify:isolated`(lint/test/build), 모의 API 모바일·데스크톱 저장 팝업 검증, 앱 아이콘 PNG 응답 검증 통과. 아이콘 검증의 첫 네트워크 제한 오류는 네트워크 허용 재실행으로 해소했다.
 - [Next.js 16.3.6 보안 릴리스](https://github.com/vercel/next.js/releases/tag/v16.3.6), [sharp 수정 공지](https://github.com/lovell/sharp/security/advisories/GHSA-rgj7-g3m4-5g8c), [js-yaml 수정 공지](https://github.com/advisories/GHSA-2883-xcg3-v3hh)를 확인했다.
+
+### Task 18: 전기 동일 날짜 수정 확인과 Enter 저장 (2026-09-28, 완료)
+
+- 신규 입력 날짜에 기존 기록이 있으면 서버가 확인 응답을 반환하고, 기존·새 수치를 보여주는 팝업에서 수정 저장을 선택한 뒤 반영한다. 취소 시 입력을 유지하며 확인 후 기존값 변경·삭제·조회 실패를 처리한다.
+- History 수정 입력을 폼으로 처리해 Enter로 수정 저장한다. 빈 입력·문자 조합·연속 제출은 저장하지 않거나 중복 요청을 막는다.
+- 기존 완료 팝업·계산·DB 원자적 수치 검증과 UI 구조를 유지한다. DB 함수·스키마 및 운영 데이터는 이번 검증에서 변경하지 않는다.
+- 완료 검증: `npm run verify:isolated` 통과(lint, 도메인 16개, build, 인증 경계, API 11개). 모의 API 모바일 390px·데스크톱 1280px에서 확인·취소·Escape·과거월·기존값 변경·실패 후 재시도·Enter·IME·연속 제출 및 팝업 레이아웃을 확인했다. DB 동시 요청의 원자적 확인 한계는 D-021에 기록했다.

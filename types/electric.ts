@@ -38,6 +38,16 @@ export type SaveElectricReadingRequest = {
   readingDate?: string;
   meterValue?: string;
   vndToKrw?: string;
+  replaceExisting?: {
+    id: string;
+    meterValue: string;
+  };
+};
+
+export type ElectricReadingConflict = {
+  code: "ELECTRIC_READING_EXISTS";
+  error: string;
+  existingReading: Pick<ElectricMeterReading, "id" | "readingDate" | "meterValue">;
 };
 
 export type ElectricCurrency = CurrencyCode;

@@ -128,7 +128,7 @@ create unique index electric_meter_readings_user_date_unique_idx
 - history 일평균금액: `((현재 meter_value - 이전 meter_value) * rate_vnd_per_unit) / (현재 reading_date - 이전 reading_date)`
 - history 누적금액: `(현재 meter_value - 월 첫 meter_value) * rate_vnd_per_unit`
 - history 일평균금액 계산 시 두 입력일 사이 일수가 0이면 0으로 나누지 않도록 안전하게 처리한다.
-- 같은 날짜 중복 입력은 unique index를 기준으로 update 처리한다.
+- 같은 날짜 중복 입력은 사용자 확인 후 unique index를 기준으로 update 처리한다. API에서 기존 id·수치를 확인하며 기존 DB 함수와 인접 날짜 수치 검증은 유지한다.
 
 ## 6. `exchange_rate_logs`
 
