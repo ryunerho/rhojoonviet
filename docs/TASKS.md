@@ -120,3 +120,10 @@
 - 전기 신규 저장·수정 저장 및 달력 소비 수정 저장에 기존 달력 신규 저장과 동일한 완료 팝업을 사용한다.
 - 신규/수정 및 소비/계량기에 맞는 제목·본문을 표시한다. 오류와 삭제 안내, 저장 데이터 처리 방식은 유지한다.
 - 완료 검증: 운영 키를 제외한 `npm run verify:isolated`(lint/test/build) 통과. 모의 API 브라우저 검증에서 모바일 390px·데스크톱의 성공·실패·닫기·재저장·월 변경·스크롤 후 팝업 표시를 확인했다.
+
+### Task 17: 의존성 보안 감사 보완 (2026-09-28, 완료)
+
+- Next.js·eslint-config-next를 16.3.0 → 16.3.6으로 맞추고, sharp 0.35.3 → 0.35.5와 개발 도구의 js-yaml 4.3.1 → 4.3.2를 lockfile에 반영했다. 새 override 없이 기존 버전 계열의 공식 수정판을 사용한다.
+- 기존 UI/UX·기능·운영 데이터·미커밋 인수인계 및 로컬 검증 설정을 보존한다.
+- 완료 검증: `npm audit --omit=dev`와 개발 의존성을 포함한 `npm audit` 모두 취약점 0건. `npm run verify:isolated`(lint/test/build), 모의 API 모바일·데스크톱 저장 팝업 검증, 앱 아이콘 PNG 응답 검증 통과. 아이콘 검증의 첫 네트워크 제한 오류는 네트워크 허용 재실행으로 해소했다.
+- [Next.js 16.3.6 보안 릴리스](https://github.com/vercel/next.js/releases/tag/v16.3.6), [sharp 수정 공지](https://github.com/lovell/sharp/security/advisories/GHSA-rgj7-g3m4-5g8c), [js-yaml 수정 공지](https://github.com/advisories/GHSA-2883-xcg3-v3hh)를 확인했다.
