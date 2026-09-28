@@ -51,7 +51,7 @@ export function CalendarView() {
   const [selectedDate, setSelectedDate] = useState<string | null>(getTodayDateValue);
   const [editMessage, setEditMessage] = useState("");
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
-  const [showSaveCompletePopup, setShowSaveCompletePopup] = useState(false);
+  const [saveCompleteAction, setSaveCompleteAction] = useState<"saved" | "updated" | null>(null);
   const activeTouchGestureRef = useRef<ActiveTouchGesture | null>(null);
   const longPressTimeoutRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
@@ -74,7 +74,7 @@ export function CalendarView() {
         await query.reload();
       }
 
-      setEditMessage("수정 완료");
+      setSaveCompleteAction("updated");
     },
     onDeleted: async () => {
       await query.reload();
@@ -240,7 +240,7 @@ export function CalendarView() {
     }
 
     setQuickAddDate(null);
-    setShowSaveCompletePopup(true);
+    setSaveCompleteAction("saved");
     setEditMessage("");
   }
 
@@ -517,8 +517,14 @@ export function CalendarView() {
         />
       )}
 
-      {showSaveCompletePopup && (
-        <TransactionSaveCompletePopup onClose={() => setShowSaveCompletePopup(false)} />
+      {saveCompleteAction && (
+        <TransactionSaveCompletePopup
+          title={saveCompleteAction === "updated" ? "수정 완료" : "저장 완료"}
+          description={saveCompleteAction === "updated"
+            ? "소비 내역이 수정되었습니다."
+            : "소비 내역이 기록되었습니다."}
+          onClose={() => setSaveCompleteAction(null)}
+        />
       )}
 
       {transactionEdit.editingTransaction && (

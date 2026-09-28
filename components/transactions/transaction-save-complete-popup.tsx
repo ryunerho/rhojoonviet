@@ -4,10 +4,16 @@ import { Check } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 type TransactionSaveCompletePopupProps = {
+  title?: string;
+  description?: string;
   onClose: () => void;
 };
 
-export function TransactionSaveCompletePopup({ onClose }: TransactionSaveCompletePopupProps) {
+export function TransactionSaveCompletePopup({
+  title = "저장 완료",
+  description = "소비 내역이 기록되었습니다.",
+  onClose,
+}: TransactionSaveCompletePopupProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -18,7 +24,7 @@ export function TransactionSaveCompletePopup({ onClose }: TransactionSaveComplet
     <button
       ref={buttonRef}
       type="button"
-      aria-label="저장 완료 메시지 닫기"
+      aria-label={`${title} 메시지 닫기`}
       onClick={onClose}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === "Escape") {
@@ -32,9 +38,9 @@ export function TransactionSaveCompletePopup({ onClose }: TransactionSaveComplet
         <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-strong)]">
           <Check className="h-8 w-8" strokeWidth={3} />
         </span>
-        <span className="block text-xl font-semibold text-slate-950">저장 완료</span>
+        <span className="block text-xl font-semibold text-slate-950">{title}</span>
         <span className="mt-2 block text-sm font-medium text-slate-500">
-          소비 내역이 기록되었습니다.
+          {description}
         </span>
       </span>
     </button>

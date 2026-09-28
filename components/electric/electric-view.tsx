@@ -4,6 +4,7 @@ import { Gauge, Save, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useElectricReadings } from "@/components/electric/use-electric-readings";
+import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { ActionButton } from "@/components/ui/action-button";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
@@ -38,6 +39,7 @@ export function ElectricView() {
   const [editingReadingId, setEditingReadingId] = useState<string | null>(null);
   const [editMeterValue, setEditMeterValue] = useState("");
   const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
+  const [saveCompleteAction, setSaveCompleteAction] = useState<"saved" | "updated" | null>(null);
   const electricQuery = useElectricReadings();
   const { data, loading } = electricQuery;
 
@@ -114,7 +116,7 @@ export function ElectricView() {
       const payload = (await response.json()) as ElectricReadingsResponse;
       electricQuery.update(payload);
       setMeterValue("");
-      setSaveState({ type: "success", message: "저장 완료" });
+      setSaveCompleteAction("saved");
     } catch (error) {
       setSaveState({
         type: "error",
@@ -156,7 +158,7 @@ export function ElectricView() {
       setSelectedReadingId(null);
       setEditingReadingId(null);
       setEditMeterValue("");
-      setSaveState({ type: "success", message: "수정 완료" });
+      setSaveCompleteAction("updated");
     } catch (error) {
       setSaveState({
         type: "error",
@@ -431,6 +433,16 @@ export function ElectricView() {
           </div>
         )}
       </section>
+
+      {saveCompleteAction && (
+        <TransactionSaveCompletePopup
+          title={saveCompleteAction === "updated" ? "수정 완료" : "저장 완료"}
+          description={saveCompleteAction === "updated"
+            ? "계량기 수치가 수정되었습니다."
+            : "계량기 수치가 기록되었습니다."}
+          onClose={() => setSaveCompleteAction(null)}
+        />
+      )}
     </div>
   );
 }
