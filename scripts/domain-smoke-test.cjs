@@ -1121,6 +1121,13 @@ function createMonthlyQueryHarness(fetchResponse) {
   };
   return { render, requests, cache, timers, expire: () => [...timers.values()].forEach((callback) => callback()),
     sync: () => events.get("synthetic-transactions-synced")?.(),
+    hide: () => hooks.forEach((hook) => {
+      if (hook && Object.hasOwn(hook, "cleanup")) {
+        hook.cleanup?.();
+        hook.cleanup = undefined;
+        hook.deps = undefined;
+      }
+    }),
     unmount: () => hooks.forEach((hook) => hook?.cleanup?.()),
   };
 }
@@ -1406,6 +1413,101 @@ test("proxy generates only normalized app next paths and keeps protected API fai
   const response = await handler.proxy({ nextUrl: new URL("https://app.example/api/transactions"), cookies: { get: () => undefined } });
   assert.equal(response.status, 401);
   assert.equal(response.headers["Cache-Control"], "no-store");
+});
+
+test("monthly hidden retry restores fresh data without leaving refreshing pending", async () => {
+  let resolveRetry;
+  const harness = createMonthlyQueryHarness(async (_url, _settings, call) => call === 1
+    ? monthlyResponse(monthlyPayload([monthlyTransaction]))
+    : new Promise((resolve) => { resolveRetry = resolve; }));
+  harness.render(analyticsQueryOptions());
+  await flushLogout();
+  const retry = harness.render().retry();
+  await flushLogout();
+  assert.equal(harness.render().refreshing, true);
+  harness.hide();
+  assert.equal(harness.requests[1].signal.aborted, true);
+  harness.render();
+  await flushLogout();
+  const resumed = harness.render();
+  assert.equal(resumed.refreshing, false);
+  assert.equal(resumed.loading, false);
+  assert.equal(resumed.hasData, true);
+  assert.equal(harness.requests.length, 2, "fresh cache does not issue a hidden or duplicate read");
+  resolveRetry(monthlyResponse(monthlyPayload()));
+  await retry;
+  assert.equal(harness.render().transactions.length, 1, "late cancelled snapshot cannot erase confirmed data");
+  assert.equal(harness.timers.size, 0);
+  harness.unmount();
+});
+
+test("exchange provider merges only in-flight reads and recovers after success and rejection", async () => {
+  const pending = [];
+  const context = vm.createContext({ exports: {}, fetch: () => new Promise((resolve, reject) => pending.push({ resolve, reject })) });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "lib/fx/api-provider.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "api-provider.ts",
+  }).outputText, context);
+  const provider = context.exports.apiExchangeRateProvider;
+  const first = provider.getExchangeRates(), shared = provider.getVndKrwRate();
+  assert.equal(pending.length, 1);
+  pending[0].resolve(monthlyResponse({ vndToKrw: "0.055", status: "정상", usdToKrw: "1400", usdStatus: "정상" }));
+  assert.equal((await first).usdToKrw, "1400");
+  assert.equal((await shared).vndToKrw, "0.055");
+  const failed = provider.getExchangeRates(), failedShared = provider.getVndKrwRate();
+  const failureChecks = [assert.rejects(failed), assert.rejects(failedShared)];
+  assert.equal(pending.length, 2, "settled values are not cached by this provider");
+  pending[1].resolve(monthlyResponse({ error: "Synthetic unauthorized" }, 401));
+  await Promise.all(failureChecks);
+  const recovered = provider.getExchangeRates();
+  assert.equal(pending.length, 3, "a failed shared request cannot poison future attempts");
+  pending[2].resolve(monthlyResponse({ vndToKrw: "0.056", status: "정상" }));
+  assert.equal((await recovered).vndToKrw, "0.056");
+});
+
+test("calculator preserves manually edited and cleared rates across effect reconnection and failure", async () => {
+  const hooks = [], effects = [], requests = [];
+  let index = 0;
+  const react = {
+    useRef: (initial) => { const slot = index++; return hooks[slot] ??= { current: initial }; },
+    useState: (initial) => { const slot = index++; if (!(slot in hooks)) hooks[slot] = initial; return [hooks[slot], (value) => { hooks[slot] = value; }]; },
+    useMemo: (callback) => callback(),
+    useEffect: (callback) => { const slot = index++; if (!(slot in hooks)) effects.push(() => { hooks[slot] = { cleanup: callback() }; }); },
+  };
+  const context = vm.createContext({ exports: {}, require: (request) => {
+    if (request === "react") return react;
+    if (request === "@/lib/fx/api-provider") return { apiExchangeRateProvider: { getExchangeRates: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) } };
+    return requireProject(request.slice(2));
+  } });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/forms/use-exchange-calculator.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-exchange-calculator.ts",
+  }).outputText, context);
+  const render = () => { index = 0; const value = context.exports.useExchangeCalculator(); effects.splice(0).forEach((effect) => effect()); return value; };
+  const hide = () => hooks.forEach((hook, slot) => { if (hook && Object.hasOwn(hook, "cleanup")) { hook.cleanup?.(); delete hooks[slot]; } });
+  const quote = { vndToKrw: "0.055", status: "정상", usdToKrw: "1400", usdStatus: "정상" };
+  let value = render();
+  value.handleCurrentRateChange("7.2");
+  value.handleExpectedRateChange("");
+  value.handleVndChange("10000");
+  requests[0].resolve(quote);
+  await flushLogout();
+  value = render();
+  assert.equal(value.currentRate, "7.2");
+  assert.equal(value.expectedRate, "", "an intentional empty field must remain empty");
+  assert.equal(value.formattedAmountVnd, "10,000");
+  assert.equal(value.formattedAmountKrw, "550");
+  hide(); render(); requests[1].resolve({ ...quote, vndToKrw: "0.056" });
+  await flushLogout();
+  value = render();
+  assert.equal(value.currentRate, "7.2");
+  assert.equal(value.expectedRate, "");
+  assert.equal(value.formattedAmountVnd, "10,000");
+  hide(); render(); requests[2].reject(new Error("Synthetic rate failure"));
+  await flushLogout();
+  value = render();
+  assert.equal(value.currentRate, "7.2");
+  assert.equal(value.expectedRate, "");
+  assert.equal(value.vndRateStatus, "이상");
+  hide();
 });
 
 (async () => {

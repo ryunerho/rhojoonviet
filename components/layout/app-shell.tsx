@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { Activity, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AnalyticsView } from "@/components/analytics/analytics-view";
 import { CalendarView } from "@/components/calendar/calendar-view";
@@ -18,20 +18,45 @@ type AppShellProps = {
 };
 
 export function AppShell({ initialTab = "calendar" }: AppShellProps) {
-  const [activeTab, setActiveTab] = useState<AppTabId>(initialTab);
+  const [tabState, setTabState] = useState(() => ({
+    activeTab: initialTab,
+    visitedTabs: [initialTab],
+  }));
+  const activeTabRef = useRef(initialTab);
+  const { activeTab, visitedTabs } = tabState;
 
   const activeConfig = useMemo(
     () => APP_TABS.find((tab) => tab.id === activeTab) ?? APP_TABS[0],
     [activeTab],
   );
 
+  const activateTab = useCallback((tab: AppTabId) => {
+    if (activeTabRef.current === tab) return false;
+    activeTabRef.current = tab;
+    setTabState((current) => ({
+      activeTab: tab,
+      visitedTabs: current.visitedTabs.includes(tab) ? current.visitedTabs : [...current.visitedTabs, tab],
+    }));
+    return true;
+  }, []);
+
   const handleTabChange = useCallback((tab: AppTabId) => {
-    setActiveTab(tab);
+    if (!activateTab(tab)) return;
 
     const url = new URL(window.location.href);
     url.searchParams.set("tab", tab);
-    window.history.replaceState(null, "", url);
-  }, []);
+    window.history.replaceState(window.history.state, "", url);
+  }, [activateTab]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const value = new URL(window.location.href).searchParams.get("tab");
+      const tab = value === "spending" ? "calculator" : APP_TABS.find((item) => item.id === value)?.id ?? "calendar";
+      activateTab(tab);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [activateTab]);
 
   return (
     <main className="min-h-dvh overflow-hidden bg-[var(--background)] text-[var(--foreground)] sm:flex sm:items-center sm:justify-center sm:p-6">
@@ -41,11 +66,15 @@ export function AppShell({ initialTab = "calendar" }: AppShellProps) {
             description={activeConfig.description}
           >
             <PwaStatusBanner />
-            {activeTab === "calendar" && <CalendarView />}
-            {activeTab === "analytics" && <AnalyticsView />}
-            {activeTab === "calculator" && <ExchangeCalculator />}
-            {activeTab === "electric" && <ElectricView />}
-            {activeTab === "database" && <DatabaseView />}
+            {visitedTabs.map((tab) => (
+              <Activity key={tab} mode={activeTab === tab ? "visible" : "hidden"}>
+                {tab === "calendar" && <CalendarView />}
+                {tab === "analytics" && <AnalyticsView />}
+                {tab === "calculator" && <ExchangeCalculator />}
+                {tab === "electric" && <ElectricView />}
+                {tab === "database" && <DatabaseView />}
+              </Activity>
+            ))}
           </TabPlaceholder>
         </div>
 

@@ -74,6 +74,8 @@ export function useMonthlyTransactions({ errorMessage, url, requestTimeoutMs, re
     setErrorUrl(url);
 
     if (!force && cached && isCachedResponseFresh(cached, CACHE_MAX_AGE_MS)) {
+      setFetchingUrl(null);
+      activeRequestRef.current = null;
       return;
     }
 

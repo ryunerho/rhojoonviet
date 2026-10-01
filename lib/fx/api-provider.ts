@@ -7,6 +7,8 @@ import type {
 } from "@/lib/fx/exchange-rate";
 
 class ApiExchangeRateProvider implements ExchangeRateProvider {
+  private pendingSnapshot: Promise<ExchangeRateSnapshot> | null = null;
+
   async getVndKrwRate(): Promise<ExchangeRateQuote> {
     const snapshot = await this.getExchangeRates();
 
@@ -16,7 +18,16 @@ class ApiExchangeRateProvider implements ExchangeRateProvider {
     };
   }
 
-  async getExchangeRates(): Promise<ExchangeRateSnapshot> {
+  getExchangeRates(): Promise<ExchangeRateSnapshot> {
+    if (!this.pendingSnapshot) {
+      this.pendingSnapshot = this.fetchExchangeRates().finally(() => {
+        this.pendingSnapshot = null;
+      });
+    }
+    return this.pendingSnapshot;
+  }
+
+  private async fetchExchangeRates(): Promise<ExchangeRateSnapshot> {
     const response = await fetch("/api/exchange-rate", {
       cache: "no-store",
     });

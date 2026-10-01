@@ -27,6 +27,7 @@ const EMPTY_LINKED_AMOUNTS: LinkedExchangeAmounts = {
 };
 
 export function useExchangeCalculator() {
+  const editedRatesRef = useRef({ current: false, expected: false });
   const latestInputRef = useRef<{
     activeCurrency: LinkedExchangeInputCurrency | null;
     inputAmount: string;
@@ -54,8 +55,8 @@ export function useExchangeCalculator() {
 
         setQuote(nextQuote);
         const nextDisplayRate = formatRatePerHundredVnd(nextQuote.vndToKrw);
-        setCurrentRate(nextDisplayRate);
-        setExpectedRate(formatExpectedRatePerHundredVnd(nextDisplayRate));
+        if (!editedRatesRef.current.current) setCurrentRate(nextDisplayRate);
+        if (!editedRatesRef.current.expected) setExpectedRate(formatExpectedRatePerHundredVnd(nextDisplayRate));
 
         const latest = latestInputRef.current;
         if (latest.activeCurrency && latest.inputAmount) {
@@ -70,8 +71,8 @@ export function useExchangeCalculator() {
       .catch(() => {
         if (isMounted) {
           setQuote(null);
-          setCurrentRate("");
-          setExpectedRate("");
+          if (!editedRatesRef.current.current) setCurrentRate("");
+          if (!editedRatesRef.current.expected) setExpectedRate("");
         }
       })
       .finally(() => {
@@ -157,8 +158,14 @@ export function useExchangeCalculator() {
     formattedAmountVnd,
     formattedFxAmountVnd,
     formattedAmountKrw,
-    handleCurrentRateChange: (value: string) => setCurrentRate(sanitizeRatePerHundredInput(value)),
-    handleExpectedRateChange: (value: string) => setExpectedRate(sanitizeRatePerHundredInput(value)),
+    handleCurrentRateChange: (value: string) => {
+      editedRatesRef.current.current = true;
+      setCurrentRate(sanitizeRatePerHundredInput(value));
+    },
+    handleExpectedRateChange: (value: string) => {
+      editedRatesRef.current.expected = true;
+      setExpectedRate(sanitizeRatePerHundredInput(value));
+    },
     handleFxAmountVndChange: (value: string) => setFxAmountVnd(sanitizeIntegerInput(value)),
     handleUsdChange,
     handleKrwChange,

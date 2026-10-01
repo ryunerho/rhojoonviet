@@ -230,3 +230,23 @@
 - 최종 npm run verify:isolated exit0: lint 오류0·기존 조사자료 경고3, domain33, SW문법, build/TypeScript, 인증 설정, API11. U13 이전 차트 파일과 byte/hash 일치를 다시 확인했다. login-form의 기존 EOF 공백만 정리해 diff 검증을 통과했다.
 - 기존 운영 준비 문서·package.json·격리 검증 설정·supabase 로컬 캐시는 이 묶음에서 제외하고 보존한다. 작업 목록도 기존 미커밋 준비 기록을 제외한 승인 작업 기록만 선택해 커밋한다. DB 스키마·권한·인증정보·의존성 변경이나 새 개선은 추가하지 않는다.
 - main push의 Git 자동 배포를 사용하고 동일 커밋을 CLI로 중복 배포하지 않는다. 커밋·CI·Vercel SHA/운영 별칭 연결과 읽기 전용 점검의 최종 근거는 artifacts/release-approved-improvements-20261001/에 보존한다.
+
+### U01: 탭 왕복 상태 보존 (2026-10-01, 로컬 검증·미배포)
+
+- 기존 검토의 조건부 mount에 따른 월·통화·검색·계산 입력 초기화를 개선했다. 방문한 탭만 React Activity로 유지하고 숨김 탭의 effect/subscription을 해제한다. 5개 탭·모바일/402px 데스크톱 레이아웃·단일 경로·replaceState 정책은 유지하며 popstate와 동일 탭 연속 클릭을 처리한다.
+- 계산의 수동/삭제한 환율을 재활성화·지연 응답·실패로 덮어쓰지 않는다. 환율은 동시에 진행 중인 GET만 병합하고 완료/실패/401 뒤 해제한다. 월별 조회는 fresh cache 복귀 시 취소된 pending을 정리한다. 이에 대한 domain 회귀 3개를 추가했다.
+- npm run verify:isolated exit0: lint 오류0/기존 artifact 경고3/domain36/SW 문법/build·TypeScript/인증/API11. fresh Edge·합성 localhost의 U01 47개, 관련 U02 29/U07 20/U08 정상 확대24개 총120개 브라우저 검사를 통과했다. 뒤로/앞으로가기 신규·수정 초안, cache invalidation, 실제 삭제한 환율 빈값, 숨김 조회·중복 클릭·외부요청 없음과 실제 AX 메모 이름을 확인했다.
+- 상태 보존은 현재 페이지 메모리/DOM 한정이며 새로고침 영구 초안 저장은 추가하지 않았다. DB 검색은 마지막 snapshot을 보존하므로 다른 탭 수정 후 재검색이 필요하다. U06 검색 경쟁/U12 재로그인/S08 revision과 기존 U13 차트의 작은 라벨 겹침은 완료 주장에 포함하지 않는다.
+- native 200% 브라우저 확대 추가 검사에서는 touch/geometry 판정 실패가 남아 통과로 기록하지 않는다. 실제 iPhone Safari/VoiceOver·소프트 키보드·기존 인증 세션을 통한 운영 UI는 미검증이다. 운영 인증 세션 도구가 없어 사용자 profile/cookie 수집·새 운영 로그인 없이 진행했다.
+- 독립 검토·최종 로그·사용자 파일/환경/HEAD/staging/분석 차트 보존 근거는 artifacts/u01-tab-state-20261001/에 저장한다. 승인된 U01 로컬 작업 외 commit/push/배포와 운영 DB/스키마/권한/비밀값 변경은 수행하지 않았다. 동일 PC 합성 QA는 http://127.0.0.1:3353/__qa 이며 운영 자료와 연결하지 않는다.
+### U01 후속: 200% 확대 검사 실패 분류·해결 (2026-10-01, 로컬·미배포)
+
+- 대표 실패를 DOM hit/touch 좌표/screenshot으로 재현했다. 분석 KRW 중심566,138의 실제touch 좌표도 같았고, 기존 PWA설치 fixed z100 안내가 실제target이었다. U01의 hiddenDOM·sharedscroll·nativezoom 좌표 회귀가 아니라 설치 안내를 닫지 않고 뒤쪽 일반 버튼을 검사한 시나리오 가정 문제였다. PwaProvider/layout은 U13 및 U01 frozen hash와 같으며 변경하지 않는다.
+- 검사에서 실제 beforeinstallprompt 안내를 기다려 나중에44px 조작을 검증하고 실제터치로 닫는다. 30일미루기/dialog해제를 확인하고 일반 측정·조작의 안내부재 precondition을 명시했다. 앱UI·CSS·설치정책을 변경하거나 안내DOM을 강제로 제거하지 않는다. 진단없는 초기 일부 실패의 원인을 소급 단정하지 않는다.
+- 최종 재실행 U01 47/정상확대24/native200%9 합계80건, errors0/외부요청0. native200%는 실제browserZoom2/pageScale1이며 기존6회귀+PWA안내1+U01상태보존2를 통과했다. 앞선 동일source의 U02 29/U07 20까지 전체 관련 근거129건이며 이번 후속에 U02/U07을 재실행한 것으로 표현하지 않는다.
+- 제품 검증 source100/BUILD_ID는 그대로며 보완artifact lint·docs목록·기존 사용자파일/env/HEAD/staging/차트 보존을 확인한다. 독립후속보고서와 원인·최종로그는 artifacts/u01-tab-state-20261001/ZOOM_RESOLUTION_KO.md 및 zoom-followup/에 저장한다. 실제iPhone/VoiceOver/운영인증UI 미검증은 제품검사 실패와 분리하며 U01의 검색snapshot/S08/영구초안/U13 기존한계는 유지한다. commit/push/배포·운영자료/권한/비밀변경 없음.
+### U01 사용자 QA·운영 반영 승인 (2026-10-01)
+
+- 사용자가 Rhojoonviet QA 통과를 확인하고 U01의 커밋·푸시·배포를 명시 승인했다. U01 앱4개+회귀스크립트1개와 해당 작업기록만 반영하며, 기존 준비문서/로컬설정/원래차트/DB/권한/비밀값/다른 개선은 보존한다.
+- 최종 npm run verify:isolated exit0: domain36/API11/SW문법/build·TypeScript/인증경계/lint 통과. 200%확대의 기존 설치안내 미닫힘 검사 가정을 정상 나중에 UI 처리로 해결했고 후속 재실행80건(확대9 포함)·관련 전체근거129건과 독립검토를 통과한 상태를 유지한다.
+- main push의 Git 자동배포만 사용하며 같은SHA를 CLI로 중복 배포하지 않는다. 정확한 커밋·CI·Vercel 운영 별칭 일치와 운영 읽기전용 검증 결과는 artifacts/release-u01-20261001/에 기록한다. 실제 로그인 후 운영자료 쓰기·실제iPhone/VoiceOver 미검증을 완료로 주장하지 않는다.
