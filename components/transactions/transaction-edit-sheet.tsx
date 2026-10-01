@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { EditTransactionState } from "@/components/transactions/transaction-edit-types";
 import { ActionButton } from "@/components/ui/action-button";
@@ -22,6 +22,21 @@ type TransactionEditSheetProps = {
   onDelete: () => void;
 };
 
+function keepFocusedFieldVisible(body: HTMLDivElement, field: HTMLElement) {
+  if (!body.contains(field)) {
+    return;
+  }
+
+  const bodyBounds = body.getBoundingClientRect();
+  const fieldBounds = field.getBoundingClientRect();
+
+  if (fieldBounds.top < bodyBounds.top || fieldBounds.height > body.clientHeight) {
+    body.scrollTop += fieldBounds.top - bodyBounds.top;
+  } else if (fieldBounds.bottom > bodyBounds.bottom) {
+    body.scrollTop += fieldBounds.bottom - bodyBounds.bottom;
+  }
+}
+
 export function TransactionEditSheet({
   transaction,
   saving,
@@ -30,6 +45,7 @@ export function TransactionEditSheet({
   onSave,
   onDelete,
 }: TransactionEditSheetProps) {
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
   const memoRef = useRef<HTMLTextAreaElement>(null);
   const [form, setForm] = useState<EditTransactionState>({
     spentDate: transaction.spentDate,
@@ -43,6 +59,23 @@ export function TransactionEditSheet({
     closeDisabled: saving || deleting,
     onClose,
   });
+
+  useEffect(() => {
+    const body = scrollBodyRef.current;
+
+    if (!body) {
+      return;
+    }
+
+    const observer = new ResizeObserver(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        keepFocusedFieldVisible(body, document.activeElement);
+      }
+    });
+    observer.observe(body);
+
+    return () => observer.disconnect();
+  }, []);
 
   function handleVndChange(value: string) {
     const nextAmount = sanitizeIntegerInput(value);
@@ -80,9 +113,9 @@ export function TransactionEditSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="transaction-edit-title"
-        className="w-full rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl"
+        className="flex max-h-[calc(100%-2rem)] min-h-0 w-full flex-col overflow-hidden rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl"
       >
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex shrink-0 items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-[var(--accent-strong)]">소비 수정</p>
             <h2 id="transaction-edit-title" className="text-xl font-semibold text-slate-950">{transaction.spentDate}</h2>
@@ -93,13 +126,14 @@ export function TransactionEditSheet({
             aria-label="닫기"
             disabled={saving || deleting}
             onClick={onClose}
-            className="grid h-9 w-9 place-items-center rounded-md bg-slate-100 text-slate-600 disabled:opacity-50"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-600 disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <form
+          className="flex min-h-0 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
 
@@ -108,7 +142,11 @@ export function TransactionEditSheet({
             }
           }}
         >
-        <div className="space-y-3">
+        <div
+          ref={scrollBodyRef}
+          onFocusCapture={(event) => keepFocusedFieldVisible(event.currentTarget, event.target)}
+          className="scrollbar-hidden min-h-0 space-y-3 overflow-y-auto overscroll-contain"
+        >
           <label className="block w-full min-w-0">
             <span className="mb-1 block text-xs font-semibold text-slate-600">카테고리</span>
             <select
@@ -198,7 +236,7 @@ export function TransactionEditSheet({
           </label>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className="mt-4 grid shrink-0 grid-cols-2 gap-2">
           <ActionButton
             type="submit"
             disabled={submitDisabled}

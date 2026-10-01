@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { useSpendingForm } from "@/components/forms/use-spending-form";
 import { ActionButton } from "@/components/ui/action-button";
@@ -25,6 +25,7 @@ export function CalendarQuickAddSheet({
   onQueued,
   onSaved,
 }: CalendarQuickAddSheetProps) {
+  const fieldId = useId();
   const memoRef = useRef<HTMLTextAreaElement>(null);
   const [interactionReady, setInteractionReady] = useState(false);
   const {
@@ -90,7 +91,7 @@ export function CalendarQuickAddSheet({
             aria-label="닫기"
             disabled={saving}
             onClick={onClose}
-            className="grid h-9 w-9 place-items-center rounded-md bg-slate-100 text-slate-600 disabled:opacity-50"
+            className="grid h-11 w-11 place-items-center rounded-md bg-slate-100 text-slate-600 disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -105,6 +106,8 @@ export function CalendarQuickAddSheet({
                 <input
                   inputMode="numeric"
                   value={formattedVnd}
+                  aria-invalid={Boolean(errors.amount)}
+                  aria-describedby={errors.amount ? `${fieldId}-amount-error` : undefined}
                   disabled={activeCurrency === "KRW"}
                   onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}
                   onChange={(event) => {
@@ -120,6 +123,8 @@ export function CalendarQuickAddSheet({
                 <input
                   inputMode="numeric"
                   value={formattedKrw}
+                  aria-invalid={Boolean(errors.amount)}
+                  aria-describedby={errors.amount ? `${fieldId}-amount-error` : undefined}
                   disabled={activeCurrency === "VND"}
                   onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}
                   onChange={(event) => {
@@ -131,7 +136,7 @@ export function CalendarQuickAddSheet({
                 />
               </label>
             </div>
-            {errors.amount && <p className="text-xs font-medium text-red-600">{errors.amount}</p>}
+            {errors.amount && <p id={`${fieldId}-amount-error`} className="text-xs font-medium text-red-600">{errors.amount}</p>}
           </fieldset>
 
           <label className="block min-w-0">
@@ -153,14 +158,17 @@ export function CalendarQuickAddSheet({
           </label>
 
           <label className="block min-w-0">
-            <span className="mb-1 block text-xs font-semibold text-slate-600">소비일자</span>
+            <span id={`${fieldId}-date-label`} className="mb-1 block text-xs font-semibold text-slate-600">소비일자</span>
             <input
               type="date"
               value={spentDate}
+              aria-labelledby={`${fieldId}-date-label`}
+              aria-invalid={Boolean(errors.spentDate)}
+              aria-describedby={errors.spentDate ? `${fieldId}-date-error` : undefined}
               onChange={(event) => handleSpentDateChange(event.target.value)}
               className="h-11 w-full appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none focus:border-[var(--accent)]"
             />
-            {errors.spentDate && <p className="mt-1 text-xs font-medium text-red-600">{errors.spentDate}</p>}
+            {errors.spentDate && <p id={`${fieldId}-date-error`} className="mt-1 text-xs font-medium text-red-600">{errors.spentDate}</p>}
           </label>
 
           <label className="block min-w-0">
@@ -200,7 +208,7 @@ export function CalendarQuickAddSheet({
           </div>
 
           {saveState.message && (
-            <StatusMessage tone={saveState.type} size="xs">
+            <StatusMessage role={saveState.type === "error" ? "alert" : "status"} tone={saveState.type} size="xs">
               {saveState.message}
             </StatusMessage>
           )}

@@ -5,8 +5,9 @@ import { useState } from "react";
 
 import { ActionButton } from "@/components/ui/action-button";
 import { StatusMessage } from "@/components/ui/status-message";
+import { normalizeLoginNextPath } from "@/lib/auth/login-next";
 
-export function LoginForm({ configError }: { configError: boolean }) {
+export function LoginForm({ configError, nextPath }: { configError: boolean; nextPath: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -30,7 +31,7 @@ export function LoginForm({ configError }: { configError: boolean }) {
         throw new Error(payload.error ?? "로그인에 실패했습니다.");
       }
 
-      window.location.assign(getSafeNextPath());
+      window.location.assign(normalizeLoginNextPath(nextPath));
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : "로그인에 실패했습니다.");
     } finally {
@@ -88,14 +89,4 @@ export function LoginForm({ configError }: { configError: boolean }) {
       </div>
     </main>
   );
-}
-
-function getSafeNextPath() {
-  const next = new URLSearchParams(window.location.search).get("next");
-
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/login")) {
-    return "/";
-  }
-
-  return next;
 }

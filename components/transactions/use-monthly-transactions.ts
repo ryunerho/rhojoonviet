@@ -19,24 +19,40 @@ type MonthlyTransactionsResponse = {
 type UseMonthlyTransactionsOptions = {
   errorMessage: string;
   url: string;
+  requestTimeoutMs?: number;
+  retainPreviousData?: boolean;
 };
+
+export type MonthlyTransactionsErrorKind = "unauthorized" | "unavailable" | "timeout" | "network" | "request";
 
 const CACHE_MAX_AGE_MS = 30_000;
 export { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 
-export function useMonthlyTransactions({ errorMessage, url }: UseMonthlyTransactionsOptions) {
+export function useMonthlyTransactions({ errorMessage, url, requestTimeoutMs, retainPreviousData = false }: UseMonthlyTransactionsOptions) {
   const initialCache = getCachedResponse<MonthlyTransactionsResponse>(url);
   const requestIdRef = useRef(0);
   const [transactions, setTransactions] = useState<CalendarTransaction[]>(initialCache?.data.transactions ?? []);
   const [dataUrl, setDataUrl] = useState<string | null>(initialCache ? url : null);
   const [loading, setLoading] = useState(!initialCache);
   const [error, setError] = useState("");
+  const [errorUrl, setErrorUrl] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<MonthlyTransactionsErrorKind | null>(null);
+  const [successfulUrl, setSuccessfulUrl] = useState<string | null>(initialCache ? url : null);
+  const [fetchingUrl, setFetchingUrl] = useState<string | null>(null);
   const [supabaseConfigured, setSupabaseConfigured] = useState(initialCache?.data.supabaseConfigured ?? true);
+  const previousDataRef = useRef(initialCache ? { url, data: initialCache.data } : null);
+  const activeRequestRef = useRef<{ url: string; controller: AbortController; promise: Promise<void> } | null>(null);
 
-  const load = useCallback(async (signal?: AbortSignal, force = false) => {
+  const load = useCallback(async (signal?: AbortSignal, force = false, mergePending = false) => {
     if (signal?.aborted) {
       return;
     }
+
+    if (mergePending && activeRequestRef.current?.url === url && !activeRequestRef.current.controller.signal.aborted) {
+      return activeRequestRef.current.promise;
+    }
+
+    activeRequestRef.current?.controller.abort();
 
     const requestId = requestIdRef.current + 1;
     requestIdRef.current = requestId;
@@ -46,56 +62,107 @@ export function useMonthlyTransactions({ errorMessage, url }: UseMonthlyTransact
       setTransactions(cached.data.transactions);
       setSupabaseConfigured(cached.data.supabaseConfigured);
       setDataUrl(url);
+      setSuccessfulUrl(url);
+      previousDataRef.current = { url, data: cached.data };
       setLoading(false);
     } else {
       setLoading(true);
     }
 
     setError("");
+    setErrorKind(null);
+    setErrorUrl(url);
 
     if (!force && cached && isCachedResponseFresh(cached, CACHE_MAX_AGE_MS)) {
       return;
     }
 
-    try {
-      const response = await fetch(url, { cache: "no-store", signal });
-      const payload = (await response.json()) as MonthlyTransactionsResponse | { error?: string };
+    const controller = new AbortController();
+    const abortRequest = () => controller.abort();
+    signal?.addEventListener("abort", abortRequest, { once: true });
+    let timedOut = false;
+    const timeout = requestTimeoutMs === undefined ? undefined : setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, requestTimeoutMs);
+    setFetchingUrl(url);
 
-      if (!response.ok) {
-        throw new Error("error" in payload ? payload.error : errorMessage);
-      }
+    const promise = Promise.resolve().then(async () => {
+      let failureKind: MonthlyTransactionsErrorKind = "network";
+      try {
+        const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+        failureKind = response.status === 401 ? "unauthorized" : response.status === 503 ? "unavailable" : "request";
+        const payload = (await response.json()) as MonthlyTransactionsResponse | { error?: string };
+        if (controller.signal.aborted) throw new Error(errorMessage);
 
-      if (requestId === requestIdRef.current && "transactions" in payload) {
-        setCachedResponse(url, payload);
-        setTransactions(payload.transactions);
-        setSupabaseConfigured(payload.supabaseConfigured);
-        setDataUrl(url);
-      }
-    } catch (error) {
-      if (signal?.aborted || requestId !== requestIdRef.current) {
-        return;
-      }
+        if (!response.ok) {
+          throw new Error("error" in payload ? payload.error : errorMessage);
+        }
 
-      if (!cached) {
-        setTransactions([]);
-        setDataUrl(url);
+        if (requestId === requestIdRef.current && "transactions" in payload) {
+          setCachedResponse(url, payload);
+          setTransactions(payload.transactions);
+          setSupabaseConfigured(payload.supabaseConfigured);
+          setDataUrl(url);
+          setSuccessfulUrl(url);
+          previousDataRef.current = { url, data: payload };
+        } else if (response.ok && !("transactions" in payload)) {
+          throw new Error(errorMessage);
+        }
+      } catch (error) {
+        if (signal?.aborted || (controller.signal.aborted && !timedOut) || requestId !== requestIdRef.current) {
+          return;
+        }
+
+        const previous = previousDataRef.current;
+        if (failureKind === "unauthorized" && retainPreviousData) {
+          invalidateMonthlyTransactionsCache();
+          previousDataRef.current = null;
+          setSuccessfulUrl(null);
+          setTransactions([]);
+          setDataUrl(url);
+        } else if (retainPreviousData && previous?.url === url) {
+          setTransactions(previous.data.transactions);
+          setSupabaseConfigured(previous.data.supabaseConfigured);
+          setDataUrl(url);
+        } else if (!cached) {
+          setTransactions([]);
+          setDataUrl(url);
+          setSuccessfulUrl(null);
+        }
+        setError(error instanceof Error ? error.message : errorMessage);
+        setErrorKind(timedOut ? "timeout" : failureKind);
+        setErrorUrl(url);
+      } finally {
+        if (timeout !== undefined) clearTimeout(timeout);
+        signal?.removeEventListener("abort", abortRequest);
+        if (!signal?.aborted && requestId === requestIdRef.current) {
+          setLoading(false);
+          setFetchingUrl(null);
+          activeRequestRef.current = null;
+        }
       }
-      setError(error instanceof Error ? error.message : errorMessage);
-    } finally {
-      if (!signal?.aborted && requestId === requestIdRef.current) {
-        setLoading(false);
-      }
-    }
-  }, [errorMessage, url]);
+      });
+    activeRequestRef.current = { url, controller, promise };
+    return promise;
+  }, [errorMessage, url, requestTimeoutMs, retainPreviousData]);
 
   const reload = useCallback(() => load(undefined, true), [load]);
+  const retry = useCallback(() => load(undefined, true, true), [load]);
 
   useEffect(() => {
     const controller = new AbortController();
     void Promise.resolve().then(() => load(controller.signal));
 
-    return () => controller.abort();
-  }, [load]);
+    return () => {
+      controller.abort();
+      if (activeRequestRef.current?.url === url) {
+        activeRequestRef.current.controller.abort();
+        activeRequestRef.current = null;
+        requestIdRef.current += 1;
+      }
+    };
+  }, [load, url]);
 
   useEffect(() => {
     const handleSyncedTransactions = () => {
@@ -110,9 +177,13 @@ export function useMonthlyTransactions({ errorMessage, url }: UseMonthlyTransact
   const isCurrent = dataUrl === url;
 
   return {
-    error: isCurrent ? error : "",
+    error: errorUrl === url ? error : "",
+    errorKind: errorUrl === url ? errorKind : null,
+    hasData: isCurrent && successfulUrl === url,
+    refreshing: fetchingUrl === url,
     loading: loading || !isCurrent,
     reload,
+    retry,
     supabaseConfigured,
     transactions: isCurrent ? transactions : [],
   };

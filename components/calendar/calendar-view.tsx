@@ -267,11 +267,12 @@ export function CalendarView() {
               setSelectedDate(null);
               setMonth((current) => addMonths(current, -1));
             }}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-white/15"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <label className="min-w-0 flex-1 px-3 text-center">
+            <span className="sr-only">달력 조회 월</span>
             <input
               type="month"
               value={month}
@@ -279,7 +280,7 @@ export function CalendarView() {
                 setSelectedDate(null);
                 setMonth(event.target.value);
               }}
-              className="h-9 w-full max-w-40 min-w-0 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-[11px] font-semibold leading-none text-white outline-none"
+              className="h-11 w-full max-w-40 min-w-0 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-[11px] font-semibold leading-none text-white outline-none"
             />
           </label>
           <button
@@ -289,16 +290,16 @@ export function CalendarView() {
               setSelectedDate(null);
               setMonth((current) => addMonths(current, 1));
             }}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-white/15"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
 
         <div className="flex items-end justify-between gap-3">
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="text-xs text-white/75">{getMonthLabel(month)} 총 소비</p>
-            <p className="mt-1 text-2xl font-semibold">
+            <p className="mt-1 break-words text-2xl font-semibold">
               {formatFullAmount(monthTotal, currency)}
             </p>
           </div>
@@ -459,9 +460,10 @@ export function CalendarView() {
                   <div className="mt-1 w-full min-w-0">
                     <p
                       className={[
-                        "block w-full max-w-full overflow-hidden whitespace-nowrap rounded px-px text-center text-[9px] font-semibold leading-4 tracking-[-0.02em]",
+                        "block w-full max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-px text-center text-[9px] font-semibold leading-4 tracking-[-0.02em]",
                         displayAmountToneClass,
                       ].join(" ")}
+                      title={formatFullAmount(dailyTotal, currency)}
                     >
                       {formatCalendarAmount(dailyTotal, currency)}
                     </p>

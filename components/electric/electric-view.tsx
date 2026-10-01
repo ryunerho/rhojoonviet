@@ -325,7 +325,7 @@ export function ElectricView() {
           <CurrencyToggle
             currency={currency}
             activeClassName="bg-white text-slate-950 shadow-sm"
-            buttonClassName="h-8 min-w-12 rounded-md px-2 transition"
+            buttonClassName="h-11 min-w-12 rounded-md px-2 transition"
             containerClassName="grid grid-cols-2 rounded-md bg-slate-100 p-1 text-xs font-semibold"
             inactiveClassName="text-slate-500"
             onChange={setCurrency}
@@ -358,7 +358,7 @@ export function ElectricView() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Gauge className="h-4 w-4 text-[var(--accent-strong)]" />
-            <h2 className="text-base font-semibold text-slate-950">History</h2>
+            <h2 className="text-base font-semibold text-slate-950">기록</h2>
           </div>
           {loading && <span className="text-xs text-slate-500">불러오는 중</span>}
         </div>

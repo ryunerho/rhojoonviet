@@ -22,26 +22,78 @@ export async function GET(request: Request) {
     return serviceUnavailable();
   }
 
-  let query = supabase
-    .from("transactions")
-    .select(
-      "spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, vnd_to_krw, exchange_rate_status, memo",
-    )
-    .is("user_id", null)
-    .order("spent_date", { ascending: true })
-    .order("created_at", { ascending: true });
+  const pageSize = 1000;
+  const rows: (TransactionExportRow & { id: string })[] = [];
+  const ids = new Set<string>();
+  let expectedCount: number | null = null;
 
-  if (parsed.scope === "range") {
-    query = query.gte("spent_date", parsed.from).lte("spent_date", parsed.to);
+  function scopedQuery(head = false) {
+    const table = supabase!.from("transactions");
+    let query = (head
+      ? table.select("id", { count: "exact", head: true })
+      : table.select(
+        "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, vnd_to_krw, exchange_rate_status, memo",
+        { count: "exact", head: false },
+      )).is("user_id", null);
+
+    if (parsed.scope === "range") {
+      query = query.gte("spent_date", parsed.from).lte("spent_date", parsed.to);
+    }
+
+    return query;
   }
 
-  const { data, error } = await query;
+  let workbook: Buffer;
 
-  if (error) {
-    return internalServerError("Excel 다운로드 중 오류가 발생했습니다.", error);
+  try {
+    do {
+      const { data, error, count } = await scopedQuery()
+        .order("spent_date", { ascending: true })
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(rows.length, rows.length + pageSize - 1);
+
+      if (error) {
+        throw error;
+      }
+
+      if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data)) {
+        throw new Error("Transaction export completeness could not be verified.");
+      }
+
+      expectedCount ??= count;
+
+      if (count !== expectedCount || data.length > pageSize || rows.length + data.length > expectedCount
+        || (data.length === 0 && rows.length < expectedCount)) {
+        throw new Error("Transaction export row count changed or a page is missing.");
+      }
+
+      for (const row of data as (TransactionExportRow & { id: string })[]) {
+        if (typeof row.id !== "string" || !row.id || ids.has(row.id)) {
+          throw new Error("Transaction export contains a missing or duplicate ID.");
+        }
+
+        ids.add(row.id);
+        rows.push(row);
+      }
+      // A server can return less than pageSize even when more rows remain.
+    } while (rows.length < expectedCount);
+
+    const { count, error } = await scopedQuery(true);
+
+    if (error) {
+      throw error;
+    }
+
+    // This detects count changes, but separate reads are not a DB snapshot.
+    if (count !== expectedCount || rows.length !== expectedCount) {
+      throw new Error("Transaction export final row count does not match.");
+    }
+
+    workbook = await createTransactionsWorkbookBuffer(rows);
+  } catch (error) {
+    return internalServerError("Excel 다운로드 중 오류가 발생했습니다. 다시 시도해 주세요.", error);
   }
-
-  const workbook = await createTransactionsWorkbookBuffer((data ?? []) as TransactionExportRow[]);
   const fileName =
     parsed.scope === "all"
       ? "transactions-all.xlsx"

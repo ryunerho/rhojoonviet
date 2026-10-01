@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
-import { useMonthlyTransactions } from "@/components/transactions/use-monthly-transactions";
+import { useMonthlyTransactions, type MonthlyTransactionsErrorKind } from "@/components/transactions/use-monthly-transactions";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage } from "@/components/ui/status-message";
 import {
@@ -28,6 +28,8 @@ export function AnalyticsView() {
   const query = useMonthlyTransactions({
     errorMessage: "분석 데이터를 불러오지 못했습니다.",
     url: `/api/transactions/analytics?from=${range.from}&to=${range.to}`,
+    requestTimeoutMs: 15_000,
+    retainPreviousData: true,
   });
   const transactionEdit = useTransactionEdit({
     onMessage: setEditMessage,
@@ -49,8 +51,12 @@ export function AnalyticsView() {
     },
   });
 
-  const message = query.error || editMessage;
   const { loading, supabaseConfigured, transactions } = query;
+  const pending = loading || query.refreshing;
+  const hasDisplayData = query.hasData && supabaseConfigured && query.errorKind !== "unauthorized";
+  const showingPrevious = hasDisplayData && (pending || Boolean(query.error));
+  const unavailableConfiguration = query.hasData && !supabaseConfigured && !query.error;
+  const canEdit = hasDisplayData && !pending && !query.error;
 
   const summaries = useMemo(() => summarizeByCategory(transactions, currency), [transactions, currency]);
   const totalAmount = summaries.reduce((sum, summary) => sum + BigInt(summary.amount), BigInt(0)).toString();
@@ -63,44 +69,45 @@ export function AnalyticsView() {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" aria-busy={pending}>
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
         <div className="mb-4 flex items-center justify-between gap-3">
           <button
             type="button"
             aria-label="이전 월"
             onClick={() => setMonth((current) => addMonths(current, -1))}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-white/15"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           <label className="min-w-0 flex-1 px-3 text-center">
+            <span className="sr-only">분석 조회 월</span>
             <input
               type="month"
               value={month}
               onChange={(event) => setMonth(event.target.value)}
-              className="h-9 w-full max-w-40 min-w-0 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-[11px] font-semibold leading-none text-white outline-none"
+              className="h-11 w-full max-w-40 min-w-0 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-[11px] font-semibold leading-none text-white outline-none"
             />
           </label>
           <button
             type="button"
             aria-label="다음 월"
             onClick={() => setMonth((current) => addMonths(current, 1))}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-white/15"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15"
           >
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="mt-4 flex items-end justify-between">
-          <div>
+        <div className="mt-4 flex items-end justify-between gap-3">
+          <div className="min-w-0 flex-1">
             <p className="text-xs text-white/75">{getMonthLabel(month)} 총 소비</p>
-            <p className="text-2xl font-semibold">{formatFullAmount(totalAmount, currency)}</p>
+            {showingPrevious && <p className="mt-1 text-xs font-semibold">이전 조회 결과</p>}
+            <p className="break-words text-2xl font-semibold">{hasDisplayData ? formatFullAmount(totalAmount, currency) : "—"}</p>
           </div>
           <div className="flex flex-col items-end gap-2">
             <p className="text-right text-xs text-white/75">
-              {transactions.length}건
-              {loading ? " / 불러오는 중" : ""}
+              {hasDisplayData ? `${transactions.length}건${pending ? " / 불러오는 중" : ""}` : pending ? "불러오는 중" : "확인 필요"}
             </p>
             <CurrencyToggle
               currency={currency}
@@ -111,18 +118,34 @@ export function AnalyticsView() {
         </div>
       </header>
 
-      {!supabaseConfigured && (
-        <StatusMessage tone="info" size="xs">
-          Supabase 환경변수가 없어 빈 분석 화면을 표시합니다.
+      {pending && (
+        <StatusMessage tone="neutral" size="xs">
+          {showingPrevious ? "분석 데이터를 다시 불러오는 중입니다. 아래는 이전 조회 결과입니다." : "분석 데이터를 불러오는 중입니다."}
         </StatusMessage>
       )}
 
-      {message && (
-        <div className="rounded-md bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700">
-          {message}
+      {(query.error || unavailableConfiguration) && (
+        <div className="rounded-md bg-red-50 p-3 text-xs text-red-700">
+          <p role="alert" className="font-semibold leading-5">
+            {unavailableConfiguration ? "분석 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요." : getQueryErrorMessage(query.errorKind)}
+          </p>
+          {showingPrevious && <p className="mt-1 leading-5">아래는 이전 조회 결과입니다. 최신 소비 내역과 다를 수 있습니다.</p>}
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => void query.retry()}
+            className="mt-2 min-h-11 rounded-md border border-red-200 bg-white px-3 font-semibold disabled:opacity-50"
+          >
+            {pending ? "다시 조회 중" : "다시 시도"}
+          </button>
         </div>
       )}
 
+      {!query.error && !pending && editMessage && (
+        <StatusMessage tone="neutral" size="xs">{editMessage}</StatusMessage>
+      )}
+
+      {hasDisplayData && <>
       <section className="rounded-md border border-[var(--border)] bg-white p-4">
         <PieChart summaries={summaries} />
       </section>
@@ -179,6 +202,7 @@ export function AnalyticsView() {
               <button
                 key={transaction.id}
                 type="button"
+                disabled={!canEdit}
                 onClick={() => transactionEdit.openEdit(transaction)}
                 className="flex w-full items-center justify-between rounded-md bg-slate-50 px-3 py-3 text-left"
               >
@@ -194,8 +218,9 @@ export function AnalyticsView() {
           </div>
         )}
       </section>
+      </>}
 
-      {transactionEdit.editingTransaction && (
+      {transactionEdit.editingTransaction && hasDisplayData && transactionEdit.editingTransaction.spentDate.slice(0, 7) === month && (
         <TransactionEditSheet
           transaction={transactionEdit.editingTransaction}
           saving={transactionEdit.saving}
@@ -207,6 +232,21 @@ export function AnalyticsView() {
       )}
     </div>
   );
+}
+
+function getQueryErrorMessage(kind: MonthlyTransactionsErrorKind | null) {
+  switch (kind) {
+    case "unauthorized":
+      return "로그인이 필요합니다. 다시 로그인한 뒤 분석을 조회해 주세요.";
+    case "unavailable":
+      return "분석 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.";
+    case "timeout":
+      return "응답이 늦어 조회를 중단했습니다. 다시 시도해 주세요.";
+    case "network":
+      return "분석 데이터에 연결하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.";
+    default:
+      return "분석 데이터를 불러오지 못했습니다. 다시 시도해 주세요.";
+  }
 }
 
 function PieChart({ summaries }: { summaries: CategorySummary[] }) {

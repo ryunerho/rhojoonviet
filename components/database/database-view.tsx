@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, FileSpreadsheet, Search, Upload } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { LogoutButton } from "@/components/auth/logout-button";
@@ -49,6 +49,7 @@ const firstDayOfMonth = () => {
 const maxUploadFileSizeBytes = 2 * 1024 * 1024;
 
 export function DatabaseView() {
+  const fieldId = useId();
   const [scope, setScope] = useState<DbExcelScope>("all");
   const [from, setFrom] = useState(firstDayOfMonth);
   const [to, setTo] = useState(today);
@@ -59,11 +60,13 @@ export function DatabaseView() {
   const [previewing, setPreviewing] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [status, setStatus] = useState<StatusState>({ type: "idle", message: "" });
+  const [fileInputError, setFileInputError] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<CalendarTransaction[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchSubmitted, setSearchSubmitted] = useState(false);
   const [searchStatus, setSearchStatus] = useState<StatusState>({ type: "idle", message: "" });
+  const [searchInputError, setSearchInputError] = useState(false);
   const transactionEdit = useTransactionEdit({
     onMessage: (message) => {
       setSearchStatus(message ? { type: "error", message } : { type: "idle", message: "" });
@@ -95,6 +98,7 @@ export function DatabaseView() {
   }, [from, scope, to]);
 
   const canCommit = Boolean(preview?.canCommit && preview.previewToken && file && confirmed && !committing);
+  const visibleFileInputError = Boolean(fileInputError && fileInputError === status.message);
 
   function handleScopeChange(nextScope: DbExcelScope) {
     setScope(nextScope);
@@ -102,10 +106,12 @@ export function DatabaseView() {
   }
 
   function handleFileChange(nextFile: File | null) {
+    setFileInputError("");
     if (nextFile && nextFile.size > maxUploadFileSizeBytes) {
       setFile(null);
       resetPreview();
       setStatus({ type: "error", message: "Excel 파일 크기는 최대 2MB까지 업로드할 수 있습니다." });
+      setFileInputError("Excel 파일 크기는 최대 2MB까지 업로드할 수 있습니다.");
       return;
     }
 
@@ -172,6 +178,7 @@ export function DatabaseView() {
 
     if (!file) {
       setStatus({ type: "error", message: "업로드할 Excel 파일을 선택해 주세요." });
+      setFileInputError("업로드할 Excel 파일을 선택해 주세요.");
       return;
     }
 
@@ -283,9 +290,11 @@ export function DatabaseView() {
 
     const keyword = searchQuery.trim();
     setSearchSubmitted(false);
+    setSearchInputError(false);
     setSearchStatus({ type: "idle", message: "" });
 
     if (!keyword) {
+      setSearchInputError(true);
       setSearchResults([]);
       setSearchStatus({ type: "error", message: "검색어를 입력해 주세요." });
       return;
@@ -368,6 +377,8 @@ export function DatabaseView() {
               <input
                 type="date"
                 value={from}
+                aria-invalid={Boolean(rangeError)}
+                aria-describedby={rangeError ? `${fieldId}-range-error` : undefined}
                 onChange={(event) => {
                   setFrom(event.target.value);
                   resetPreview();
@@ -380,6 +391,8 @@ export function DatabaseView() {
               <input
                 type="date"
                 value={to}
+                aria-invalid={Boolean(rangeError)}
+                aria-describedby={rangeError ? `${fieldId}-range-error` : undefined}
                 onChange={(event) => {
                   setTo(event.target.value);
                   resetPreview();
@@ -390,14 +403,14 @@ export function DatabaseView() {
           </div>
         )}
 
-        {rangeError && <p className="text-xs font-semibold text-red-600">{rangeError}</p>}
+        {rangeError && <p id={`${fieldId}-range-error`} className="text-xs font-semibold text-red-600">{rangeError}</p>}
       </section>
 
       <section className="space-y-3 border-t border-slate-100 pt-4">
         <div>
           <p className="font-semibold text-slate-950">Excel 다운로드</p>
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            현재 선택한 기간의 transactions 데이터를 `.xlsx` 파일로 내려받습니다.
+            현재 선택한 기간의 소비 내역을 Excel(.xlsx) 파일로 내려받습니다.
           </p>
         </div>
         <ActionButton
@@ -419,14 +432,17 @@ export function DatabaseView() {
         </div>
 
         <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-slate-500">Excel 파일</span>
+          <span id={`${fieldId}-file-label`} className="mb-1 block text-xs font-semibold text-slate-500">Excel 파일</span>
           <input
             type="file"
+            aria-labelledby={`${fieldId}-file-label`}
+            aria-invalid={visibleFileInputError}
+            aria-describedby={`${fieldId}-file-hint${visibleFileInputError ? ` ${fieldId}-file-error` : ""}`}
             accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={(event) => handleFileChange(event.target.files?.[0] ?? null)}
             className="block w-full text-sm text-slate-600 file:mr-3 file:h-10 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:text-sm file:font-semibold file:text-slate-700"
           />
-          <span className="mt-1 block text-xs text-slate-500">최대 2MB, 5,000행까지 업로드할 수 있습니다.</span>
+          <span id={`${fieldId}-file-hint`} className="mt-1 block text-xs text-slate-500">최대 2MB, 5,000행까지 업로드할 수 있습니다.</span>
         </label>
 
         <ActionButton
@@ -441,7 +457,7 @@ export function DatabaseView() {
       </section>
 
       {status.message && (
-        <StatusMessage tone={status.type} size="xs" showIcon>
+        <StatusMessage id={visibleFileInputError ? `${fieldId}-file-error` : undefined} role={visibleFileInputError ? "alert" : "status"} tone={status.type} size="xs" showIcon>
           {status.message}
         </StatusMessage>
       )}
@@ -520,18 +536,22 @@ export function DatabaseView() {
 
       <section className="space-y-3 border-t border-slate-100 pt-4">
         <div>
-          <p className="font-semibold text-slate-950">메모 검색</p>
+          <label htmlFor={`${fieldId}-search`} className="block font-semibold text-slate-950">메모 검색</label>
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            transactions의 memo에 포함된 단어를 기준으로 최대 50건까지 검색합니다.
+            소비 내역의 메모에 포함된 단어를 기준으로 최대 50건까지 검색합니다.
           </p>
         </div>
 
         <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={handleSearch}>
           <input
             type="search"
+            id={`${fieldId}-search`}
             value={searchQuery}
+            aria-invalid={searchInputError}
+            aria-describedby={searchInputError ? `${fieldId}-search-error` : undefined}
             onChange={(event) => {
               setSearchQuery(event.target.value);
+              setSearchInputError(false);
               setSearchStatus({ type: "idle", message: "" });
             }}
             className="h-11 min-w-0 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
@@ -550,19 +570,19 @@ export function DatabaseView() {
         </form>
 
         {searchStatus.message && (
-          <StatusMessage tone={searchStatus.type} size="xs" showIcon>
+          <StatusMessage id={searchInputError ? `${fieldId}-search-error` : undefined} role={searchStatus.type === "error" ? "alert" : "status"} tone={searchStatus.type} size="xs" showIcon>
             {searchStatus.message}
           </StatusMessage>
         )}
 
         {searching && (
-          <p className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
+          <p role="status" aria-atomic="true" className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
             검색 중입니다.
           </p>
         )}
 
         {searchSubmitted && !searching && searchResults.length === 0 && !searchStatus.message && (
-          <p className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
+          <p role="status" aria-atomic="true" className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
             검색 결과가 없습니다.
           </p>
         )}

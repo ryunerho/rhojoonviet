@@ -623,6 +623,207 @@ test("Excel export/import parser validates reusable transaction workbook shape",
   assert.equal(inconsistent.errors.some((error) => error.column === "amount_krw"), true);
 });
 
+test("Excel export reads all 1055/2001 rows, tied ordering, and smaller server pages", async () => {
+  const { parseTransactionsWorkbook, TRANSACTION_EXCEL_COLUMNS } = requireProject("lib/db-excel/transactions.ts");
+  const ExcelJS = require("exceljs");
+
+  for (const [size, cap] of [[1055, 1000], [2001, 1000], [1055, 137], [1000, 1000], [0, 1000]]) {
+    const rows = Array.from({ length: size }, (_, index) => exportRow(index));
+    const result = await invokeTransactionExport(rows.toReversed(), { cap });
+    assert.equal(result.response.status, 200);
+    assert.match(result.response.headers.get("Content-Type"), /spreadsheetml/);
+    assert.equal(result.response.headers.get("Content-Disposition"), 'attachment; filename="transactions-all.xlsx"');
+    assert.equal(result.response.headers.get("Cache-Control"), "no-store");
+    assert.equal(result.workbookCalls, 1);
+    assert.equal(result.queries.length, Math.max(1, Math.ceil(size / cap)) + 1);
+    assertExportQueries(result.queries);
+
+    const workbook = await result.response.arrayBuffer();
+    const loaded = new ExcelJS.Workbook();
+    await loaded.xlsx.load(workbook);
+    const sheet = loaded.getWorksheet("transactions");
+    assert.equal(sheet.rowCount, size + 1);
+    assert.deepEqual(sheet.getRow(1).values.slice(1), [...TRANSACTION_EXCEL_COLUMNS]);
+
+    if (size > 0) {
+      const parsed = await parseTransactionsWorkbook(workbook, { scope: "all", from: null, to: null });
+      assert.equal(parsed.errors.length, 0);
+      assert.equal(parsed.totalRows, size);
+      assert.equal(new Set(parsed.validRows.map((row) => row.memo)).size, size);
+      assert.deepEqual(parsed.validRows, rows.map(exportFields));
+    }
+  }
+});
+
+test("Excel period export preserves inclusive dates, personal scope, and stored monetary values", async () => {
+  const { parseTransactionsWorkbook } = requireProject("lib/db-excel/transactions.ts");
+  const rows = Array.from({ length: 1055 }, (_, index) => exportRow(index, {
+    spent_date: index < 600 ? "2026-05-01" : "2026-05-31",
+  }));
+  const result = await invokeTransactionExport([
+    exportRow(2000, { spent_date: "2026-04-30" }),
+    ...rows.toReversed(),
+    exportRow(2001, { spent_date: "2026-06-01" }),
+    exportRow(2002, { user_id: "another-user" }),
+  ], { search: "scope=range&from=2026-05-01&to=2026-05-31" });
+  assert.equal(result.response.status, 200);
+  assert.equal(result.response.headers.get("Content-Disposition"), 'attachment; filename="transactions-2026-05-01_2026-05-31.xlsx"');
+  assertExportQueries(result.queries, { from: "2026-05-01", to: "2026-05-31" });
+  const parsed = await parseTransactionsWorkbook(await result.response.arrayBuffer(), {
+    scope: "range", from: "2026-05-01", to: "2026-05-31",
+  });
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.totalRows, 1055);
+  assert.deepEqual(parsed.validRows, rows.map(exportFields));
+});
+
+test("Excel export refuses partial or unverifiable reads without creating a workbook", async () => {
+  const rows = Array.from({ length: 2001 }, (_, index) => exportRow(index));
+  const cases = [
+    ["middle page error", (result, query) => query.range?.[0] === 1000 ? { ...result, error: { message: "synthetic page failure" } } : result],
+    ["middle page exception", (result, query) => { if (query.range?.[0] === 1000) throw new Error("synthetic transport failure"); return result; }],
+    ["missing middle page", (result, query) => query.range?.[0] === 1000 ? { ...result, data: [] } : result],
+    ["missing tail", (result, query) => query.range?.[0] === 2000 ? { ...result, data: [] } : result],
+    ["skipped row", (result, query) => query.range?.[0] === 1000 ? { ...result, data: result.data.slice(1) } : query.range?.[0] === 1999 ? { ...result, data: [rows[2000]] } : result],
+    ["duplicate across pages", (result, query) => query.range?.[0] === 1000 ? { ...result, data: [rows[999], ...result.data.slice(1)] } : result],
+    ["duplicate within page", (result, query) => query.range?.[0] === 0 ? { ...result, data: [rows[0], rows[0], ...result.data.slice(2)] } : result],
+    ["missing ID", (result, query) => query.range?.[0] === 0 ? { ...result, data: [{ ...rows[0], id: null }, ...result.data.slice(1)] } : result],
+    ["count increases", (result, query) => query.range?.[0] === 1000 ? { ...result, count: rows.length + 1 } : result],
+    ["count decreases", (result, query) => query.range?.[0] === 1000 ? { ...result, count: rows.length - 1 } : result],
+    ["absent page count", (result) => ({ ...result, count: null })],
+    ["invalid page count", (result) => ({ ...result, count: -1 })],
+    ["null page data", (result) => ({ ...result, data: null })],
+    ["too many rows", (result, query) => query.range?.[0] === 0 ? { ...result, data: rows.slice(0, 1001) } : result],
+    ["more rows than total", (result) => ({ ...result, count: 999 })],
+    ["final count changes", (result, query) => query.options.head ? { ...result, count: rows.length + 1 } : result],
+    ["absent final count", (result, query) => query.options.head ? { ...result, count: null } : result],
+    ["final count error", (result, query) => query.options.head ? { ...result, error: { message: "synthetic count failure" } } : result],
+  ];
+
+  for (const [name, override] of cases) {
+    const result = await invokeTransactionExport(rows, { override });
+    assert.equal(result.response.status, 500, name);
+    assert.match(result.response.headers.get("Content-Type"), /application\/json/, name);
+    assert.equal(result.response.headers.get("Content-Disposition"), null, name);
+    assert.match((await result.response.json()).error, /다시 시도/, name);
+    assert.equal(result.workbookCalls, 0, name);
+    assert.equal(result.loggedErrors.length, 1, name);
+  }
+});
+
+test("Excel export validates scope and configuration before querying", async () => {
+  for (const search of ["", "scope=bad", "scope=range", "scope=range&from=2026-05-31&to=2026-05-01"]) {
+    const result = await invokeTransactionExport([], { search });
+    assert.equal(result.response.status, 400);
+    assert.equal(result.queries.length, 0);
+    assert.equal(result.workbookCalls, 0);
+  }
+  const result = await invokeTransactionExport([], { configured: false });
+  assert.equal(result.response.status, 503);
+  assert.equal(result.queries.length, 0);
+  assert.equal(result.workbookCalls, 0);
+});
+
+function exportRow(index, overrides = {}) {
+  const id = `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+  const krwInput = index % 2 === 1;
+  return {
+    id,
+    user_id: null,
+    created_at: "2026-05-03T00:00:00.000Z",
+    spent_date: "2026-05-03",
+    category: "식비",
+    amount_vnd: krwInput ? "18014398509481986" : "9007199254740994",
+    amount_krw: krwInput ? "9007199254740993" : "4503599627370497",
+    input_currency: krwInput ? "KRW" : "VND",
+    input_amount: krwInput ? "9007199254740993" : "9007199254740994",
+    vnd_to_krw: "0.5",
+    exchange_rate_status: krwInput ? "이상" : "정상",
+    memo: `합성 거래 ${id}`,
+    ...overrides,
+  };
+}
+
+function exportFields(row) {
+  const { TRANSACTION_EXCEL_COLUMNS } = requireProject("lib/db-excel/transactions.ts");
+  return Object.fromEntries(TRANSACTION_EXCEL_COLUMNS.map((column) => [column, row[column]]));
+}
+
+function assertExportQueries(queries, range = null) {
+  for (const [index, query] of queries.entries()) {
+    assert.equal(query.table, "transactions");
+    assert.deepEqual(query.filters, range ? { user_id: null, from: range.from, to: range.to } : { user_id: null });
+    assert.equal(query.options.count, "exact");
+    if (index === queries.length - 1) {
+      assert.equal(query.options.head, true);
+      assert.equal(query.columns, "id");
+      assert.equal(query.range, null);
+    } else {
+      assert.equal(query.options.head, false);
+      assert.ok(query.columns.split(", ").includes("id"));
+      assert.deepEqual(query.orders, ["spent_date", "created_at", "id"].map((column) => ({ column, ascending: true })));
+      assert.equal(query.range[1] - query.range[0] + 1, 1000);
+    }
+  }
+}
+
+async function invokeTransactionExport(rows, { cap = 1000, search = "scope=all", override = (result) => result, configured = true } = {}) {
+  const supabaseModule = requireProject("lib/supabase/server.ts");
+  const excelModule = requireProject("lib/db-excel/transactions.ts");
+  const originalGetClient = supabaseModule.getSupabaseAdminClient;
+  const originalCreateWorkbook = excelModule.createTransactionsWorkbookBuffer;
+  const originalFetch = globalThis.fetch;
+  const originalConsoleError = console.error;
+  const queries = [];
+  const loggedErrors = [];
+  let workbookCalls = 0;
+  const client = {
+    from(table) {
+      const recorded = { table, filters: {}, orders: [], range: null };
+      const query = {
+        select(columns, options) { recorded.columns = columns; recorded.options = options; return query; },
+        is(column, value) { assert.equal(column, "user_id"); recorded.filters[column] = value; return query; },
+        gte(column, value) { assert.equal(column, "spent_date"); recorded.filters.from = value; return query; },
+        lte(column, value) { assert.equal(column, "spent_date"); recorded.filters.to = value; return query; },
+        order(column, options) { recorded.orders.push({ column, ...options }); return query; },
+        range(from, to) { recorded.range = [from, to]; return query; },
+        then(resolve, reject) {
+          return Promise.resolve().then(() => {
+            queries.push(recorded);
+            const matching = rows.filter((row) => row.user_id === recorded.filters.user_id
+              && (!recorded.filters.from || row.spent_date >= recorded.filters.from)
+              && (!recorded.filters.to || row.spent_date <= recorded.filters.to));
+            matching.sort((left, right) => {
+              for (const { column, ascending } of recorded.orders) {
+                if (left[column] !== right[column]) return (left[column] < right[column] ? -1 : 1) * (ascending ? 1 : -1);
+              }
+              return 0;
+            });
+            const data = recorded.options.head ? null : matching.slice(recorded.range[0], Math.min(recorded.range[1] + 1, recorded.range[0] + cap));
+            return override({ data, count: matching.length, error: null }, recorded);
+          }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  };
+
+  try {
+    supabaseModule.getSupabaseAdminClient = () => configured ? client : null;
+    excelModule.createTransactionsWorkbookBuffer = (...args) => { workbookCalls += 1; return originalCreateWorkbook(...args); };
+    globalThis.fetch = async () => { throw new Error("Network access is forbidden in Excel export route unit tests"); };
+    console.error = (...args) => loggedErrors.push(args);
+    const { GET } = requireProject("app/api/transactions/export/route.ts");
+    const response = await GET(new Request(`http://localhost/api/transactions/export?${search}`));
+    return { response, queries, loggedErrors, workbookCalls };
+  } finally {
+    supabaseModule.getSupabaseAdminClient = originalGetClient;
+    excelModule.createTransactionsWorkbookBuffer = originalCreateWorkbook;
+    globalThis.fetch = originalFetch;
+    console.error = originalConsoleError;
+  }
+}
+
 function transaction(overrides) {
   return {
     id: overrides.id,
@@ -715,6 +916,497 @@ async function invokeElectricSave(body, { existingReading = null, lookupError = 
     console.error = originalConsoleError;
   }
 }
+
+function createLogoutHarness(fetchLogout, { cacheFailure = false, clearGate = null } = {}) {
+  const hooks = [];
+  let hookIndex = 0;
+  const cacheNames = new Set(["rhojoonviet-shell-test", "unrelated-cache"]);
+  const events = [];
+  const outbox = [{ clientTransactionId: "synthetic-pending", inputAmount: "10000" }];
+  const context = vm.createContext({
+    exports: {},
+    fetch: async (url, options) => {
+      assert.equal(url, "/api/logout");
+      assert.deepEqual(JSON.parse(JSON.stringify(options)), { method: "POST", cache: "no-store" });
+      events.push("fetch");
+      return fetchLogout();
+    },
+    navigator: { serviceWorker: { controller: { postMessage: (message) => events.push(message.type) } } },
+    caches: {
+      keys: async () => {
+        if (cacheFailure) throw new Error("Synthetic cache failure");
+        if (clearGate) await clearGate;
+        return [...cacheNames];
+      },
+      delete: async (name) => { events.push(`delete:${name}`); return cacheNames.delete(name); },
+    },
+    window: {
+      caches: {},
+      location: { replace: (url) => events.push(`navigate:${url}`) },
+      get indexedDB() { throw new Error("Logout must never access the outbox"); },
+    },
+  });
+  const compile = (file) => ts.transpileModule(fs.readFileSync(path.join(rootDir, file), "utf8"), {
+    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    fileName: file,
+  }).outputText;
+  vm.runInContext(compile("lib/pwa/app-cache.ts"), context);
+  const cacheExports = context.exports;
+  context.exports = {};
+  context.require = (request) => {
+    if (request === "react") return {
+      useEffect: () => {},
+      useState: (initial) => {
+        const index = hookIndex++;
+        if (!(index in hooks)) hooks[index] = initial;
+        return [hooks[index], (value) => { hooks[index] = value; }];
+      },
+      useRef: (initial) => {
+        const index = hookIndex++;
+        if (!(index in hooks)) hooks[index] = { current: initial };
+        return hooks[index];
+      },
+      useId: () => "synthetic-logout-error",
+    };
+    if (request === "react/jsx-runtime") return require(request);
+    if (request === "lucide-react") return { LogOut: "svg" };
+    if (request === "@/components/ui/action-button") return { ActionButton: "button" };
+    if (request === "@/lib/pwa/app-cache") return cacheExports;
+    throw new Error(`Unexpected logout component import: ${request}`);
+  };
+  vm.runInContext(compile("components/auth/logout-button.tsx"), context);
+  const render = () => {
+    hookIndex = 0;
+    const root = context.exports.LogoutButton();
+    const children = root.props.children;
+    return {
+      button: children.find((child) => child?.type === "button"),
+      alert: children.find((child) => child?.props.role === "alert") || null,
+    };
+  };
+  return { render, events, cacheNames, outbox };
+}
+
+const flushLogout = () => new Promise((resolve) => setImmediate(resolve));
+
+test("logout UI success clears only shell caches before navigation and preserves outbox", async () => {
+  const harness = createLogoutHarness(async () => ({ ok: true }));
+  harness.render().button.props.onClick();
+  assert.equal(harness.render().button.props.disabled, true);
+  await flushLogout();
+  assert.deepEqual(harness.events, ["fetch", "CLEAR_APP_CACHE", "delete:rhojoonviet-shell-test", "navigate:/login"]);
+  assert.deepEqual([...harness.cacheNames], ["unrelated-cache"]);
+  assert.deepEqual(harness.outbox, [{ clientTransactionId: "synthetic-pending", inputAmount: "10000" }]);
+  assert.equal(harness.render().button.props.disabled, true, "keep locked until the document navigates");
+});
+
+test("logout UI HTTP and network failures keep caches and allow an accessible retry", async () => {
+  for (const failure of [500, 401, 403, "network"]) {
+    let fail = true;
+    const harness = createLogoutHarness(async () => {
+      if (fail && failure === "network") throw new Error("Synthetic lost response");
+      return { ok: !fail, status: fail ? failure : 200 };
+    });
+    harness.render().button.props.onClick();
+    await flushLogout();
+    const { button, alert } = harness.render();
+    assert.deepEqual(harness.events, ["fetch"]);
+    assert.equal(harness.cacheNames.size, 2);
+    assert.equal(harness.outbox.length, 1);
+    assert.equal(button.props.disabled, false);
+    assert.equal(button.props["aria-busy"], false);
+    assert.equal(alert.props.role, "alert");
+    assert.equal(button.props["aria-describedby"], alert.props.id);
+    assert.match(alert.props.children, /로그아웃을 확인하지 못했습니다.*다시 시도/);
+    assert.equal(button.props.children[1], "로그아웃 다시 시도");
+    fail = false;
+    button.props.onClick();
+    assert.equal(harness.render().alert, null, "retry clears stale feedback");
+    await flushLogout();
+    assert.deepEqual(harness.events, ["fetch", "fetch", "CLEAR_APP_CACHE", "delete:rhojoonviet-shell-test", "navigate:/login"]);
+  }
+});
+
+test("logout UI blocks same-tick and delayed repeated clicks through cache cleanup", async () => {
+  let respond;
+  let finishClearing;
+  const response = new Promise((resolve) => { respond = resolve; });
+  const clearGate = new Promise((resolve) => { finishClearing = resolve; });
+  const harness = createLogoutHarness(() => response, { clearGate });
+  const initialClick = harness.render().button.props.onClick;
+  initialClick();
+  initialClick();
+  harness.render().button.props.onClick();
+  await flushLogout();
+  assert.deepEqual(harness.events, ["fetch"]);
+  assert.equal(harness.render().button.props["aria-busy"], true);
+  assert.equal(harness.cacheNames.size, 2);
+  respond({ ok: true });
+  await flushLogout();
+  initialClick();
+  assert.deepEqual(harness.events, ["fetch", "CLEAR_APP_CACHE"]);
+  finishClearing();
+  await flushLogout();
+  assert.equal(harness.events.filter((event) => event === "fetch").length, 1);
+  assert.equal(harness.events.at(-1), "navigate:/login");
+  assert.equal(harness.outbox.length, 1);
+});
+
+test("logout UI still navigates after successful server logout if cache storage rejects", async () => {
+  const harness = createLogoutHarness(async () => ({ ok: true }), { cacheFailure: true });
+  harness.render().button.props.onClick();
+  await flushLogout();
+  assert.deepEqual(harness.events, ["fetch", "CLEAR_APP_CACHE", "navigate:/login"]);
+  assert.equal(harness.render().alert, null);
+  assert.equal(harness.outbox.length, 1);
+});
+
+function createMonthlyQueryHarness(fetchResponse) {
+  const hooks = [];
+  let index = 0;
+  let options;
+  const effects = [];
+  const timers = new Map();
+  let nextTimer = 0;
+  const requests = [];
+  const events = new Map();
+  const sameDeps = (left, right) => left && right && left.length === right.length && left.every((value, offset) => value === right[offset]);
+  const context = vm.createContext({
+    exports: {}, AbortController,
+    setTimeout: (callback) => { const id = ++nextTimer; timers.set(id, callback); return id; },
+    clearTimeout: (id) => timers.delete(id),
+    fetch: (url, settings) => { requests.push({ url, signal: settings.signal }); return fetchResponse(url, settings, requests.length); },
+    window: { addEventListener: (name, handler) => events.set(name, handler), removeEventListener: (name, handler) => { if (events.get(name) === handler) events.delete(name); } },
+  });
+  const react = {
+    useState: (initial) => {
+      const slot = index++;
+      if (!(slot in hooks)) hooks[slot] = typeof initial === "function" ? initial() : initial;
+      return [hooks[slot], (value) => { hooks[slot] = typeof value === "function" ? value(hooks[slot]) : value; }];
+    },
+    useRef: (initial) => { const slot = index++; if (!(slot in hooks)) hooks[slot] = { current: initial }; return hooks[slot]; },
+    useCallback: (callback, deps) => {
+      const slot = index++;
+      if (!sameDeps(hooks[slot]?.deps, deps)) hooks[slot] = { deps, callback };
+      return hooks[slot].callback;
+    },
+    useEffect: (callback, deps) => {
+      const slot = index++;
+      if (!sameDeps(hooks[slot]?.deps, deps)) effects.push(() => { hooks[slot]?.cleanup?.(); hooks[slot] = { deps, cleanup: callback() }; });
+    },
+  };
+  const compile = (file) => ts.transpileModule(fs.readFileSync(path.join(rootDir, file), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: file,
+  }).outputText;
+  vm.runInContext(`(function () { ${compile("lib/client/response-cache.ts")} })()`, context);
+  const cache = context.exports;
+  context.exports = {};
+  context.require = (request) => {
+    if (request === "react") return react;
+    if (request === "@/components/pwa/pwa-provider") return { TRANSACTIONS_SYNCED_EVENT: "synthetic-transactions-synced" };
+    if (request === "@/lib/client/response-cache") return cache;
+    if (request === "@/lib/client/transaction-cache") return transactionCache;
+    throw new Error(`Unexpected monthly query import: ${request}`);
+  };
+  vm.runInContext(`(function () { ${compile("lib/client/transaction-cache.ts")} })()`, context);
+  const transactionCache = context.exports;
+  context.exports = {};
+  vm.runInContext(`(function () { ${compile("components/transactions/use-monthly-transactions.ts")} })()`, context);
+  const render = (next = options) => {
+    options = next;
+    index = 0;
+    const query = context.exports.useMonthlyTransactions(options);
+    effects.splice(0).forEach((effect) => effect());
+    return query;
+  };
+  return { render, requests, cache, timers, expire: () => [...timers.values()].forEach((callback) => callback()),
+    sync: () => events.get("synthetic-transactions-synced")?.(),
+    unmount: () => hooks.forEach((hook) => hook?.cleanup?.()),
+  };
+}
+
+const analyticsQueryOptions = (month = "2026-10") => ({ url: `/api/transactions/analytics?from=${month}-01&to=${month}-28`, errorMessage: "분석 조회 실패", requestTimeoutMs: 15_000, retainPreviousData: true });
+const monthlyPayload = (transactions = [], supabaseConfigured = true) => ({ transactions, supabaseConfigured });
+const monthlyResponse = (data, status = 200) => ({ ok: status === 200, status, json: async () => data });
+const monthlyTransaction = { id: "synthetic-u02", spentDate: "2026-10-01", category: "식비", amountVnd: "12345", amountKrw: "679", inputCurrency: "VND", vndToKrw: "0.055", memo: "U02 합성 항목" };
+
+test("monthly query distinguishes loading, HTTP status even with invalid JSON, network, timeout and retry", async () => {
+  for (const kind of ["unauthorized", "unavailable", "network", "timeout", "request"]) {
+    let failing = true;
+    const harness = createMonthlyQueryHarness(async (_url, { signal }) => {
+      if (!failing) return monthlyResponse(monthlyPayload());
+      if (kind === "timeout") return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+      if (kind === "network") throw new Error("Synthetic connection lost");
+      if (kind === "request") return monthlyResponse({ error: "Synthetic server error" }, 500);
+      return { ok: false, status: kind === "unauthorized" ? 401 : 503, json: async () => { throw new Error("Synthetic HTML response"); } };
+    });
+    let query = harness.render(analyticsQueryOptions());
+    assert.equal(query.loading, true);
+    assert.equal(query.hasData, false);
+    await flushLogout();
+    if (kind === "timeout") { harness.expire(); await flushLogout(); }
+    query = harness.render();
+    assert.equal(query.loading, false, kind);
+    assert.equal(query.refreshing, false, kind);
+    assert.equal(query.hasData, false, kind);
+    assert.equal(query.errorKind, kind);
+    assert.equal(harness.timers.size, 0);
+    failing = false;
+    await query.retry();
+    query = harness.render();
+    assert.equal(query.hasData, true, "successful empty data is distinct from failure");
+    assert.equal(query.errorKind, null);
+    assert.equal(query.transactions.length, 0);
+    harness.unmount();
+  }
+});
+
+test("monthly query retains only same-month confirmed data, merges retries and clears monthly caches on 401", async () => {
+  let mode = "success";
+  let resolveRetry;
+  const harness = createMonthlyQueryHarness(async () => {
+    if (mode === "pending") return new Promise((resolve) => { resolveRetry = resolve; });
+    return mode === "success" ? monthlyResponse(monthlyPayload([monthlyTransaction])) : monthlyResponse({ error: "Synthetic failure" }, mode === "401" ? 401 : 503);
+  });
+  harness.render(analyticsQueryOptions());
+  await flushLogout();
+  let query = harness.render();
+  assert.equal(query.transactions[0].amountVnd, "12345");
+  mode = "503";
+  harness.cache.deleteCachedResponses(() => true);
+  await query.reload();
+  query = harness.render();
+  assert.equal(query.errorKind, "unavailable");
+  assert.equal(query.hasData, true, "invalidation does not turn a same-month confirmed result into zero");
+  assert.equal(query.transactions[0].id, monthlyTransaction.id);
+  mode = "pending";
+  const retry = query.retry();
+  const duplicate = query.retry();
+  await flushLogout();
+  assert.equal(harness.requests.length, 3);
+  assert.equal(harness.render().refreshing, true);
+  resolveRetry(monthlyResponse(monthlyPayload([monthlyTransaction])));
+  await Promise.all([retry, duplicate]);
+  harness.cache.setCachedResponse("/api/transactions/analytics?another-month", monthlyPayload([monthlyTransaction]));
+  harness.cache.setCachedResponse("/api/transactions/calendar?month=2026-09", monthlyPayload([monthlyTransaction]));
+  harness.cache.setCachedResponse("/api/exchange-rate", { unrelated: true });
+  mode = "401";
+  await harness.render().reload();
+  query = harness.render();
+  assert.equal(query.hasData, false);
+  assert.equal(query.transactions.length, 0);
+  assert.equal(query.errorKind, "unauthorized");
+  assert.equal(harness.cache.getCachedResponse("/api/transactions/analytics?another-month"), undefined);
+  assert.equal(harness.cache.getCachedResponse("/api/transactions/calendar?month=2026-09"), undefined);
+  assert.equal(harness.cache.getCachedResponse("/api/exchange-rate").data.unrelated, true);
+  harness.render(analyticsQueryOptions("2026-09"));
+  await flushLogout();
+  assert.equal(harness.render().hasData, false, "previous month cannot leak into the requested month");
+  harness.unmount();
+});
+
+test("monthly force reload and sync supersede older requests; month change and unmount cancel work", async () => {
+  const pending = [];
+  const harness = createMonthlyQueryHarness((_url, { signal }) => new Promise((resolve) => pending.push({ signal, resolve })));
+  harness.render(analyticsQueryOptions());
+  await flushLogout();
+  const forced = harness.render().reload();
+  await flushLogout();
+  assert.equal(pending[0].signal.aborted, true);
+  assert.equal(pending.length, 2, "mutation reload must not merge with pre-mutation read");
+  pending[1].resolve(monthlyResponse(monthlyPayload([monthlyTransaction])));
+  await forced;
+  pending[0].resolve(monthlyResponse(monthlyPayload()));
+  await flushLogout();
+  assert.equal(harness.render().transactions.length, 1, "late old snapshot cannot overwrite the new result");
+  harness.sync();
+  await flushLogout();
+  const oldMonth = pending.at(-1);
+  harness.render(analyticsQueryOptions("2026-09"));
+  await flushLogout();
+  assert.equal(oldMonth.signal.aborted, true);
+  assert.equal(harness.render().hasData, false);
+  oldMonth.resolve(monthlyResponse(monthlyPayload([monthlyTransaction])));
+  await flushLogout();
+  assert.equal(harness.render().hasData, false);
+  harness.unmount();
+  assert.equal(pending.at(-1).signal.aborted, true);
+  pending.at(-1).resolve(monthlyResponse(monthlyPayload()));
+  await flushLogout();
+  assert.equal(harness.timers.size, 0);
+});
+
+test("monthly legacy calendar defaults and nonconfigured responses remain distinct from errors", async () => {
+  let fail = false;
+  const harness = createMonthlyQueryHarness(async () => fail ? monthlyResponse({ error: "failure" }, 503) : monthlyResponse(monthlyPayload([], false)));
+  const options = { url: "/api/transactions/calendar?month=2026-10", errorMessage: "calendar failure" };
+  harness.render(options);
+  await flushLogout();
+  let query = harness.render();
+  assert.equal(query.hasData, true);
+  assert.equal(query.supabaseConfigured, false);
+  assert.equal(query.errorKind, null);
+  fail = true;
+  harness.cache.deleteCachedResponses(() => true);
+  await query.reload();
+  query = harness.render();
+  assert.equal(query.hasData, false);
+  assert.equal(query.errorKind, "unavailable");
+  assert.equal(harness.timers.size, 0, "calendar does not opt into the analytics timeout");
+  harness.unmount();
+});
+
+function renderAnalyticsForQuery(query, editingTransaction = null) {
+  let stateIndex = 0;
+  const context = vm.createContext({ exports: {}, require: (request) => {
+    if (request === "react") return { useState: (initial) => { const index = stateIndex++; return [index === 1 ? "VND" : typeof initial === "function" ? initial() : initial, () => {}]; }, useMemo: (fn) => fn() };
+    if (request === "react/jsx-runtime") return require(request);
+    if (request === "lucide-react") return { ChevronLeft: "svg", ChevronRight: "svg" };
+    if (request.includes("use-monthly-transactions")) return { useMonthlyTransactions: () => query };
+    if (request.includes("use-transaction-edit")) return { useTransactionEdit: () => ({ editingTransaction, openEdit: () => {} }) };
+    if (request.includes("transaction-edit-sheet")) return { TransactionEditSheet: "EditSheet" };
+    if (request.includes("currency-toggle")) return { CurrencyToggle: "CurrencyToggle" };
+    if (request.includes("status-message")) return { StatusMessage: "StatusMessage" };
+    if (request === "@/lib/calendar/date") return { ...requireProject("lib/calendar/date.ts"), getCurrentMonthValue: () => "2026-10" };
+    return requireProject(request.slice(2));
+  } });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8"), {
+    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "analytics-view.tsx",
+  }).outputText, context);
+  const root = context.exports.AnalyticsView();
+  const nodes = [];
+  const collect = (node) => {
+    if (Array.isArray(node)) return node.forEach(collect);
+    if (node === null || node === undefined || typeof node === "boolean") return;
+    nodes.push(node);
+    if (typeof node.type === "function") collect(node.type(node.props));
+    else if (node.props) collect(node.props.children);
+  };
+  collect(root);
+  return { root, nodes, text: nodes.filter((node) => typeof node === "string" || typeof node === "number").join(" ") };
+}
+
+test("analytics UI shows zero only for confirmed empty results and labels retained data with safe editing", () => {
+  const base = { loading: false, refreshing: false, hasData: false, supabaseConfigured: true, transactions: [], error: "", errorKind: null, retry: () => {} };
+  for (const query of [{ ...base, loading: true }, { ...base, error: "failure", errorKind: "unauthorized" }, { ...base, error: "failure", errorKind: "unavailable" }, { ...base, error: "failure", errorKind: "timeout" }, { ...base, error: "failure", errorKind: "network" }, { ...base, hasData: true, supabaseConfigured: false }]) {
+    const view = renderAnalyticsForQuery(query);
+    assert.equal(view.nodes.filter((node) => node.type === "section").length, 0);
+    assert.equal(view.nodes.some((node) => node.type === "EditSheet"), false);
+    assert.equal(view.text.includes("0 VND"), false);
+    assert.equal(view.text.includes("소비 데이터가 없습니다"), false);
+  }
+  const empty = renderAnalyticsForQuery({ ...base, hasData: true });
+  assert.match(empty.text, /0 VND/);
+  assert.match(empty.text, /소비 데이터가 없습니다/);
+  const previousQuery = { ...base, hasData: true, transactions: [monthlyTransaction], error: "failure", errorKind: "unavailable" };
+  const previous = renderAnalyticsForQuery(previousQuery);
+  assert.match(previous.text, /이전 조회 결과/);
+  assert.match(previous.text, /12,345 VND/);
+  const detail = previous.nodes.find((node) => node.type === "button" && node.props.children?.[0]?.props?.children?.[0]?.props?.children === "2026-10-01");
+  assert.equal(detail.props.disabled, true);
+  assert.equal(previous.nodes.some((node) => node.type === "EditSheet"), false);
+  assert.equal(renderAnalyticsForQuery(previousQuery, monthlyTransaction).nodes.some((node) => node.type === "EditSheet"), true, "keep an already open sheet mounted during non-auth failures");
+  assert.equal(renderAnalyticsForQuery({ ...base, hasData: true, refreshing: true, transactions: [monthlyTransaction] }, monthlyTransaction).nodes.some((node) => node.type === "EditSheet"), true, "background revalidation must preserve unsaved form state");
+  assert.equal(renderAnalyticsForQuery({ ...base, error: "failure", errorKind: "unauthorized" }, monthlyTransaction).nodes.some((node) => node.type === "EditSheet"), false);
+  const configuredTimeout = renderAnalyticsForQuery({ ...base, hasData: true, supabaseConfigured: false, error: "failure", errorKind: "timeout" });
+  assert.match(configuredTimeout.text, /응답이 늦어/);
+  const fresh = renderAnalyticsForQuery({ ...base, hasData: true, transactions: [monthlyTransaction] }, monthlyTransaction);
+  assert.equal(fresh.nodes.some((node) => node.type === "EditSheet"), true);
+  assert.equal(renderAnalyticsForQuery({ ...base, hasData: true, transactions: [monthlyTransaction] }, { ...monthlyTransaction, spentDate: "2026-09-01" }).nodes.some((node) => node.type === "EditSheet"), false, "an old-month sheet cannot appear under the newly selected month");
+});
+
+test("login next preserves app tabs and inert query data with an idempotent same-origin result", () => {
+  const { normalizeLoginNextPath } = requireProject("lib/auth/login-next.ts");
+  const allowed = ["/", ...["calendar", "analytics", "calculator", "electric", "database", "spending"].map((tab) => `/?tab=${tab}`),
+    "/?tab=database&memo=100%25#entries", "/?tab=analytics&return=https%3A%2F%2Fevil.invalid", "/?memo=%2F%2Fexample.invalid", "/?memo=한글#항목", "/?memo=%ED%95%9C%EA%B8%80", "/?memo=%25AB", "/?memo=a%20b"];
+  for (const candidate of allowed) {
+    const normalized = normalizeLoginNextPath(candidate);
+    assert.equal(normalized, new URL(candidate, "https://app.example").pathname + new URL(candidate, "https://app.example").search + new URL(candidate, "https://app.example").hash);
+    assert.equal(normalizeLoginNextPath(normalized), normalized);
+    for (const origin of ["https://app.example", "http://127.0.0.1:3335"]) assert.equal(new URL(normalized, origin).origin, origin);
+  }
+  assert.equal(normalizeLoginNextPath(["/?tab=analytics", "/\\evil.invalid"]), "/?tab=analytics");
+  assert.equal(normalizeLoginNextPath(["/\\evil.invalid", "/?tab=analytics"]), "/");
+});
+
+test("login next blocks external login API dot-path encoded control and bounded decoding bypasses", () => {
+  const { normalizeLoginNextPath } = requireProject("lib/auth/login-next.ts");
+  const rejected = [null, undefined, {}, [], 123, "", " ", " /?tab=database", "https://app.example/?tab=database", "https://evil.invalid", "javascript:alert(1)", "//evil.invalid", "///evil.invalid", "/\\evil.invalid", "\\evil.invalid", "/login", "/login/", "/login?next=/", "/LOGIN", "/api/login", "/private", "/a/..", "/login/..", "/a/../?tab=analytics", "/./?tab=analytics", "/%2e/", "/%2e%2e/", "/%2flogin", "/%6cogin", "/%3ftab=database", "/%23database", "/?tab=analytics&q=%5c", "/?tab=analytics&q=%255C", "/?tab=analytics&q=%5%63"];
+  for (const candidate of rejected) assert.equal(normalizeLoginNextPath(candidate), "/", String(candidate));
+  for (const code of [...Array.from({ length: 32 }, (_, i) => i), ...Array.from({ length: 33 }, (_, i) => i + 127)]) {
+    const character = String.fromCharCode(code);
+    const encoded = encodeURIComponent(character);
+    for (const fragment of [character, encoded, encoded.replaceAll("%", "%25")]) assert.equal(normalizeLoginNextPath(`/?tab=database&q=${fragment}`), "/", `control ${code}`);
+  }
+  let nested = "%5c";
+  for (let level = 0; level < 12; level++) {
+    assert.equal(normalizeLoginNextPath(`/?tab=database&q=${nested}`), "/");
+    nested = nested.replaceAll("%", "%25");
+  }
+  const boundary = "/?q=" + "a".repeat(4092);
+  assert.equal(normalizeLoginNextPath(boundary), boundary);
+  assert.equal(normalizeLoginNextPath(boundary + "a"), "/");
+  assert.equal(normalizeLoginNextPath("/?q=" + "한".repeat(1000)), "/", "serialized length also obeys the cap");
+});
+
+function createLoginNextModule(file, imports, globals = {}) {
+  const context = vm.createContext({ exports: {}, URL, ...globals, require: (name) => {
+    if (name === "@/lib/auth/login-next") return requireProject("lib/auth/login-next.ts");
+    if (name === "react/jsx-runtime") return require(name);
+    if (name in imports) return imports[name];
+    throw new Error(`Unexpected login next import: ${name}`);
+  } });
+  const compiled = ts.transpileModule(fs.readFileSync(path.join(rootDir, file), "utf8"), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: file });
+  vm.runInContext(compiled.outputText, context);
+  return context.exports;
+}
+
+test("login page and successful client navigation share the same normalization contract", async () => {
+  const { normalizeLoginNextPath } = requireProject("lib/auth/login-next.ts");
+  const page = createLoginNextModule("app/login/page.tsx", { "@/app/login/login-form": { LoginForm: "LoginForm" } });
+  for (const candidate of ["/?tab=analytics", "/?tab=database&memo=100%25#entries", "/\\evil.invalid", "/?q=%255c", "/login?next=/", ["/?tab=electric", "//evil.invalid"]]) {
+    const rendered = await page.default({ searchParams: Promise.resolve({ next: candidate }) });
+    const expected = normalizeLoginNextPath(candidate);
+    assert.equal(rendered.props.nextPath, expected);
+    const hooks = [];
+    let index = 0;
+    const assigned = [];
+    let succeeds = true;
+    const client = createLoginNextModule("app/login/login-form.tsx", {
+      react: { useState: (initial) => { const slot = index++; if (!(slot in hooks)) hooks[slot] = initial; return [hooks[slot], (next) => { hooks[slot] = next; }]; } },
+      "lucide-react": { LockKeyhole: "svg" }, "@/components/ui/action-button": { ActionButton: "button" }, "@/components/ui/status-message": { StatusMessage: "div" },
+    }, { window: { location: { assign: (target) => assigned.push(target) } }, fetch: async () => ({ ok: succeeds, json: async () => succeeds ? { ok: true } : { error: "Synthetic login failure" } }) });
+    const render = (nextPath) => { index = 0; return client.LoginForm({ configError: false, nextPath }).props.children.props.children; };
+    render(rendered.props.nextPath).props.children[1].props.children[1].props.onChange({ target: { value: "synthetic-test-password" } });
+    await render(rendered.props.nextPath).props.onSubmit({ preventDefault() {} });
+    assert.deepEqual(assigned, [expected]);
+    await render("/\\evil.invalid").props.onSubmit({ preventDefault() {} });
+    assert.equal(assigned.at(-1), "/", "client revalidates even a tampered prop");
+    succeeds = false;
+    const count = assigned.length;
+    await render(rendered.props.nextPath).props.onSubmit({ preventDefault() {} });
+    assert.equal(assigned.length, count, "failed login never navigates");
+  }
+});
+
+test("proxy generates only normalized app next paths and keeps protected API failures unchanged", async () => {
+  const handler = createLoginNextModule("proxy.ts", {
+    "next/server": { NextResponse: { next: () => ({ kind: "next" }), redirect: (url) => ({ location: url.toString() }), json: (body, options) => ({ body, ...options }) } },
+    "@/lib/auth/session": { SESSION_COOKIE_NAME: "synthetic", validateSessionToken: async () => false },
+  }, { process: { env: { NODE_ENV: "production", APP_ACCESS_PASSWORD: "synthetic", APP_SESSION_SECRET: "synthetic" } } });
+  for (const [path, expected] of [["/?tab=database&memo=100%25", "/?tab=database&memo=100%25"], ["/private?tab=analytics", "/"]]) {
+    const nextUrl = new URL(path, "https://app.example");
+    nextUrl.clone = () => new URL(nextUrl);
+    const response = await handler.proxy({ nextUrl, cookies: { get: () => undefined } });
+    const login = new URL(response.location);
+    assert.equal(login.origin, "https://app.example");
+    assert.equal(login.pathname, "/login");
+    assert.equal(login.searchParams.get("next"), expected);
+  }
+  const response = await handler.proxy({ nextUrl: new URL("https://app.example/api/transactions"), cookies: { get: () => undefined } });
+  assert.equal(response.status, 401);
+  assert.equal(response.headers["Cache-Control"], "no-store");
+});
 
 (async () => {
   for (const { name, run } of tests) {

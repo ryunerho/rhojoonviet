@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { SESSION_COOKIE_NAME, validateSessionToken } from "@/lib/auth/session";
+import { normalizeLoginNextPath } from "@/lib/auth/login-next";
 
 export async function proxy(request: NextRequest) {
   const password = process.env.APP_ACCESS_PASSWORD;
@@ -40,7 +41,7 @@ export async function proxy(request: NextRequest) {
   const loginUrl = request.nextUrl.clone();
   loginUrl.pathname = "/login";
   loginUrl.search = "";
-  loginUrl.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
+  loginUrl.searchParams.set("next", normalizeLoginNextPath(`${pathname}${request.nextUrl.search}`));
 
   return NextResponse.redirect(loginUrl);
 }
