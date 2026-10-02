@@ -71,6 +71,7 @@ export function CalendarQuickAddSheet({
       <div
         ref={dialogRef}
         role="dialog"
+        data-pull-refresh-busy={saving}
         aria-modal="true"
         aria-labelledby="calendar-quick-add-title"
         className={[

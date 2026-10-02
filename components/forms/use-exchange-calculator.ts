@@ -149,6 +149,9 @@ export function useExchangeCalculator() {
 
   return {
     activeCurrency,
+    hasRefreshDraft: Boolean(formattedAmountVnd || formattedAmountUsd || formattedAmountKrw || fxAmountVnd
+      || currentRate !== (quote ? formatRatePerHundredVnd(quote.vndToKrw) : "")
+      || expectedRate !== (quote ? formatExpectedRatePerHundredVnd(formatRatePerHundredVnd(quote.vndToKrw)) : "")),
     currentRate,
     displayUsdRate,
     displayVndRate,

@@ -259,7 +259,7 @@ export function ElectricView() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-pull-refresh-draft={Boolean(meterValue || editingReadingId || pendingReplacement || readingDate !== today())} data-pull-refresh-busy={saving || Boolean(mutatingId)}>
       <form className="space-y-4" onSubmit={handleSave}>
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
           <label className="block w-full min-w-0">

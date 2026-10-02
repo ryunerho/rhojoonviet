@@ -28,6 +28,7 @@ export function ExchangeCalculator() {
 
   const {
     activeCurrency,
+    hasRefreshDraft,
     currentRate,
     displayUsdRate,
     displayVndRate,
@@ -59,7 +60,7 @@ export function ExchangeCalculator() {
       : "KRW 환차익/손";
 
   return (
-    <div className="w-full min-w-0 space-y-5">
+    <div className="w-full min-w-0 space-y-5" data-pull-refresh-draft={hasRefreshDraft}>
       <fieldset className="space-y-4">
         <legend className="text-sm font-semibold text-slate-900">환율 계산</legend>
 

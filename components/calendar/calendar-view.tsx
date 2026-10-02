@@ -257,7 +257,7 @@ export function CalendarView() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-pull-refresh-draft={Boolean(quickAddDate || transactionEdit.editingTransaction)} data-pull-refresh-busy={transactionEdit.saving || transactionEdit.deleting}>
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
         <div className="mb-4 flex items-center justify-between">
           <button

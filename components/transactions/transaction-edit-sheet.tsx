@@ -111,6 +111,7 @@ export function TransactionEditSheet({
       <div
         ref={dialogRef}
         role="dialog"
+        data-pull-refresh-busy={saving || deleting}
         aria-modal="true"
         aria-labelledby="transaction-edit-title"
         className="flex max-h-[calc(100%-2rem)] min-h-0 w-full flex-col overflow-hidden rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl"

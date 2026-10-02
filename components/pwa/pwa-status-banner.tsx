@@ -16,6 +16,7 @@ export function PwaStatusBanner() {
   return (
     <div
       role="status"
+      data-pull-refresh-busy={syncing}
       className="mb-4 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-800"
     >
       <CloudOff className="mt-0.5 h-4 w-4 shrink-0" />

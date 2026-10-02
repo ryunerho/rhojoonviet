@@ -340,7 +340,9 @@ export function DatabaseView() {
   }
 
   return (
-    <div className="space-y-5 text-sm text-slate-700">
+    <div className="space-y-5 text-sm text-slate-700"
+      data-pull-refresh-draft={Boolean(file || preview || searchQuery || transactionEdit.editingTransaction || scope !== "all" || from !== firstDayOfMonth() || to !== today())}
+      data-pull-refresh-busy={downloading || previewing || committing || searching || transactionEdit.saving || transactionEdit.deleting}>
       <section className="space-y-3">
         <div className="flex items-center gap-2 text-slate-950">
           <FileSpreadsheet className="h-4 w-4 text-[var(--accent-strong)]" />

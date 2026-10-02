@@ -1570,6 +1570,44 @@ test("safe methods retain authentication policy independently of origin metadata
   }
 });
 
+test("pull refresh separates horizontal/upward movement and requires a deliberate release distance", () => {
+  const { measureRefreshPull, PULL_REFRESH_THRESHOLD } = requireProject("lib/pwa/pull-refresh.ts");
+  assert.equal(measureRefreshPull(0, 5).distance, 0);
+  assert.equal(measureRefreshPull(50, 30).cancelled, true);
+  assert.equal(measureRefreshPull(0, -20).cancelled, true);
+  assert.ok(measureRefreshPull(3, 100).distance < PULL_REFRESH_THRESHOLD);
+  assert.ok(measureRefreshPull(3, 150).distance >= PULL_REFRESH_THRESHOLD);
+  assert.equal(measureRefreshPull(0, 1000).distance, 96);
+});
+
+test("pull refresh keeps screen and drafts on offline, busy, failed and cancelled refreshes", async () => {
+  const { refreshPageSafely } = requireProject("lib/pwa/pull-refresh.ts");
+  let probes = 0, reloads = 0, confirms = 0;
+  const deps = { online: () => true, busy: () => false, dirty: () => false, confirmDiscard: () => { confirms++; return false; }, probe: async () => { probes++; return true; }, reload: () => { reloads++; } };
+  assert.equal(await refreshPageSafely({ ...deps, online: () => false }), "offline");
+  assert.equal(await refreshPageSafely({ ...deps, busy: () => true }), "busy");
+  assert.equal(probes, 0);
+  assert.equal(await refreshPageSafely({ ...deps, probe: async () => false }), "error");
+  assert.equal(await refreshPageSafely({ ...deps, probe: async () => { throw new Error("network"); } }), "error");
+  assert.equal(await refreshPageSafely({ ...deps, dirty: () => true }), "cancelled");
+  assert.equal(reloads, 0); assert.equal(confirms, 1);
+  assert.equal(await refreshPageSafely(deps), "reloading");
+  assert.equal(reloads, 1);
+  assert.equal(await refreshPageSafely({ ...deps, dirty: () => true, confirmDiscard: () => true }), "reloading");
+  assert.equal(reloads, 2);
+});
+
+test("pull refresh rechecks edits, saving and connectivity begun during its network probe", async () => {
+  const { refreshPageSafely } = requireProject("lib/pwa/pull-refresh.ts");
+  let reloads = 0;
+  for (const next of ["offline", "busy", "dirty"]) {
+    let checked = false;
+    const outcome = await refreshPageSafely({ online: () => !(checked && next === "offline"), busy: () => checked && next === "busy", dirty: () => checked && next === "dirty", confirmDiscard: () => false, probe: async () => { checked = true; return true; }, reload: () => { reloads++; } });
+    assert.equal(outcome, next === "dirty" ? "cancelled" : next);
+  }
+  assert.equal(reloads, 0);
+});
+
 (async () => {
   for (const { name, run } of tests) {
     await run();

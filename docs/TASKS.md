@@ -266,3 +266,17 @@
 - 사용자가 S10 커밋·푸시·운영 배포를 명시 승인했다. proxy/helper·domain/route 회귀 스크립트 4개와 S10 작업 기록만 선택해 반영한다. 기존 준비 문서·로컬 검증 설정·artifacts·운영 env·DB/권한/비밀값은 보존한다.
 - main push의 Git 자동 배포만 사용하고 동일 SHA를 CLI로 중복 배포하지 않는다. 최종 격리 검증과 원격 main·해당 CI·Vercel production SHA/별칭, 운영 HTTPS의 정상 같은 출처·Origin 없는 호환 호출 및 외부 Origin/Fetch Metadata 거부를 확인한다.
 - 운영 검증은 비인증 보호 API와 사용자 세션 없는 logout 응답만 확인한다. 운영 비밀번호 로그인·실제 소비/전기/Excel 저장·환율 로그 변경을 수행하지 않는다. 실제 iPhone/Safari/설치형 PWA는 미검증으로 유지한다. 결과는 artifacts/release-s10-20261002/RELEASE_RESULT_KO.md에 기록한다.
+
+### PWA: 당겨서 새로고침 (2026-10-02, 로컬 구현·미배포)
+
+- 사용자가 iPhone Safari·설치형 PWA용 새로고침을 요청했다. 바깥 화면 최상단에서 한 손가락으로 충분히 아래로 당긴 뒤 놓으면 같은 URL을 전체 재로드한다. 당기는 중/놓기/로딩 상태를 표시한다. 최초 8px 방향 판단, 저항 0.45, 표시 거리 64px(원시 거리 약143px)을 기준으로 하며 일반 위·가로·중첩 스크롤과 입력·키보드·모달은 제외한다.
+- 온라인 HTML 사전 GET을 no-store·동일 출처 자격증명·redirect:error·10초 제한으로 확인한 후 재로드한다. 오프라인/실패는 현재 화면을 보존하며 재시도할 수 있다. 요청 전후에 저장·삭제·Excel 처리·PWA 동기화와 입력 상태를 확인한다. 방문한 숨겨진 탭까지 미저장 소비·전기·계산·파일·DB 기간/검색 입력을 확인하고 native 확인에서 취소하면 보존한다. 확인하면 입력을 버리고 전체 재로드하므로 일시적인 화면 선택/메모리 상태는 초기화될 수 있다. localStorage/IndexedDB를 삭제하지 않는다.
+- 전체 npm run verify:isolated exit0: lint 오류0·기존 artifact 경고3, domain44, SW 문법, build·TypeScript, 인증 구성, Origin HTTP47/API11 통과. 390/430/1280px fresh Edge 실제 CDP touch 검사64 통과·외부 요청0·페이지 예외0. 합성 API 데이터 검사는 worker 우회를 명시하며 10,000→60,000 갱신을 확인했다. 별도 실제 활성 worker 재로드는 인증/탭 URL/localStorage만 확인하며 최신 운영 자료 검증으로 확대하지 않는다. 390px 로딩 screenshot을 시각 검토했다.
+- 첫 격리 빌드는 sandbox 폰트 네트워크 제한으로 실패해 같은 격리 명령을 네트워크 허용 환경에서 재실행했다. 초기 브라우저 fixture의 짧은 화면 스크롤 전제·worker API interception·숨겨진 입력 선택자·너비별 dialog 응답 초기화 오류는 수정해 재검사했고 실패 로그도 보존한다. 실행 연결 두 차례 단절은 복구됐고 최종 검증을 완료했다.
+- 시작 baseline1708파일, 기존 미커밋 준비 문서/설정·운영 env·Vercel 연결·S10 HEAD b43ab9553f2b00540e97ce2d1a584df7e6d2abc5·빈 staging을 보존한다. 의존성·DB·인증·보안·자격증명 변경 없음. 사용자가 전달한 S10 Safari/PWA 실기기 PASS와 이번 기능의 미실행 실기기 QA는 구분한다. 새 commit/push/배포는 승인 범위 밖이며 실행하지 않았다. 근거는 artifacts/pull-refresh-20261002/RESULT_KO.md 및 검증·브라우저·보존 로그다.
+
+### PWA 당겨서 새로고침 운영 반영 승인 (2026-10-02)
+
+- 사용자가 검증한 담당 앱의 pull-to-refresh 변경만 커밋·푸시·운영 배포하도록 명시 승인했다. 소스/입력 보호 표식/도메인 회귀13파일과 이 작업 기록만 반영하며 기존 미커밋 준비 문서·설정·artifacts·DB·인증·환경·자격증명을 보존한다.
+- 직전 동일 소스의 격리 lint/domain44/build·TypeScript/인증/SW/Origin47/API11 및 fresh Edge64 검사가 통과했다. 실제 iPhone Safari·설치형 PWA는 사용자가 운영 배포 후 검사할 예정이며 이 배포의 완료 검증으로 표시하지 않는다.
+- main push에 의한 Git 자동 배포 하나만 사용하며 별도 CLI 중복 배포는 하지 않는다. 원격 main/필수 Quality CI/Vercel production SHA·별칭/비인증 운영 smoke를 확인한다. 결과는 artifacts/release-pull-refresh-20261002/RELEASE_RESULT_KO.md에 기록한다.
