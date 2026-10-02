@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "verify:isolated": "node scripts/verify-isolated.mjs",
     "test": "npm run test:domain && npm run test:pwa && npm run build && npm run test:auth-config && npm run test:routes",
     "test:auth-config": "node scripts/auth-config-smoke-test.mjs",
     "test:domain": "node scripts/domain-smoke-test.cjs",

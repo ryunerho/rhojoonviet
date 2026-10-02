@@ -115,6 +115,28 @@
 - 소비 입력과 소비 수정의 VND/KRW 필드에서 Tab을 누르면 메모에 바로 포커스
 - 카테고리·소비일자 직접 선택과 Shift+Tab 역방향 이동 유지
 
+## 이전 준비 — 별도 완료 판정
+
+### Task 14: PC 이전 준비·백업·개발 맥락 인수인계 (2026-09-25)
+
+- 원본 보존, Source/Backups 준비, 암호화 비밀정보와 격리 검증을 사용자 승인.
+- 소스/.git 해시 대조·bundle·fsck와 npm ci/lint/test 통과. 앱 코드 변경 없음.
+- 외장 하드/다른 PC 복사는 사용자가 나중에 직접 진행.
+- 전체 DB 스냅샷/복원, outbox, 비밀정보 복구, 외부 사본·새 PC 검증은 HANDOFF/manifest의 개별 상태 확인.
+- 문서 생성만으로 전체 이전 완료라 하지 않는다. commit/push·배포·운영 DB 변경은 승인되지 않음.
+
+## Source에서 개발·운영 관리
+
+### Task 15: Source 운영 연결과 검증 환경 준비 (2026-09-28, 완료)
+
+- 사용자가 이 대화에서 운영 연결·배포·DB 변경·commit/push까지 관리하도록 요청했다. Task 14의 승인 범위는 당시 기록으로 보존한다.
+- Source의 Git 원격·작성자·push dry-run, Vercel 연결, Supabase 연결과 migration 이력 대조를 수행한다.
+- 기존 로컬 환경변수를 비밀값 출력 없이 복구하고 service role 읽기·익명 차단을 확인한다.
+- 운영 설정이 있는 Source에서도 `npm run verify:isolated`로 lint/test/build를 실행할 수 있게 한다.
+- 최신 결과와 DB 전체 백업 등 남은 조건은 `docs/OPERATIONS.md`에 기록한다.
+- 앱 기능·UI/UX·의존성·운영 데이터·기존 인수인계 문서는 보존한다. 이 준비 작업 자체의 배포·commit/push는 수행하지 않는다.
+- 완료 검증: Git push dry-run, Supabase 3테이블 읽기·익명 차단, migration 8개 이력 일치, `npm run verify:isolated`(lint/test/build) 통과. DB 전체 백업·격리 복원 및 이전 관련 미완료 항목은 Task 14와 OPERATIONS에서 계속 관리한다.
+
 ### Task 16: 전기·달력 수정 저장 완료 팝업 통일 (2026-09-28, 완료)
 
 - 전기 신규 저장·수정 저장 및 달력 소비 수정 저장에 기존 달력 신규 저장과 동일한 완료 팝업을 사용한다.
@@ -296,3 +318,11 @@
 - 사용자가 최종 검증된 이번 수정의 커밋·푸시·운영 배포를 명시 승인했다. 위 피드백 수정 기록의 로컬 전용 승인 범위는 이 후속 승인으로 확장되었다. 코드12파일과 해당 작업 기록만 반영하며 기존 준비 문서/설정/환경/자격증명/DB를 보존한다.
 - 동일 소스의 격리 lint/domain45/SW/build·TypeScript/인증/Origin47/API11, fresh Edge CDP92 검사와 최종 lint가 통과했다. 실제 iPhone Safari·설치형 PWA·VoiceOver는 미실행이다.
 - main push 자동 배포 하나만 사용한다. 승인 검토가 거부하면 정확한 호출/이유를 기록하고 중단하며 승인 정책·권한·보안 설정 변경 또는 우회 경로를 사용하지 않는다. 지원되는 명시 승인 전달 절차만 공식 문서를 근거로 진단한다. 배포가 진행되면 원격 main/Quality CI/운영 SHA/읽기 전용 smoke를 확인한다. 결과: artifacts/release-pull-natural-20261002/RELEASE_RESULT_KO.md.
+
+### R01: GitHub 복구 인계와 격리 검증 공유 (2026-10-02)
+
+- 사용자가 필요한 복구 문서/검증 도구를 기존 GitHub 저장소에 commit/push하도록 승인했다. 현재 계정 접근과 필요한 키의 재발급 경로는 사용자가 확인했으며 실제 값 조회/재발급/DB 백업/복원/권한 변경은 수행하지 않는다.
+- RECOVERY에 새 PC의 clone/npm ci/verify:isolated/audit 순서, 환경변수 이름·보관 위치·승인된 재설정 순서, 미동기화 소비/초안 소실과 클라우드 데이터 경계를 기록한다. HANDOFF는 날짜별 원문으로 보존하며 현재 안내를 연결한다.
+- package.json에는 verify:isolated만 공유하고 기존 로컬 dev 바인딩 변경은 보존한다. 앱 런타임 소스/lockfile/runtime 명령/운영 설정은 기존35fdc7f와 동일하게 유지한다. Supabase CLI 캐시는 gitignore로 제외한다.
+- 실제 비밀값/사용자 데이터/로그/artifacts/로컬 백업은 커밋 대상이 아니다. 선택 범위 비밀 검사, 격리 명령의 자식 환경 검사와 깨끗한 checkout에서 문서 명령 재현을 필수 조건으로 삼는다. main push로 자동 배포되면 같은 런타임 소스/CI/운영 SHA/읽기 전용 smoke를 확인하고 별도 CLI 중복 배포는 하지 않는다.
+- 앞선 GitHub-only 조사: 새 clone/빈 npm cache/Node24.19/npm11.17에서 lint0경고/domain45/SW/build·TypeScript/auth/Origin47/API11/audit 취약점0. 실제 새OS/MFA 복구/DB migration 적용·백업 복원/실제 iPhone은 미실행이었다. 새 문서·도구 커밋의 검증은 해당 Quality CI 기록으로 구분한다.

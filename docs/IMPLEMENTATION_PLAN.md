@@ -1,5 +1,7 @@
 # 구현 계획
 
+> 2026-09-25: 아래는 기존 개선 이력이다. 현재 이전 준비는 TASKS의 Task 14와 HANDOFF를 따른다. 과거 JSON 백업/테스트 완료가 이번 전체 DB 복원·운영 QA의 증거는 아니다. 이전을 이유로 기능·의존성을 변경하지 않는다.
+
 ## 1. 현재 기준선
 
 rhojoonviet는 Next.js App Router, TypeScript, Supabase, Vercel로 운영 중인 모바일 우선 PWA이다. 하단 탭은 `달력`, `분석`, `계산`, `전기`, `DB` 순서이며 소비 입력과 수정은 달력 탭에서 처리한다.

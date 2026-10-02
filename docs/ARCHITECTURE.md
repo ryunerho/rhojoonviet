@@ -1,5 +1,7 @@
 # 아키텍처 문서
 
+> 2026-09-25 구현 안내: 5절 refresh POST는 초기 초안이며 현재 GET /api/exchange-rate만 구현되어 있다. GET도 로그 저장/정리를 할 수 있다. 6절 lib/domain은 예상 경로이며 실제 lib/fx, calendar, analytics, electric, db-excel, input에 분리되어 있다. 로그인 없는 개인 앱 설명은 회원가입 범위이며 앱 비밀번호 접근 제어는 존재한다. 초기 맥락은 보존하고 실제 지도는 HANDOFF 참조.
+
 ## 1. 기술 스택
 
 - Next.js App Router
