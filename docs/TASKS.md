@@ -250,3 +250,19 @@
 - 사용자가 Rhojoonviet QA 통과를 확인하고 U01의 커밋·푸시·배포를 명시 승인했다. U01 앱4개+회귀스크립트1개와 해당 작업기록만 반영하며, 기존 준비문서/로컬설정/원래차트/DB/권한/비밀값/다른 개선은 보존한다.
 - 최종 npm run verify:isolated exit0: domain36/API11/SW문법/build·TypeScript/인증경계/lint 통과. 200%확대의 기존 설치안내 미닫힘 검사 가정을 정상 나중에 UI 처리로 해결했고 후속 재실행80건(확대9 포함)·관련 전체근거129건과 독립검토를 통과한 상태를 유지한다.
 - main push의 Git 자동배포만 사용하며 같은SHA를 CLI로 중복 배포하지 않는다. 정확한 커밋·CI·Vercel 운영 별칭 일치와 운영 읽기전용 검증 결과는 artifacts/release-u01-20261001/에 기록한다. 실제 로그인 후 운영자료 쓰기·실제iPhone/VoiceOver 미검증을 완료로 주장하지 않는다.
+
+### S10 1단계: API 변경 요청의 Origin 경계 (2026-10-02, 로컬 검증·미배포)
+
+- 사용자 재개 요청에 따라 중단 인계·HEAD·작업 트리·실행 프로세스를 먼저 대조했다. U01 완료 HEAD 556a8b236adbb366f320736d0e162a8c39633b9d 및 기존 변경을 보존하며 S10 로컬 수정·검증 범위만 진행한다. 어제의 기준 파일은 보존하고 잘못 복사된 approvedFiles 메타데이터를 정정한 새 resume-baseline을 만들었다.
+- proxy의 공개 경로·개발 인증 우회보다 먼저 모든 API의 안전하지 않은 메서드를 검사한다. 명시적 외부/잘못된 Origin과 Sec-Fetch-Site cross-site/same-site는 JSON 403·no-store로 거부한다. API matcher를 확장자 경로와 /api까지 적용한다. 정상 같은 출처 및 Origin 없는 기존 호출은 기존 세션·운영 fail-closed 정책을 유지한다.
+- Origin은 하나의 직렬화된 HTTP(S) 출처여야 하며 사용자정보·경로·query·fragment·null·다중 출처를 거부한다. 런타임 request.url의 프로토콜과 실제 Host를 비교하고 helper에서 X-Forwarded-Host/Proto를 직접 읽지 않는다. Next가 전달 프로토콜로 URL을 구성하는 upstream 경계는 실제 HTTP 검사로 확인했다. 원시 소켓 프로토콜을 검증한다고 주장하지 않는다.
+- 최종 npm run verify:isolated exit0: lint 오류0·기존 artifact 경고3, 도메인41/SW문법/build·TypeScript/인증설정, 신규 Origin HTTP47 및 기존 API11 통과. 새 임시 프로필을 확인한 headless Edge 390/1280px의 실제 same-origin JSON·multipart·offline-sync, same-site/cross-site 로그인·로그아웃 폼 거부, 세션·합성 localStorage/IndexedDB 보존 32건 통과. 외부 요청·페이지 오류0. 초기 mock import·프레임워크 프로토콜·fetch Host·CDP 헤더 관측 실패는 보완 후 해소했고 로그를 함께 보존했다.
+- 직접 코드 검토와 보존 검사를 수행한다. 별도 독립 검토자는 이번 실행에 없어 독립 검토는 미실행으로 남긴다. 실제 iPhone/Safari/PWA standalone·운영 인증 UI·Vercel HTTPS 배포 검증은 미실행이며 환율 GET의 로그 쓰기/정리 분리는 이번 경계 작업 밖의 후속 범위다. Origin 없는 호출 허용은 기존 호환 정책이며 완전한 CSRF 방어 완료로 주장하지 않는다.
+- UI/UX·U01·원래 분석 차트·운영 env·기존 문서·HEAD·staging을 보존하고 DB/권한/운영 설정/비밀값을 변경하지 않는다. S10 commit/push/운영 배포는 별도 승인 범위로 미실행한다. 결과·보존·검토·초기 실패 및 최종 로그는 artifacts/s10-origin-boundary-20261001/RESUME_RESULT_KO.md와 같은 폴더의 20261002 파일에 기록한다.
+
+### S10 독립 검토·사용자 운영 반영 승인 (2026-10-02)
+
+- 별도 GPT 6.1 Sol / Standard 독립 검토 스레드 01a0fa5c-e510-7075-a2ff-8e543ecd3098에서 S10 결함·인증 회귀 없음, domain41 직접 재실행 PASS와 HTTP47/API11/Edge32 근거 대조·diffcheck/보존 통과 결과를 전달받았다. 앞선 로컬 기록의 독립 검토 미실행 상태를 이 후속 결과로 갱신한다.
+- 사용자가 S10 커밋·푸시·운영 배포를 명시 승인했다. proxy/helper·domain/route 회귀 스크립트 4개와 S10 작업 기록만 선택해 반영한다. 기존 준비 문서·로컬 검증 설정·artifacts·운영 env·DB/권한/비밀값은 보존한다.
+- main push의 Git 자동 배포만 사용하고 동일 SHA를 CLI로 중복 배포하지 않는다. 최종 격리 검증과 원격 main·해당 CI·Vercel production SHA/별칭, 운영 HTTPS의 정상 같은 출처·Origin 없는 호환 호출 및 외부 Origin/Fetch Metadata 거부를 확인한다.
+- 운영 검증은 비인증 보호 API와 사용자 세션 없는 logout 응답만 확인한다. 운영 비밀번호 로그인·실제 소비/전기/Excel 저장·환율 로그 변경을 수행하지 않는다. 실제 iPhone/Safari/설치형 PWA는 미검증으로 유지한다. 결과는 artifacts/release-s10-20261002/RELEASE_RESULT_KO.md에 기록한다.

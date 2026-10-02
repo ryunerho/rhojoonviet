@@ -121,6 +121,7 @@ try {
   await waitForServer();
   await assertAuthenticationBoundary();
   sessionCookie = await login();
+  await assertOriginBoundary();
 
   for (const routeCase of routeCases) {
     await assertRouteCase(routeCase);
@@ -266,6 +267,73 @@ async function stopServer() {
   if (!serverExit) {
     server.kill("SIGKILL");
   }
+}
+
+async function assertOriginBoundary() {
+  let checks = 0;
+  async function check(name, path, method, headers, status, error, body = "{}") {
+    const response = await fetch(path.startsWith("http://") ? path : `${baseUrl}${path}`, {
+      method, redirect: "manual", headers,
+      ...(method === "GET" || method === "HEAD" ? {} : { body }),
+    });
+    assertStatus(response, status, name);
+    if (error) {
+      const payload = await response.json();
+      if (payload.error !== error) throw new Error(`${name}: unexpected error ${payload.error}`);
+    }
+    if (status === 403 && (response.headers.get("set-cookie") || response.headers.get("clear-site-data") || response.headers.get("cache-control") !== "no-store")) {
+      throw new Error(`${name}: rejection must not mutate session/cache and must be no-store`);
+    }
+    checks++;
+    console.log(`ok - ${name}`);
+    return response;
+  }
+  const denied = "같은 출처의 요청만 허용됩니다.";
+  const authenticated = { Cookie: sessionCookie, "Content-Type": "application/json" };
+  for (const path of ["/api/login", "/api/logout", "/api/transactions", "/api/transactions/offline-sync", "/api/electric-readings", "/api/transactions/import/preview", "/api/transactions/import/commit"]) {
+    await check(`external Origin blocked before ${path}`, path, "POST", { ...authenticated, Origin: "https://foreign.example" }, 403, denied);
+  }
+  for (const method of ["PUT", "PATCH", "DELETE"]) {
+    await check(`external ${method} blocked`, "/api/transactions/origin-smoke-id", method, { ...authenticated, Origin: "https://foreign.example" }, 403, denied);
+  }
+  for (const site of ["cross-site", "same-site"]) {
+    for (const origin of [null, baseUrl]) {
+      await check(`${site} ${origin ? "same Origin" : "no Origin"} blocked`, "/api/logout", "POST", { ...authenticated, "Sec-Fetch-Site": site, ...(origin ? { Origin: origin } : {}) }, 403, denied);
+    }
+  }
+  for (const origin of ["null", "", `${baseUrl}/`, `${baseUrl}/path`, `${baseUrl}?x=1`, `${baseUrl}#hash`, `http://user@${host}:${port}`, `http://${host}:${port + 1}`, `https://${host}:${port}`, `${baseUrl}, https://foreign.example`]) {
+    await check(`invalid Origin ${JSON.stringify(origin)} blocked`, "/api/logout", "POST", { ...authenticated, Origin: origin }, 403, denied);
+  }
+  await check("forwarded Host cannot authorize foreign Origin", "/api/logout", "POST", { ...authenticated, Origin: "http://foreign.example", "X-Forwarded-Host": "foreign.example" }, 403, denied);
+  await check("forwarded protocol cannot authorize a foreign host", "/api/logout", "POST", { ...authenticated, Origin: "https://foreign.example", "X-Forwarded-Proto": "https" }, 403, denied);
+  await check("Next runtime URL reflects normalized forwarded HTTPS transport", "/api/transactions", "POST", { ...authenticated, Origin: `https://${host}:${port}`, "X-Forwarded-Proto": "https" }, 400, "소비일자를 확인해 주세요.");
+  for (const path of ["/api", "/api/probe.js", "/api/probe.css", "/api/transactions/probe.png"]) {
+    await check(`API matcher rejects external mutation at ${path}`, path, "POST", { Origin: "https://foreign.example" }, 403, denied);
+    await check(`API matcher keeps authentication at ${path}`, path, "GET", {}, 401, "로그인이 필요합니다.");
+  }
+  await check("Origin-less request remains authenticated", "/api/transactions", "POST", { "Content-Type": "application/json" }, 401, "로그인이 필요합니다.");
+  await check("same-origin request remains authenticated", "/api/transactions", "POST", { Origin: baseUrl, "Content-Type": "application/json" }, 401, "로그인이 필요합니다.");
+  await check("same-origin JSON reaches transaction validation", "/api/transactions", "POST", { ...authenticated, Origin: baseUrl, "Sec-Fetch-Site": "same-origin" }, 400, "소비일자를 확인해 주세요.");
+  await check("same-origin offline sync reaches draft validation", "/api/transactions/offline-sync", "POST", { ...authenticated, Origin: baseUrl }, 400, "대기 항목 식별자를 확인해 주세요.");
+  const formResponse = await fetch(`${baseUrl}/api/transactions/import/preview`, { method: "POST", headers: { Cookie: sessionCookie, Origin: baseUrl }, body: new FormData() });
+  assertStatus(formResponse, 400, "same-origin Excel multipart validation");
+  if ((await formResponse.json()).error !== "업로드 범위를 선택해 주세요.") throw new Error("same-origin Excel validation changed");
+  checks++;
+  await check("actual localhost Host matches browser Origin", `http://localhost:${port}/api/transactions`, "POST", { ...authenticated, Origin: `http://localhost:${port}` }, 400, "소비일자를 확인해 주세요.");
+  await check("safe external GET retains session requirement", "/api/transactions/calendar?month=bad", "GET", { Origin: "https://foreign.example", "Sec-Fetch-Site": "cross-site" }, 401, "로그인이 필요합니다.");
+  await check("safe external GET retains validation with session", "/api/transactions/calendar?month=bad", "GET", { Cookie: sessionCookie, Origin: "https://foreign.example", "Sec-Fetch-Site": "cross-site" }, 400, "조회할 월을 YYYY-MM 형식으로 입력해 주세요.");
+  await check("blocked logout preserves valid session", "/api/transactions/calendar?month=bad", "GET", { Cookie: sessionCookie }, 400, "조회할 월을 YYYY-MM 형식으로 입력해 주세요.");
+  const loggedIn = await check("same-origin login creates session", "/api/login", "POST", { "Content-Type": "application/json", Origin: baseUrl, "Sec-Fetch-Site": "same-origin" }, 200, null, JSON.stringify({ password: testPassword }));
+  if (!loggedIn.headers.get("set-cookie")) throw new Error("same-origin login did not create a cookie");
+  for (const headers of [authenticated, { ...authenticated, Origin: baseUrl, "Sec-Fetch-Site": "same-origin" }]) {
+    const loggedOut = await check(`logout succeeds ${headers.Origin ? "same-origin" : "without Origin"}`, "/api/logout", "POST", headers, 200);
+    if (!loggedOut.headers.get("set-cookie")?.includes("Max-Age=0") || loggedOut.headers.get("clear-site-data") !== '"cache"') throw new Error("successful logout contract changed");
+  }
+  console.log(`origin boundary route checks passed: ${checks}`);
+}
+
+function assertStatus(response, expected, name) {
+  if (response.status !== expected) throw new Error(`${name}: expected ${expected}, received ${response.status}`);
 }
 
 function formatFailure(message) {

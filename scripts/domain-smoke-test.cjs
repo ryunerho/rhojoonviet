@@ -1359,6 +1359,7 @@ test("login next blocks external login API dot-path encoded control and bounded 
 function createLoginNextModule(file, imports, globals = {}) {
   const context = vm.createContext({ exports: {}, URL, ...globals, require: (name) => {
     if (name === "@/lib/auth/login-next") return requireProject("lib/auth/login-next.ts");
+    if (name === "@/lib/auth/request-origin") return requireProject("lib/auth/request-origin.ts");
     if (name === "react/jsx-runtime") return require(name);
     if (name in imports) return imports[name];
     throw new Error(`Unexpected login next import: ${name}`);
@@ -1410,7 +1411,7 @@ test("proxy generates only normalized app next paths and keeps protected API fai
     assert.equal(login.pathname, "/login");
     assert.equal(login.searchParams.get("next"), expected);
   }
-  const response = await handler.proxy({ nextUrl: new URL("https://app.example/api/transactions"), cookies: { get: () => undefined } });
+  const response = await handler.proxy({ method: "GET", url: "https://app.example/api/transactions", headers: new Headers(), nextUrl: new URL("https://app.example/api/transactions"), cookies: { get: () => undefined } });
   assert.equal(response.status, 401);
   assert.equal(response.headers["Cache-Control"], "no-store");
 });
@@ -1508,6 +1509,65 @@ test("calculator preserves manually edited and cleared rates across effect recon
   assert.equal(value.expectedRate, "");
   assert.equal(value.vndRateStatus, "이상");
   hide();
+});
+
+test("proxy checks mutation origins before public paths and development auth bypass", async () => {
+  for (const env of [{ NODE_ENV: "production" }, { NODE_ENV: "development" }]) {
+    const handler = createLoginNextModule("proxy.ts", {
+      "next/server": { NextResponse: { next: () => ({ kind: "next" }), json: (body, options) => ({ body, ...options }) } },
+      "@/lib/auth/session": { SESSION_COOKIE_NAME: "synthetic", validateSessionToken: async () => { throw new Error("Origin rejection must precede session validation"); } },
+    }, { process: { env } });
+    for (const path of ["/api/login", "/api/logout", "/api/transactions", "/api/probe.js"]) {
+      const url = `https://app.example${path}`;
+      const response = await handler.proxy({ method: "POST", url, headers: new Headers({ Origin: "https://foreign.example" }), nextUrl: new URL(url) });
+      assert.equal(response.status, 403);
+      assert.equal(response.headers["Cache-Control"], "no-store");
+    }
+  }
+});
+
+test("mutation origin boundary preserves same-origin and origin-less callers", () => {
+  const { isAllowedRequestOrigin } = requireProject("lib/auth/request-origin.ts");
+  for (const method of ["POST", "PUT", "PATCH", "DELETE", "CUSTOM"]) {
+    for (const headers of [{}, { Origin: "https://app.example.com" }, { Origin: "https://app.example.com", "Sec-Fetch-Site": "same-origin" }, { "Sec-Fetch-Site": "none" }]) {
+      assert.equal(isAllowedRequestOrigin({ method, url: "https://app.example.com/api/logout", headers: new Headers(headers) }), true);
+    }
+    for (const site of ["cross-site", "same-site"]) {
+      for (const origin of [null, "https://app.example.com"]) {
+        const headers = new Headers({ "Sec-Fetch-Site": site });
+        if (origin) headers.set("Origin", origin);
+        assert.equal(isAllowedRequestOrigin({ method, url: "https://app.example.com/api/login", headers }), false);
+      }
+    }
+  }
+});
+
+test("mutation origin boundary rejects foreign and malformed origins", () => {
+  const { isAllowedRequestOrigin } = requireProject("lib/auth/request-origin.ts");
+  for (const origin of ["null", "", "https://evil.example.com", "https://app.example.com.evil.test", "http://app.example.com", "https://app.example.com:444", "https://app.example.com/", "https://app.example.com/path", "https://user@app.example.com", "https://app.example.com?x=1", "https://app.example.com#hash", "https://app.example.com https://evil.test", "file:///app.example.com", "https://app.example.com\\evil"]) {
+    assert.equal(isAllowedRequestOrigin({ method: "POST", url: "https://app.example.com/api/login", headers: new Headers({ Origin: origin }) }), false, origin);
+  }
+});
+
+test("mutation origin boundary uses Host and runtime URL protocol without reading forwarded headers", () => {
+  const { isAllowedRequestOrigin } = requireProject("lib/auth/request-origin.ts");
+  const check = (origin, host, extra = {}, url = "https://internal.example.com/api/login") => isAllowedRequestOrigin({ method: "POST", url, headers: new Headers({ Origin: origin, Host: host, ...extra }) });
+  assert.equal(check("https://app.example.com", "app.example.com"), true);
+  assert.equal(check("https://app.example.com", "APP.EXAMPLE.COM:443"), true);
+  assert.equal(check("https://app.example.com", "internal.example.com", { "X-Forwarded-Host": "app.example.com" }), false);
+  assert.equal(check("https://app.example.com", "app.example.com", { "X-Forwarded-Proto": "https" }, "http://internal.example.com/api/login"), false);
+  assert.equal(check("http://localhost:3210", "localhost:3210", {}, "http://127.0.0.1:3210/api/login"), true);
+  assert.equal(check("http://[::1]:3210", "[::1]:3210", {}, "http://127.0.0.1:3210/api/login"), true);
+  for (const host of ["", "app.example.com/", "user@app.example.com", "app.example.com,evil.test", "app.example.com?x=1", "app.example.com#hash", "app.example.com\\evil", "app.example.com:bad"]) {
+    assert.equal(check("https://app.example.com", host), false, host);
+  }
+});
+
+test("safe methods retain authentication policy independently of origin metadata", () => {
+  const { isAllowedRequestOrigin } = requireProject("lib/auth/request-origin.ts");
+  for (const method of ["GET", "HEAD", "OPTIONS"]) {
+    assert.equal(isAllowedRequestOrigin({ method, url: "https://app.example.com/api/search", headers: new Headers({ Origin: "https://evil.test", "Sec-Fetch-Site": "cross-site" }) }), true);
+  }
 });
 
 (async () => {

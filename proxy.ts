@@ -2,11 +2,19 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { SESSION_COOKIE_NAME, validateSessionToken } from "@/lib/auth/session";
 import { normalizeLoginNextPath } from "@/lib/auth/login-next";
+import { isAllowedRequestOrigin } from "@/lib/auth/request-origin";
 
 export async function proxy(request: NextRequest) {
   const password = process.env.APP_ACCESS_PASSWORD;
   const secret = process.env.APP_SESSION_SECRET;
   const pathname = request.nextUrl.pathname;
+
+  if (isApiPath(pathname) && !isAllowedRequestOrigin(request)) {
+    return NextResponse.json(
+      { error: "같은 출처의 요청만 허용됩니다." },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
 
   if (isPublicPath(pathname)) {
     return NextResponse.next();
@@ -26,7 +34,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (pathname.startsWith("/api/")) {
+  if (isApiPath(pathname)) {
     return NextResponse.json(
       { error: "로그인이 필요합니다." },
       {
@@ -48,9 +56,14 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    "/api/:path*",
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|css|js|map|woff2?)$).*)",
   ],
 };
+
+function isApiPath(pathname: string) {
+  return pathname === "/api" || pathname.startsWith("/api/");
+}
 
 function isPublicPath(pathname: string) {
   return pathname === "/login"
@@ -62,7 +75,7 @@ function isPublicPath(pathname: string) {
 }
 
 function configurationErrorResponse(request: NextRequest) {
-  if (request.nextUrl.pathname.startsWith("/api/")) {
+  if (isApiPath(request.nextUrl.pathname)) {
     return NextResponse.json(
       { error: "운영 접근 제어가 설정되지 않았습니다." },
       {
