@@ -280,3 +280,19 @@
 - 사용자가 검증한 담당 앱의 pull-to-refresh 변경만 커밋·푸시·운영 배포하도록 명시 승인했다. 소스/입력 보호 표식/도메인 회귀13파일과 이 작업 기록만 반영하며 기존 미커밋 준비 문서·설정·artifacts·DB·인증·환경·자격증명을 보존한다.
 - 직전 동일 소스의 격리 lint/domain44/build·TypeScript/인증/SW/Origin47/API11 및 fresh Edge64 검사가 통과했다. 실제 iPhone Safari·설치형 PWA는 사용자가 운영 배포 후 검사할 예정이며 이 배포의 완료 검증으로 표시하지 않는다.
 - main push에 의한 Git 자동 배포 하나만 사용하며 별도 CLI 중복 배포는 하지 않는다. 원격 main/필수 Quality CI/Vercel production SHA·별칭/비인증 운영 smoke를 확인한다. 결과는 artifacts/release-pull-refresh-20261002/RELEASE_RESULT_KO.md에 기록한다.
+
+### PWA: 달력 콘텐츠 당김·Safari/PWA 분리 피드백 수정 (2026-10-02, 로컬·미배포)
+
+- 선행 61e8c8e는 사용자가 직접 푸시했고 원격 main/필수 Quality CI/Vercel production SHA 일치·GET smoke17 통과를 먼저 확인했다. 새 iPhone 피드백은 달력 셀에서 당김이 안 되는 문제와 자연스러운 사용감이며, 이번 승인 범위는 수정/검증만이다.
+- 기존 input/버튼/링크 일괄 제외에서 입력·label·editable만 제외하도록 좁혔다. 최상단의 버튼/달력 셀/콘텐츠에서도 수직 의도를 확인한 뒤만 제스처를 소유한다. 짧은 탭 허용10px은 기존 달력 이동 허용과 맞추고 가로/상향/중간/중첩 스크롤은 유지한다. 당김을 소유한 경우에만 default를 막고 후속 클릭을 차단한다. 날짜 탭/더블탭/550ms 길게 누르기/월 버튼·입력 동작 자체는 바꾸지 않았다.
+- PWA와 기타 브라우저는 120*(1-exp(-(dy-10)/180)) 저항, 표시64px 임계값(원시 약147px), 최대120px 접근, rAF 콘텐츠 이동, 240ms 복귀·로딩64px 유지, safe area 안내와 reduced-motion을 사용한다. 아래 탭은 이동시키지 않는다. 기존 온라인 probe/10초 제한/중복 잠금/숨겨진 탭 입력 확인·취소 보존/오프라인·오류 보호를 유지한다.
+- iOS Safari 탭은 document 스크롤/고정5탭으로 브라우저의 네이티브 당김을 허용하며 추가 앱 fetch/reload/당김 이동은 하지 않는다. 정상 상태엔 non-passive touchmove listener가 없다. 입력·미저장·처리·모달·오프라인 보호 동안만 HTML capture의 취소 가능한 수직 당김을 막고 안내한다. beforeunload는 입력·처리 때의 보조 수단이며 모바일에서 신뢰성 제약이 있다. 실제 sheet는 native 모드에만 viewport 고정·배경 root scroll 잠금/복원으로 보존한다.
+- 최종 npm run verify:isolated exit0: lint 오류0·기존 artifact 경고3, domain45/SW/build·TypeScript/인증/Origin47/API11. Fresh Edge 실제 CDP touch390/430/1280px92개 통과·외부 요청0·페이지 예외0: 기존64, 달력8*3, Safari 모드4. UA/navigator.standalone 에뮬레이션을 사용하므로 실제 Safari의 네이티브 spinner·재로드·취소 가능 여부 증명으로 확대하지 않는다. 당김/로딩 screenshot도 확인했다.
+- 검사 생성기의 중첩 template 구문 오류 및 DOM 직접 직렬화/월 버튼 이름 fixture 오류는 수정·재실행했다. 모달 root lock 코드는 설정·정리가 같은 mount effect에서 이루어지도록 고쳤다. 실패·중간 검증 로그를 보존하며 최종 미해결 검사 실패는 없다.
+- baseline1773파일, 기존 TASKS prefix·준비 파일·운영 env·Vercel 연결·HEAD61e8c8e·빈 staging·기존 차트/데이터·자격증명을 보존한다. 실제 iPhone Safari/설치형 PWA/VoiceOver 재검사, 새 commit/push/배포는 미실행이며 별도 승인 범위다. 결과와 구현 한계는 artifacts/pull-refresh-natural-20261002/RESULT_KO.md에 기록한다.
+
+### PWA 달력 당김·Safari/PWA 분리 운영 반영 승인 (2026-10-02)
+
+- 사용자가 최종 검증된 이번 수정의 커밋·푸시·운영 배포를 명시 승인했다. 위 피드백 수정 기록의 로컬 전용 승인 범위는 이 후속 승인으로 확장되었다. 코드12파일과 해당 작업 기록만 반영하며 기존 준비 문서/설정/환경/자격증명/DB를 보존한다.
+- 동일 소스의 격리 lint/domain45/SW/build·TypeScript/인증/Origin47/API11, fresh Edge CDP92 검사와 최종 lint가 통과했다. 실제 iPhone Safari·설치형 PWA·VoiceOver는 미실행이다.
+- main push 자동 배포 하나만 사용한다. 승인 검토가 거부하면 정확한 호출/이유를 기록하고 중단하며 승인 정책·권한·보안 설정 변경 또는 우회 경로를 사용하지 않는다. 지원되는 명시 승인 전달 절차만 공식 문서를 근거로 진단한다. 배포가 진행되면 원격 main/Quality CI/운영 SHA/읽기 전용 smoke를 확인한다. 결과: artifacts/release-pull-natural-20261002/RELEASE_RESULT_KO.md.

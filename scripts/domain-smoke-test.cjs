@@ -1573,11 +1573,27 @@ test("safe methods retain authentication policy independently of origin metadata
 test("pull refresh separates horizontal/upward movement and requires a deliberate release distance", () => {
   const { measureRefreshPull, PULL_REFRESH_THRESHOLD } = requireProject("lib/pwa/pull-refresh.ts");
   assert.equal(measureRefreshPull(0, 5).distance, 0);
+  assert.equal(measureRefreshPull(0, 9).distance, 0);
   assert.equal(measureRefreshPull(50, 30).cancelled, true);
   assert.equal(measureRefreshPull(0, -20).cancelled, true);
   assert.ok(measureRefreshPull(3, 100).distance < PULL_REFRESH_THRESHOLD);
   assert.ok(measureRefreshPull(3, 150).distance >= PULL_REFRESH_THRESHOLD);
-  assert.equal(measureRefreshPull(0, 1000).distance, 96);
+  const longPull = measureRefreshPull(0, 1000).distance;
+  assert.ok(longPull > 110 && longPull <= 120);
+  assert.ok(measureRefreshPull(0, 200).distance > measureRefreshPull(0, 150).distance);
+  assert.ok(measureRefreshPull(0, 200).distance - measureRefreshPull(0, 150).distance
+    > measureRefreshPull(0, 1000).distance - measureRefreshPull(0, 950).distance);
+});
+
+test("pull refresh keeps Safari tabs native while standalone and other browsers use the guarded app gesture", () => {
+  const { getPullRefreshMode } = requireProject("lib/pwa/pull-refresh.ts");
+  const safari = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1";
+  assert.equal(getPullRefreshMode(safari, 5, false), "native-safari");
+  assert.equal(getPullRefreshMode(safari, 5, true), "custom");
+  assert.equal(getPullRefreshMode(safari.replace("Version/18.0", "CriOS/130"), 5, false), "custom");
+  assert.equal(getPullRefreshMode("Macintosh AppleWebKit Version/18 Safari", 5, false), "native-safari");
+  assert.equal(getPullRefreshMode("Macintosh AppleWebKit Version/18 Safari", 0, false), "custom");
+  assert.equal(getPullRefreshMode("Android Chrome Safari", 5, false), "custom");
 });
 
 test("pull refresh keeps screen and drafts on offline, busy, failed and cancelled refreshes", async () => {

@@ -107,7 +107,7 @@ export function TransactionEditSheet({
     || !form.spentDate;
 
   return (
-    <div className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
+    <div data-app-overlay className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
       <div
         ref={dialogRef}
         role="dialog"

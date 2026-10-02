@@ -22,6 +22,7 @@ export function TransactionSaveCompletePopup({
 
   return (
     <button
+      data-app-overlay
       ref={buttonRef}
       type="button"
       aria-label={`${title} 메시지 닫기`}

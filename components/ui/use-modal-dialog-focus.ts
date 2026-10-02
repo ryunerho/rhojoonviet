@@ -28,6 +28,9 @@ export function useModalDialogFocus({ closeDisabled = false, onClose }: UseModal
   }, [closeDisabled, onClose]);
 
   useEffect(() => {
+    const nativeScroll = document.querySelector('[data-refresh-mode="native-safari"]');
+    const rootOverflow = document.documentElement.style.overflow;
+    if (nativeScroll) document.documentElement.style.overflow = "hidden";
     const previouslyFocused = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
@@ -70,6 +73,7 @@ export function useModalDialogFocus({ closeDisabled = false, onClose }: UseModal
     dialog?.addEventListener("keydown", handleKeyDown);
 
     return () => {
+      if (nativeScroll) document.documentElement.style.overflow = rootOverflow;
       window.cancelAnimationFrame(frame);
       dialog?.removeEventListener("keydown", handleKeyDown);
       previouslyFocused?.focus({ preventScroll: true });

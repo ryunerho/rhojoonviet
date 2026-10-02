@@ -31,7 +31,7 @@ export function ElectricReplacementDialog({
   });
 
   return (
-    <div className="absolute inset-0 z-50 grid place-items-center bg-slate-950/35 px-6">
+    <div data-app-overlay className="absolute inset-0 z-50 grid place-items-center bg-slate-950/35 px-6">
       <div
         ref={dialogRef}
         role="dialog"

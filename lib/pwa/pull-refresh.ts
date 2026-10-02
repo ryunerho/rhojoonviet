@@ -1,10 +1,19 @@
 export const PULL_REFRESH_THRESHOLD = 64;
+export const PULL_REFRESH_MAX_DISTANCE = 120;
+const PULL_SLOP = 10;
+
+export function getPullRefreshMode(userAgent: string, maxTouchPoints: number, standalone: boolean) {
+  const ios = /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+  const safari = /Safari/.test(userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS|Android/.test(userAgent);
+  return ios && safari && !standalone ? "native-safari" : "custom";
+}
 
 export function measureRefreshPull(dx: number, dy: number) {
-  if (dy < -8 || (Math.abs(dx) > 8 && Math.abs(dx) > dy * 0.65)) {
+  if (dy < -PULL_SLOP || (Math.abs(dx) > PULL_SLOP && Math.abs(dx) > dy * 0.65)) {
     return { cancelled: true, distance: 0 };
   }
-  return { cancelled: false, distance: dy > 8 ? Math.min(96, dy * 0.45) : 0 };
+  // Continuous resistance: content follows the finger, then approaches a cap.
+  return { cancelled: false, distance: PULL_REFRESH_MAX_DISTANCE * (1 - Math.exp(-Math.max(0, dy - PULL_SLOP) / 180)) };
 }
 
 type RefreshDependencies = {

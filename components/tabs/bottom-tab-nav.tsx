@@ -6,13 +6,14 @@ type BottomTabNavProps = {
   activeTab: AppTabId;
   tabs: AppTab[];
   onTabChange: (tab: AppTabId) => void;
+  documentScroll?: boolean;
 };
 
-export function BottomTabNav({ activeTab, tabs, onTabChange }: BottomTabNavProps) {
+export function BottomTabNav({ activeTab, tabs, onTabChange, documentScroll = false }: BottomTabNavProps) {
   return (
     <nav
       aria-label="하단 탭"
-      className="absolute inset-x-3 z-30 rounded-xl border border-[var(--border)] bg-white/95 px-1.5 py-1.5 shadow-[0_-14px_34px_rgba(15,23,42,0.16)] backdrop-blur"
+      className={`${documentScroll ? "fixed sm:left-1/2 sm:right-auto sm:w-[378px] sm:-translate-x-1/2" : "absolute"} inset-x-3 z-30 rounded-xl border border-[var(--border)] bg-white/95 px-1.5 py-1.5 shadow-[0_-14px_34px_rgba(15,23,42,0.16)] backdrop-blur`}
       style={{ bottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
     >
       <div className="grid grid-cols-5 gap-1">

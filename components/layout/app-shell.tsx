@@ -9,6 +9,7 @@ import { ElectricView } from "@/components/electric/electric-view";
 import { ExchangeCalculator } from "@/components/forms/exchange-calculator";
 import { PwaStatusBanner } from "@/components/pwa/pwa-status-banner";
 import { PullToRefresh } from "@/components/layout/pull-to-refresh";
+import { usePullRefreshMode } from "@/components/layout/use-pull-refresh-mode";
 import { BottomTabNav } from "@/components/tabs/bottom-tab-nav";
 import { APP_TABS } from "@/components/tabs/tab-config";
 import { TabPlaceholder } from "@/components/tabs/tab-placeholder";
@@ -20,6 +21,8 @@ type AppShellProps = {
 
 export function AppShell({ initialTab = "calendar" }: AppShellProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const refreshMode = usePullRefreshMode();
+  const nativeScroll = refreshMode === "native-safari";
   const [tabState, setTabState] = useState(() => ({
     activeTab: initialTab,
     visitedTabs: [initialTab],
@@ -61,27 +64,27 @@ export function AppShell({ initialTab = "calendar" }: AppShellProps) {
   }, [activateTab]);
 
   return (
-    <main className="min-h-dvh overflow-hidden bg-[var(--background)] text-[var(--foreground)] sm:flex sm:items-center sm:justify-center sm:p-6">
-      <div className="relative h-dvh w-full overflow-hidden bg-[var(--app-background)] shadow-none sm:h-[844px] sm:max-h-[calc(100dvh-3rem)] sm:w-[402px] sm:rounded-[2rem] sm:border sm:border-white/80 sm:shadow-[var(--shadow)]">
-        <PullToRefresh scrollRef={scrollRef} />
-        <div ref={scrollRef} data-app-scroller className="scrollbar-hidden h-full overflow-y-auto overscroll-contain">
-          <TabPlaceholder
-            description={activeConfig.description}
-          >
-            <PwaStatusBanner />
-            {visitedTabs.map((tab) => (
-              <Activity key={tab} mode={activeTab === tab ? "visible" : "hidden"}>
-                {tab === "calendar" && <CalendarView />}
-                {tab === "analytics" && <AnalyticsView />}
-                {tab === "calculator" && <ExchangeCalculator />}
-                {tab === "electric" && <ElectricView />}
-                {tab === "database" && <DatabaseView />}
-              </Activity>
-            ))}
-          </TabPlaceholder>
+    <main data-refresh-mode={refreshMode} style={nativeScroll ? { overflow: "visible" } : undefined} className="min-h-dvh overflow-hidden bg-[var(--background)] text-[var(--foreground)] sm:flex sm:items-center sm:justify-center sm:p-6">
+      <div style={nativeScroll ? { height: "auto", minHeight: "100dvh", maxHeight: "none", overflow: "visible" } : undefined} className="relative h-dvh w-full overflow-hidden bg-[var(--app-background)] shadow-none sm:h-[844px] sm:max-h-[calc(100dvh-3rem)] sm:w-[402px] sm:rounded-[2rem] sm:border sm:border-white/80 sm:shadow-[var(--shadow)]">
+        <PullToRefresh scrollRef={scrollRef} mode={refreshMode} />
+        <div ref={scrollRef} data-app-scroller className={nativeScroll ? "min-h-dvh" : "scrollbar-hidden h-full overflow-y-auto overscroll-contain"}>
+          <div data-pull-refresh-content>
+            <TabPlaceholder description={activeConfig.description}>
+              <PwaStatusBanner />
+              {visitedTabs.map((tab) => (
+                <Activity key={tab} mode={activeTab === tab ? "visible" : "hidden"}>
+                  {tab === "calendar" && <CalendarView />}
+                  {tab === "analytics" && <AnalyticsView />}
+                  {tab === "calculator" && <ExchangeCalculator />}
+                  {tab === "electric" && <ElectricView />}
+                  {tab === "database" && <DatabaseView />}
+                </Activity>
+              ))}
+            </TabPlaceholder>
+          </div>
         </div>
 
-        <BottomTabNav activeTab={activeTab} tabs={APP_TABS} onTabChange={handleTabChange} />
+        <BottomTabNav activeTab={activeTab} tabs={APP_TABS} onTabChange={handleTabChange} documentScroll={nativeScroll} />
       </div>
     </main>
   );
