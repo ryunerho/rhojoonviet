@@ -24,7 +24,7 @@ import {
   getDailyAmountTone,
   groupTransactionsByDate,
   sumTransactions,
-  sumInputCurrencyAmounts,
+  sumColorBasisAmounts,
 } from "@/lib/calendar/transactions";
 import type { DailyAmountTone } from "@/lib/calendar/transactions";
 import type { CurrencyCode } from "@/lib/fx/currency";
@@ -98,8 +98,8 @@ export function CalendarView() {
   const selectedTransactions = selectedDate ? byDate[selectedDate] ?? [] : [];
   const monthTotal = sumTransactions(transactions, currency, ratesToKrw);
   const dailyAverageBasis = useMemo(
-      () => buildDailyColorAverageBasis(byDate, currency),
-    [byDate, currency],
+      () => buildDailyColorAverageBasis(byDate, currency, ratesToKrw),
+    [byDate, currency, ratesToKrw],
   );
 
   useEffect(() => () => {
@@ -357,9 +357,10 @@ export function CalendarView() {
           {days.map((day, index) => {
             const dailyTransactions = byDate[day.date] ?? [];
             const dailyTotal = sumTransactions(dailyTransactions, currency, ratesToKrw);
-            const colorBasisTotal = sumInputCurrencyAmounts(
-              filterDailyColorBasisTransactions(dailyTransactions, currency),
+            const colorBasisTotal = sumColorBasisAmounts(
+              filterDailyColorBasisTransactions(dailyTransactions),
               currency,
+              ratesToKrw,
             );
             const isSelected = day.date === selectedDate;
             const isWeekendColumn = index % 7 === 0 || index % 7 === 6;

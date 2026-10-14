@@ -6,22 +6,8 @@ export type ExchangeGainLossResult = {
   display: string;
 };
 
-export function formatRatePerHundredVnd(vndToKrw: string | undefined) {
-  if (!vndToKrw) {
-    return "";
-  }
-
-  const rate = Number(vndToKrw);
-
-  if (!Number.isFinite(rate) || rate <= 0) {
-    return "";
-  }
-
-  return (rate * 100).toFixed(2);
-}
-
-export function formatExpectedRatePerHundredVnd(currentRatePerHundredVnd: string) {
-  const rate = Number(currentRatePerHundredVnd);
+export function formatExpectedRate(currentRatePerDisplayUnit: string) {
+  const rate = Number(currentRatePerDisplayUnit);
 
   if (!Number.isFinite(rate) || rate <= 0) {
     return "";
@@ -30,7 +16,7 @@ export function formatExpectedRatePerHundredVnd(currentRatePerHundredVnd: string
   return Math.max(0, rate - 0.02).toFixed(2);
 }
 
-export function sanitizeRatePerHundredInput(value: string) {
+export function sanitizeRateInput(value: string) {
   const normalized = value.replace(/[^\d.]/g, "");
 
   if (!normalized) {
@@ -50,16 +36,17 @@ export function sanitizeRatePerHundredInput(value: string) {
 }
 
 export function calculateExchangeGainLoss(
-  amountVnd: string,
-  currentRatePerHundredVnd: string,
-  expectedRatePerHundredVnd: string,
+  amountCurrency: string,
+  currentRatePerDisplayUnit: string,
+  expectedRatePerDisplayUnit: string,
   currency = "VND",
+  currencyUnitsPerDisplayRate: 1 | 100,
 ): ExchangeGainLossResult {
   const digits = getCurrencyFractionDigits(currency);
-  const sanitizedAmount = sanitizeCurrencyAmount(amountVnd, currency);
+  const sanitizedAmount = sanitizeCurrencyAmount(amountCurrency, currency);
   const amountMinor = parseCurrencyMinor(sanitizedAmount, digits);
-  const currentRate = parseRateHundredths(currentRatePerHundredVnd);
-  const expectedRate = parseRateHundredths(expectedRatePerHundredVnd);
+  const currentRate = parseRateHundredths(currentRatePerDisplayUnit);
+  const expectedRate = parseRateHundredths(expectedRatePerDisplayUnit);
 
   if (
     amountMinor <= BigInt(0)
@@ -70,7 +57,7 @@ export function calculateExchangeGainLoss(
   }
 
   const numerator = amountMinor * (currentRate - expectedRate);
-  const denominator = (BigInt(10) ** BigInt(digits)) * BigInt(10000);
+  const denominator = (BigInt(10) ** BigInt(digits)) * BigInt(100) * BigInt(currencyUnitsPerDisplayRate);
   const result = numerator >= BigInt(0)
     ? (numerator + denominator / BigInt(2)) / denominator
     : (numerator - denominator / BigInt(2)) / denominator;

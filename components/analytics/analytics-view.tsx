@@ -7,6 +7,7 @@ import { TransactionEditSheet } from "@/components/transactions/transaction-edit
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { useMonthlyTransactions, type MonthlyTransactionsErrorKind } from "@/components/transactions/use-monthly-transactions";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
+import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage } from "@/components/ui/status-message";
 import {
   filterTransactionsByCategory,
@@ -21,8 +22,9 @@ import type { CategorySummary } from "@/types/analytics";
 import type { SpendingCategory } from "@/types/transactions";
 
 export function AnalyticsView() {
-  const { selectedCurrency, ratesToKrw } = useAppSettings();
+  const { selectedCurrency, selectedCurrencyVersion, ratesToKrw } = useAppSettings();
   const [month, setMonth] = useState(getCurrentMonthValue);
+  const [currencySelection, setCurrencySelection] = useState<{ version: number; currency: CurrencyCode } | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<SpendingCategory | null>(null);
   const [editMessage, setEditMessage] = useState("");
   const range = getAnalyticsMonthRange(month);
@@ -59,7 +61,9 @@ export function AnalyticsView() {
   const unavailableConfiguration = query.hasData && !supabaseConfigured && !query.error;
   const canEdit = hasDisplayData && !pending && !query.error;
 
-  const currency = selectedCurrency;
+  const currency = currencySelection && currencySelection.version === selectedCurrencyVersion
+    ? currencySelection.currency
+    : selectedCurrency;
   const summaries = useMemo(
     () => summarizeByCategory(transactions, currency, ratesToKrw),
     [currency, ratesToKrw, transactions],
@@ -110,13 +114,17 @@ export function AnalyticsView() {
             <p className="text-xs text-white/75">{getMonthLabel(month)} 총 소비</p>
             {showingPrevious && <p className="mt-1 text-xs font-semibold">이전 조회 결과</p>}
             <p className="break-words text-2xl font-semibold">{hasDisplayData ? formatFullAmount(totalAmount, currency) : "—"}</p>
-            {hasDisplayData && <p className="mt-1 text-xs font-medium text-white/75">{formatFullAmount(totalKrw, "KRW")}</p>}
+            {hasDisplayData && currency !== "KRW" && <p className="mt-1 text-xs font-medium text-white/75">{formatFullAmount(totalKrw, "KRW")}</p>}
           </div>
           <div className="flex flex-col items-end gap-2">
             <p className="text-right text-xs text-white/75">
               {hasDisplayData ? `${transactions.length}건${pending ? " / 불러오는 중" : ""}` : pending ? "불러오는 중" : "확인 필요"}
             </p>
-            <span className="rounded-md bg-white/15 px-3 py-2 text-xs font-semibold">{currency}</span>
+            <CurrencyToggle
+              currency={currency}
+              options={selectedCurrency === "KRW" ? ["KRW"] : [selectedCurrency, "KRW"]}
+              onChange={(nextCurrency) => setCurrencySelection({ version: selectedCurrencyVersion, currency: nextCurrency })}
+            />
           </div>
         </div>
       </header>

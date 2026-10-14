@@ -33,22 +33,22 @@ export function sumTransactions(
   return "0";
 }
 
-export function filterDailyColorBasisTransactions(transactions: CalendarTransaction[], currency?: CurrencyCode) {
+export function filterDailyColorBasisTransactions(transactions: CalendarTransaction[]) {
   return transactions.filter(
-    (transaction) => (!currency || transaction.inputCurrency === currency)
-      && !DAILY_COLOR_EXCLUDED_CATEGORIES.has(transaction.category),
+    (transaction) => !DAILY_COLOR_EXCLUDED_CATEGORIES.has(transaction.category),
   );
 }
 
 export function buildDailyColorAverageBasis(
   transactionsByDate: Record<string, CalendarTransaction[]>,
   currency: CurrencyCode,
+  ratesToKrw: Record<string, string> = {},
 ) {
   const eligibleDailyTransactions = Object.values(transactionsByDate)
-    .map((day) => filterDailyColorBasisTransactions(day, currency))
+    .map(filterDailyColorBasisTransactions)
     .filter((dailyTransactions) => dailyTransactions.length > 0);
   const dailyTotals = eligibleDailyTransactions.map((dailyTransactions) => (
-    sumInputCurrencyAmounts(dailyTransactions, currency)
+    sumColorBasisAmounts(dailyTransactions, currency, ratesToKrw)
   ));
 
   return {
@@ -115,16 +115,31 @@ export function sumStoredKrw(transactions: CalendarTransaction[]) {
   return transactions.reduce((total, transaction) => total + BigInt(normalizeIntegerString(transaction.amountKrw)), BigInt(0)).toString();
 }
 
-export function sumInputCurrencyAmounts(transactions: CalendarTransaction[], currency: CurrencyCode) {
+export function sumColorBasisAmounts(
+  transactions: CalendarTransaction[],
+  currency: CurrencyCode,
+  ratesToKrw: Record<string, string> = {},
+) {
   const totalScaled = transactions.reduce((total, transaction) => {
-    const value = transaction.inputCurrency === currency && transaction.inputAmount
-      ? transaction.inputAmount
-      : currency === "VND" ? transaction.amountVnd : currency === "KRW" ? transaction.amountKrw : "0";
+    const value = getColorBasisAmount(transaction, currency, ratesToKrw);
     return total + parseAmountScaled(value);
   }, BigInt(0));
   const whole = totalScaled / AMOUNT_SCALE;
   const fraction = (totalScaled % AMOUNT_SCALE).toString().padStart(4, "0").replace(/0+$/, "");
   return fraction ? `${whole}.${fraction}` : whole.toString();
+}
+
+function getColorBasisAmount(
+  transaction: CalendarTransaction,
+  currency: CurrencyCode,
+  ratesToKrw: Record<string, string>,
+) {
+  if (currency === "KRW") return transaction.amountKrw;
+  if (transaction.inputCurrency === currency && transaction.inputAmount) return transaction.inputAmount;
+  if (ratesToKrw[currency]) {
+    return convertKrwToCurrency(transaction.amountKrw, currency, ratesToKrw[currency]) || "0";
+  }
+  return currency === "VND" ? transaction.amountVnd : "0";
 }
 
 function parseAmountScaled(value: string) {

@@ -187,12 +187,20 @@ test("selected currencies preserve fractional amounts through KRW conversions", 
   assert.equal(convertKrwToCurrency("78.57142857", "VND", "0.005"), "15714");
 });
 
-test("exchange rate display formats USD/KRW to one decimal place", () => {
-  const { formatUsdToKrwRate } = requireProject("lib/fx/exchange-rate-display.ts");
+test("exchange rate display uses one or one hundred units based on KRW value", () => {
+  const { formatCurrencyToKrwRate, getRateDisplayUnitCount } = requireProject("lib/fx/exchange-rate-display.ts");
 
-  assert.equal(formatUsdToKrwRate("1420.49"), "1,420.5");
-  assert.equal(formatUsdToKrwRate(null), "");
-  assert.equal(formatUsdToKrwRate("0"), "");
+  assert.equal(getRateDisplayUnitCount("0.0056"), 100);
+  assert.equal(getRateDisplayUnitCount("0.9999"), 100);
+  assert.equal(getRateDisplayUnitCount("1"), 1);
+  assert.equal(getRateDisplayUnitCount("21.2658"), 1);
+  assert.equal(formatCurrencyToKrwRate("0.0056"), "0.56");
+  assert.equal(formatCurrencyToKrwRate("0.053"), "5.30");
+  assert.equal(formatCurrencyToKrwRate("21.2658"), "21.26");
+  assert.equal(formatCurrencyToKrwRate("14.0628"), "14.06");
+  assert.equal(formatCurrencyToKrwRate("1420.49"), "1,420.49");
+  assert.equal(formatCurrencyToKrwRate(null), "");
+  assert.equal(formatCurrencyToKrwRate("0"), "");
 });
 
 test("offline transaction sync validates IDs and applies the sync-time rate", () => {
@@ -232,25 +240,27 @@ test("offline transaction sync validates IDs and applies the sync-time rate", ()
 test("exchange gain/loss helpers format rate and KRW delta", () => {
   const {
     calculateExchangeGainLoss,
-    formatExpectedRatePerHundredVnd,
-    formatRatePerHundredVnd,
-    sanitizeRatePerHundredInput,
+    formatExpectedRate,
+    sanitizeRateInput,
   } = requireProject("lib/fx/exchange-gain-loss.ts");
 
-  assert.equal(formatRatePerHundredVnd("0.0056"), "0.56");
-  assert.equal(formatExpectedRatePerHundredVnd("5.64"), "5.62");
-  assert.equal(sanitizeRatePerHundredInput("05.6789%"), "5.67");
-  assert.deepEqual(calculateExchangeGainLoss("1000000", "5.64", "5.62"), {
+  assert.equal(formatExpectedRate("5.64"), "5.62");
+  assert.equal(sanitizeRateInput("05.6789%"), "5.67");
+  assert.deepEqual(calculateExchangeGainLoss("1000000", "5.64", "5.62", "VND", 100), {
     type: "gain",
     display: "200 KRW",
   });
-  assert.deepEqual(calculateExchangeGainLoss("1000000", "5.62", "5.64"), {
+  assert.deepEqual(calculateExchangeGainLoss("1000000", "5.62", "5.64", "VND", 100), {
     type: "loss",
     display: "200 KRW",
   });
-  assert.deepEqual(calculateExchangeGainLoss("100.50", "1420.50", "1420.00", "USD"), {
+  assert.deepEqual(calculateExchangeGainLoss("100.50", "1420.50", "1420.00", "USD", 1), {
     type: "gain",
-    display: "1 KRW",
+    display: "50 KRW",
+  });
+  assert.deepEqual(calculateExchangeGainLoss("100", "21.27", "21.25", "PHP", 1), {
+    type: "gain",
+    display: "2 KRW",
   });
 });
 
@@ -310,6 +320,15 @@ test("calendar daily color basis excludes housing and other categories", () => {
     buildDailyColorAverageBasis(groupTransactionsByDate(changedExcludedAmounts), "VND"),
     { total: "3000", dateCount: 2 },
   );
+  const mixedCurrencyTransactions = [
+    transaction({ id: "vnd-source", spentDate: "2026-05-05", category: "식비", amountVnd: "10000", amountKrw: "100", inputCurrency: "VND", inputAmount: "10000" }),
+    transaction({ id: "php-source", spentDate: "2026-05-05", category: "생활", amountVnd: "10000", amountKrw: "100", inputCurrency: "PHP", inputAmount: "50" }),
+    transaction({ id: "vnd-next-day", spentDate: "2026-05-06", category: "생활", amountVnd: "20000", amountKrw: "200", inputCurrency: "VND", inputAmount: "20000" }),
+  ];
+  assert.deepEqual(
+    buildDailyColorAverageBasis(groupTransactionsByDate(mixedCurrencyTransactions), "PHP", { PHP: "2" }),
+    { total: "200", dateCount: 2 },
+  );
   assert.equal(getDailyAmountTone("0", "3000", 2), "neutral");
   assert.equal(getDailyAmountTone("1000", "3000", 2), "low");
   assert.equal(getDailyAmountTone("1500", "3000", 2), "normal");
@@ -319,12 +338,12 @@ test("calendar daily color basis excludes housing and other categories", () => {
 });
 
 test("calendar aggregates currencies with four decimal minor units", () => {
-  const { formatCalendarAmount, sumInputCurrencyAmounts } = requireProject("lib/calendar/transactions.ts");
+  const { formatCalendarAmount, sumColorBasisAmounts } = requireProject("lib/calendar/transactions.ts");
   const entries = [
     transaction({ id: "clf-a", inputCurrency: "CLF", inputAmount: "0.0001" }),
     transaction({ id: "clf-b", inputCurrency: "CLF", inputAmount: "0.0002" }),
   ];
-  assert.equal(sumInputCurrencyAmounts(entries, "CLF"), "0.0003");
+  assert.equal(sumColorBasisAmounts(entries, "CLF"), "0.0003");
   assert.equal(formatCalendarAmount("0.0001", "CLF"), "0.0001");
 });
 
@@ -476,7 +495,7 @@ test("analytics summary sorts category totals and filters details by date", () =
   assert.equal(precise[0].amount, "1.0001");
 });
 
-test("analytics converts every stored transaction into the selected currency without changing its source amount", () => {
+test("analytics preserves matching input amounts and converts mismatched currencies from stored KRW", () => {
   const { summarizeByCategory } = requireProject("lib/analytics/summary.ts");
   const transactions = [
     transaction({
@@ -510,6 +529,8 @@ test("analytics converts every stored transaction into the selected currency wit
   assert.equal(transactions[0].inputCurrency, "VND");
   assert.equal(transactions[0].inputAmount, "100000");
   assert.equal(transactions[0].amountKrw, "500");
+  const vndView = summarizeByCategory([transactions[1]], "VND", { VND: "0.01" });
+  assert.equal(vndView[0].amount, "100000", "a mismatched PHP record uses stored KRW and the current VND rate");
 });
 
 test("electric calculations use the first monthly reading as baseline", () => {
@@ -1421,13 +1442,12 @@ test("monthly legacy calendar defaults and nonconfigured responses remain distin
 });
 
 function renderAnalyticsForQuery(query, editingTransaction = null) {
-  let stateIndex = 0;
   const context = vm.createContext({ exports: {}, require: (request) => {
-    if (request === "react") return { useState: (initial) => { const index = stateIndex++; return [index === 1 ? "VND" : typeof initial === "function" ? initial() : initial, () => {}]; }, useMemo: (fn) => fn() };
+    if (request === "react") return { useState: (initial) => [typeof initial === "function" ? initial() : initial, () => {}], useMemo: (fn) => fn() };
     if (request === "react/jsx-runtime") return require(request);
     if (request === "lucide-react") return { ChevronLeft: "svg", ChevronRight: "svg" };
     if (request.includes("use-monthly-transactions")) return { useMonthlyTransactions: () => query };
-    if (request.includes("app-settings-provider")) return { useAppSettings: () => ({ selectedCurrency: "VND", ratesToKrw: { VND: "0.0056", KRW: "1" } }) };
+    if (request.includes("app-settings-provider")) return { useAppSettings: () => ({ selectedCurrency: "VND", selectedCurrencyVersion: 0, ratesToKrw: { VND: "0.0056", KRW: "1" } }) };
     if (request.includes("use-transaction-edit")) return { useTransactionEdit: () => ({ editingTransaction, openEdit: () => {} }) };
     if (request.includes("transaction-edit-sheet")) return { TransactionEditSheet: "EditSheet" };
     if (request.includes("currency-toggle")) return { CurrencyToggle: "CurrencyToggle" };
@@ -1463,10 +1483,13 @@ test("analytics UI shows zero only for confirmed empty results and labels retain
   const empty = renderAnalyticsForQuery({ ...base, hasData: true });
   assert.match(empty.text, /0 VND/);
   assert.match(empty.text, /소비 데이터가 없습니다/);
+  const currencyToggle = empty.nodes.find((node) => node.type === "CurrencyToggle");
+  assert.deepEqual([...currencyToggle.props.options], ["VND", "KRW"]);
+  assert.equal(currencyToggle.props.currency, "VND");
   const previousQuery = { ...base, hasData: true, transactions: [monthlyTransaction], error: "failure", errorKind: "unavailable" };
   const previous = renderAnalyticsForQuery(previousQuery);
   assert.match(previous.text, /이전 조회 결과/);
-  assert.match(previous.text, /12,345 VND/);
+  assert.match(previous.text, /121,250 VND/);
   const detail = previous.nodes.find((node) => node.type === "button" && node.props.children?.[0]?.props?.children?.[0]?.props?.children === "2026-10-01");
   assert.equal(detail.props.disabled, true);
   assert.equal(previous.nodes.some((node) => node.type === "EditSheet"), false);
@@ -1650,6 +1673,8 @@ test("calculator uses the selected currency for linked inputs and gain/loss", ()
   assert.equal(value.currentRate, "7.2");
   assert.equal(value.expectedRate, "", "an intentional empty field must remain empty");
   assert.equal(value.selectedCurrency, "PHP");
+  assert.equal(value.displaySelectedRate, "25.30");
+  assert.equal(value.displayUsdRate, "1,420.50");
   assert.equal(value.formattedAmountSelected, "100.50");
   assert.equal(value.formattedAmountKrw, "2,543");
   assert.equal(value.formattedFxAmount, "100.50");

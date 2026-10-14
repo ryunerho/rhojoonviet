@@ -20,9 +20,8 @@ export function getTransactionAmount(
   currency: CurrencyCode,
   ratesToKrw: Record<string, string> = {},
 ) {
-  if (transaction.inputCurrency === currency && transaction.inputAmount) return transaction.inputAmount;
-  if (currency === "VND") return transaction.amountVnd;
   if (currency === "KRW") return transaction.amountKrw;
+  if (transaction.inputCurrency === currency && transaction.inputAmount) return transaction.inputAmount;
   return ratesToKrw[currency]
     ? convertKrwToCurrency(transaction.amountKrw, currency, ratesToKrw[currency])
     : "0";

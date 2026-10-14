@@ -5,11 +5,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import {
   calculateExchangeGainLoss,
-  formatExpectedRatePerHundredVnd,
-  formatRatePerHundredVnd,
-  sanitizeRatePerHundredInput,
+  formatExpectedRate,
+  sanitizeRateInput,
 } from "@/lib/fx/exchange-gain-loss";
-import { formatUsdToKrwRate } from "@/lib/fx/exchange-rate-display";
+import { formatCurrencyToKrwRate, getRateDisplayUnitCount } from "@/lib/fx/exchange-rate-display";
 import { sanitizeCurrencyAmount } from "@/lib/fx/currency";
 import {
   convertCurrencyToKrw,
@@ -53,9 +52,9 @@ export function useExchangeCalculator() {
       setLinkedAmounts(EMPTY_LINKED_AMOUNTS);
       setFxAmount("");
     }
-    const displayRate = formatRatePerHundredVnd(selectedRate);
+    const displayRate = formatCurrencyToKrwRate(selectedRate);
     if (!editedRatesRef.current.current) setCurrentRate(displayRate);
-    if (!editedRatesRef.current.expected) setExpectedRate(formatExpectedRatePerHundredVnd(displayRate));
+    if (!editedRatesRef.current.expected) setExpectedRate(formatExpectedRate(displayRate));
     const latest = latestInputRef.current;
     if (!currencyChanged && latest.activeCurrency && latest.inputAmount) {
       setLinkedAmounts(calculateAmounts(latest.activeCurrency, latest.inputAmount, selectedCurrency, ratesToKrw));
@@ -69,11 +68,11 @@ export function useExchangeCalculator() {
   const formattedAmountKrw = useMemo(() => formatIntegerAmount(linkedAmounts.amountKrw), [linkedAmounts.amountKrw]);
   const formattedAmountUsd = useMemo(() => formatUsdAmount(linkedAmounts.amountUsd), [linkedAmounts.amountUsd]);
   const formattedFxAmount = useMemo(() => formatCurrencyInput(fxAmount, selectedCurrency), [fxAmount, selectedCurrency]);
-  const displaySelectedRate = useMemo(() => formatRatePerHundredVnd(selectedRate), [selectedRate]);
-  const displayUsdRate = useMemo(() => formatUsdToKrwRate(usdRate ?? null), [usdRate]);
+  const displaySelectedRate = useMemo(() => formatCurrencyToKrwRate(selectedRate), [selectedRate]);
+  const displayUsdRate = useMemo(() => formatCurrencyToKrwRate(usdRate ?? null), [usdRate]);
   const exchangeGainLoss = useMemo(
-    () => calculateExchangeGainLoss(fxAmount, currentRate, expectedRate, selectedCurrency),
-    [currentRate, expectedRate, fxAmount, selectedCurrency],
+    () => calculateExchangeGainLoss(fxAmount, currentRate, expectedRate, selectedCurrency, getRateDisplayUnitCount(selectedRate)),
+    [currentRate, expectedRate, fxAmount, selectedCurrency, selectedRate],
   );
 
   function handleSelectedChange(value: string) {
@@ -96,8 +95,8 @@ export function useExchangeCalculator() {
   return {
     activeCurrency,
     hasRefreshDraft: Boolean(formattedAmountSelected || formattedAmountUsd || formattedAmountKrw || fxAmount
-      || currentRate !== (selectedRate ? formatRatePerHundredVnd(selectedRate) : "")
-      || expectedRate !== (selectedRate ? formatExpectedRatePerHundredVnd(formatRatePerHundredVnd(selectedRate)) : "")),
+      || currentRate !== formatCurrencyToKrwRate(selectedRate)
+      || expectedRate !== formatExpectedRate(formatCurrencyToKrwRate(selectedRate))),
     currentRate,
     displayUsdRate,
     displaySelectedRate,
@@ -109,11 +108,11 @@ export function useExchangeCalculator() {
     formattedAmountKrw,
     handleCurrentRateChange: (value: string) => {
       editedRatesRef.current.current = true;
-      setCurrentRate(sanitizeRatePerHundredInput(value));
+      setCurrentRate(sanitizeRateInput(value));
     },
     handleExpectedRateChange: (value: string) => {
       editedRatesRef.current.expected = true;
-      setExpectedRate(sanitizeRatePerHundredInput(value));
+      setExpectedRate(sanitizeRateInput(value));
     },
     handleFxAmountChange: (value: string) => setFxAmount(sanitizeCurrencyAmount(value, selectedCurrency)),
     handleUsdChange,

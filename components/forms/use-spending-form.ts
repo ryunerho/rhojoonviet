@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { invalidateMonthlyTransactionsCache } from "@/components/transactions/use-monthly-transactions";
 import { usePwa } from "@/components/pwa/pwa-provider";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
-import { formatRatePerHundredVnd } from "@/lib/fx/exchange-gain-loss";
+import { formatCurrencyToKrwRate } from "@/lib/fx/exchange-rate-display";
 import { sanitizeCurrencyAmount } from "@/lib/fx/currency";
 import {
   convertCurrencyToKrw,
@@ -69,7 +69,7 @@ export function useSpendingForm({
     && (isOnline ? Boolean(quote && inputToKrw) : outboxSupported);
   const formattedInput = useMemo(() => formatCurrencyInput(amountInput, selectedCurrency), [amountInput, selectedCurrency]);
   const formattedKrw = useMemo(() => formatIntegerAmount(amountKrw), [amountKrw]);
-  const displayRate = useMemo(() => formatRatePerHundredVnd(inputToKrw), [inputToKrw]);
+  const displayRate = useMemo(() => formatCurrencyToKrwRate(inputToKrw), [inputToKrw]);
 
   function handleInputChange(value: string) {
     const nextAmount = sanitizeCurrencyAmount(value, selectedCurrency);
