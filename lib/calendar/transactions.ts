@@ -1,5 +1,6 @@
 import { getCurrencyFractionDigits, type CurrencyCode } from "@/lib/fx/currency";
-import { convertKrwToCurrency, formatIntegerString } from "@/lib/fx/money";
+import { formatIntegerString } from "@/lib/fx/money";
+import { getTransactionDisplayAmount, sumDisplayCurrencyAmounts } from "@/lib/transactions/display-amount";
 import type { CalendarTransaction } from "@/types/calendar";
 import type { SpendingCategory } from "@/types/transactions";
 
@@ -23,14 +24,9 @@ export function sumTransactions(
   currency: CurrencyCode,
   ratesToKrw: Record<string, string> = {},
 ) {
-  const amountKrw = transactions.reduce((total, transaction) => total + BigInt(normalizeIntegerString(transaction.amountKrw)), BigInt(0)).toString();
-  if (currency === "KRW") return amountKrw;
-  const rate = ratesToKrw[currency];
-  if (rate) return convertKrwToCurrency(amountKrw, currency, rate) || "0";
-  if (currency === "VND") {
-    return transactions.reduce((total, transaction) => total + BigInt(normalizeIntegerString(transaction.amountVnd)), BigInt(0)).toString();
-  }
-  return "0";
+  return sumDisplayCurrencyAmounts(
+    transactions.map((transaction) => getTransactionDisplayAmount(transaction, currency, ratesToKrw)),
+  );
 }
 
 export function filterDailyColorBasisTransactions(transactions: CalendarTransaction[]) {
@@ -134,12 +130,7 @@ function getColorBasisAmount(
   currency: CurrencyCode,
   ratesToKrw: Record<string, string>,
 ) {
-  if (currency === "KRW") return transaction.amountKrw;
-  if (transaction.inputCurrency === currency && transaction.inputAmount) return transaction.inputAmount;
-  if (ratesToKrw[currency]) {
-    return convertKrwToCurrency(transaction.amountKrw, currency, ratesToKrw[currency]) || "0";
-  }
-  return currency === "VND" ? transaction.amountVnd : "0";
+  return getTransactionDisplayAmount(transaction, currency, ratesToKrw);
 }
 
 function parseAmountScaled(value: string) {

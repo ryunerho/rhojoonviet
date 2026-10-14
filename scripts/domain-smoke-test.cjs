@@ -347,6 +347,36 @@ test("calendar aggregates currencies with four decimal minor units", () => {
   assert.equal(formatCalendarAmount("0.0001", "CLF"), "0.0001");
 });
 
+test("calendar and analytics use the same saved input amount when currencies match", () => {
+  const { sumTransactions } = requireProject("lib/calendar/transactions.ts");
+  const { getTransactionAmount, sumCurrencyAmounts } = requireProject("lib/analytics/summary.ts");
+  const transactions = [
+    transaction({ id: "vnd-rounds-down", spentDate: "2026-05-08", amountVnd: "101", amountKrw: "1", inputCurrency: "VND", inputAmount: "101" }),
+    transaction({ id: "vnd-rounds-up", spentDate: "2026-05-09", amountVnd: "205", amountKrw: "1", inputCurrency: "VND", inputAmount: "205" }),
+  ];
+  const ratesToKrw = { VND: "0.006" };
+  const analyticsTotal = sumCurrencyAmounts(transactions.map((item) => getTransactionAmount(item, "VND", ratesToKrw)));
+
+  assert.equal(analyticsTotal, "306");
+  assert.equal(sumTransactions(transactions, "VND", ratesToKrw), analyticsTotal);
+});
+
+test("currency search matches substrings in localized names, English names, and codes", () => {
+  const { filterCurrencyOptions } = requireProject("lib/settings/currency-search.ts");
+  const options = [
+    { code: "TJS", nameKo: "타지키스탄 소모니", nameEn: "Tajikistani somoni" },
+    { code: "TWD", nameKo: "신 타이완 달러", nameEn: "New Taiwan dollar" },
+    { code: "PHP", nameKo: "필리핀 페소", nameEn: "Philippine peso" },
+  ];
+
+  assert.deepEqual(filterCurrencyOptions(options, "타").map((option) => option.code), ["TJS", "TWD"]);
+  assert.deepEqual(filterCurrencyOptions(options, "타이완").map((option) => option.code), ["TWD"]);
+  assert.deepEqual(filterCurrencyOptions(options, "TAIWAN").map((option) => option.code), ["TWD"]);
+  assert.deepEqual(filterCurrencyOptions(options, "hp").map((option) => option.code), ["PHP"]);
+  assert.deepEqual(filterCurrencyOptions(options, "pep").map((option) => option.code), ["PHP"]);
+  assert.deepEqual(filterCurrencyOptions(options, "").map((option) => option.code), ["TJS", "TWD", "PHP"]);
+});
+
 test("service worker replaces stale app shells and announces the update", async () => {
   const source = fs.readFileSync(path.join(rootDir, "public/sw.js"), "utf8");
   const listeners = new Map();

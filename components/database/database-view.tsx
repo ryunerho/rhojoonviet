@@ -13,6 +13,7 @@ import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cac
 import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
+import { filterCurrencyOptions } from "@/lib/settings/currency-search";
 import type { CalendarTransaction } from "@/types/calendar";
 import type { DbExcelCommitResponse, DbExcelPreviewResponse, DbExcelScope } from "@/types/db-excel";
 
@@ -54,6 +55,7 @@ export function DatabaseView() {
   const fieldId = useId();
   const { selectedCurrency, currencyOptions, localQaMode, qaRatesSnapshot, updateSelectedCurrency, loadingSettings } = useAppSettings();
   const [currencySearch, setCurrencySearch] = useState("");
+  const [currencySearchOpen, setCurrencySearchOpen] = useState(false);
   const [currencyDraft, setCurrencyDraft] = useState(selectedCurrency);
   const [editingCurrency, setEditingCurrency] = useState(false);
   const [currencySaving, setCurrencySaving] = useState(false);
@@ -106,25 +108,21 @@ export function DatabaseView() {
 
   const canCommit = Boolean(preview?.canCommit && preview.previewToken && file && confirmed && !committing);
   const visibleFileInputError = Boolean(fileInputError && fileInputError === status.message);
-  const normalizedCurrencySearch = currencySearch.trim().toLocaleLowerCase();
-  const filteredCurrencyOptions = currencyOptions.filter((option) => {
-    if (!normalizedCurrencySearch) return true;
-    const aliases = option.code === "PHP" ? ["PEP"] : [];
-    return [option.code, option.nameKo, option.nameEn, ...aliases]
-      .some((value) => value.toLocaleLowerCase().startsWith(normalizedCurrencySearch));
-  }).slice(0, 12);
+  const filteredCurrencyOptions = filterCurrencyOptions(currencyOptions, currencySearch);
 
   function toggleCurrencyEditing() {
     if (editingCurrency) {
       setEditingCurrency(false);
       setCurrencyDraft(selectedCurrency);
       setCurrencySearch("");
+      setCurrencySearchOpen(false);
       setStatus({ type: "idle", message: "" });
       return;
     }
 
     setCurrencyDraft(selectedCurrency);
     setCurrencySearch("");
+    setCurrencySearchOpen(false);
     setEditingCurrency(true);
     setStatus({ type: "idle", message: "" });
   }
@@ -136,6 +134,7 @@ export function DatabaseView() {
       await updateSelectedCurrency(currencyDraft);
       setEditingCurrency(false);
       setCurrencySearch("");
+      setCurrencySearchOpen(false);
       resetPreview();
       setSearchResults([]);
       setSearchSubmitted(false);
@@ -395,7 +394,9 @@ export function DatabaseView() {
       <section className="space-y-3">
         <p className="font-semibold text-slate-950">통화 선택</p>
         <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 font-semibold text-slate-950">선택된 통화: {selectedCurrency}</p>
+          <p className="min-w-0 font-semibold text-slate-950">
+            {editingCurrency ? "선택된 통화" : "저장된 통화"}: {editingCurrency ? currencyDraft : selectedCurrency}
+          </p>
           <div className="flex shrink-0 gap-2">
             <button
               type="button"
@@ -415,40 +416,48 @@ export function DatabaseView() {
             </button>
           </div>
         </div>
-        <label className="block">
-          <input
-            type="search"
-            aria-label="통화 검색"
-            value={currencySearch}
-            onChange={(event) => setCurrencySearch(event.target.value)}
-            placeholder="통화 검색"
-            disabled={!editingCurrency || loadingSettings || currencySaving}
-            className={`h-11 w-full rounded-md border px-3 text-sm outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] ${editingCurrency ? "border-slate-300 bg-white text-slate-950" : "border-slate-200 bg-slate-100 text-slate-500"}`}
-          />
-        </label>
-        {editingCurrency && currencyDraft !== selectedCurrency && (
-          <p className="text-xs font-semibold text-[var(--accent-strong)]">저장할 통화: {currencyDraft}</p>
-        )}
-        {editingCurrency && currencySearch && (
-          <div role="listbox" aria-label="통화 검색 결과" className="max-h-52 space-y-1 overflow-y-auto rounded-md border border-slate-200 bg-white p-1">
-            {filteredCurrencyOptions.length === 0 ? (
-              <p className="px-3 py-2 text-xs text-slate-500">지원 통화를 찾을 수 없습니다.</p>
-            ) : filteredCurrencyOptions.map((option) => (
-              <button
-                key={option.code}
-                type="button"
-                role="option"
-                aria-selected={currencyDraft === option.code}
-                disabled={currencySaving}
-                onClick={() => setCurrencyDraft(option.code)}
-                className="flex min-h-10 w-full items-center justify-between rounded px-3 text-left text-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
-              >
-                <span className="font-medium text-slate-700">{option.nameKo} <span className="text-xs text-slate-400">{option.nameEn}</span></span>
-                <span className="font-semibold text-slate-950">{option.code}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        <div
+          className="space-y-2"
+          onBlur={(event) => {
+            const nextTarget = event.relatedTarget;
+            if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+              setCurrencySearchOpen(false);
+            }
+          }}
+        >
+          <label className="block">
+            <input
+              type="search"
+              aria-label="통화 검색"
+              value={currencySearch}
+              onChange={(event) => setCurrencySearch(event.target.value)}
+              onFocus={() => setCurrencySearchOpen(true)}
+              placeholder="통화 검색"
+              disabled={!editingCurrency || loadingSettings || currencySaving}
+              className={`h-11 w-full rounded-md border px-3 text-sm outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] ${editingCurrency ? "border-slate-300 bg-white text-slate-950" : "border-slate-200 bg-slate-100 text-slate-500"}`}
+            />
+          </label>
+          {editingCurrency && currencySearchOpen && (
+            <div role="listbox" aria-label="통화 검색 결과" className="max-h-52 space-y-1 overflow-y-auto rounded-md border border-slate-200 bg-white p-1">
+              {filteredCurrencyOptions.length === 0 ? (
+                <p className="px-3 py-2 text-xs text-slate-500">지원 통화를 찾을 수 없습니다.</p>
+              ) : filteredCurrencyOptions.map((option) => (
+                <button
+                  key={option.code}
+                  type="button"
+                  role="option"
+                  aria-selected={currencyDraft === option.code}
+                  disabled={currencySaving}
+                  onClick={() => setCurrencyDraft(option.code)}
+                  className="flex min-h-10 w-full items-center justify-between rounded px-3 text-left text-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                >
+                  <span className="font-medium text-slate-700">{option.nameKo} <span className="text-xs text-slate-400">{option.nameEn}</span></span>
+                  <span className="font-semibold text-slate-950">{option.code}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         {!loadingSettings && currencyOptions.length === 0 && (
           <StatusMessage tone="error" size="xs">환율 통화 목록을 불러오지 못했습니다.</StatusMessage>
         )}

@@ -28,8 +28,7 @@ import {
 } from "@/lib/calendar/transactions";
 import type { DailyAmountTone } from "@/lib/calendar/transactions";
 import type { CurrencyCode } from "@/lib/fx/currency";
-import type { CalendarTransaction } from "@/types/calendar";
-import { convertKrwToCurrency } from "@/lib/fx/money";
+import { getTransactionDisplayAmount } from "@/lib/transactions/display-amount";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
@@ -514,7 +513,7 @@ export function CalendarView() {
                   <p className="truncate text-xs text-slate-500">{transaction.memo || "메모 없음"}</p>
                 </div>
                 <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">
-                  {formatFullAmount(getCalendarTransactionAmount(transaction, currency, ratesToKrw), currency)}
+                  {formatFullAmount(getTransactionDisplayAmount(transaction, currency, ratesToKrw), currency)}
                 </p>
               </button>
             ))}
@@ -558,13 +557,6 @@ export function CalendarView() {
 
 function formatFullAmount(value: string, currency: CurrencyCode) {
   return formatCurrencyAmount(value, currency);
-}
-
-function getCalendarTransactionAmount(transaction: CalendarTransaction, currency: CurrencyCode, rates: Record<string, string>) {
-  if (currency === transaction.inputCurrency && transaction.inputAmount) return transaction.inputAmount;
-  if (currency === "KRW") return transaction.amountKrw;
-  if (rates[currency]) return convertKrwToCurrency(transaction.amountKrw, currency, rates[currency]);
-  return currency === "VND" ? transaction.amountVnd : "0";
 }
 
 function getTodayDateValue() {

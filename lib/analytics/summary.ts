@@ -1,5 +1,5 @@
 import type { CurrencyCode } from "@/lib/fx/currency";
-import { convertKrwToCurrency } from "@/lib/fx/money";
+import { getTransactionDisplayAmount, sumDisplayCurrencyAmounts } from "@/lib/transactions/display-amount";
 import type { CalendarTransaction } from "@/types/calendar";
 import type { CategorySummary } from "@/types/analytics";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
@@ -20,11 +20,7 @@ export function getTransactionAmount(
   currency: CurrencyCode,
   ratesToKrw: Record<string, string> = {},
 ) {
-  if (currency === "KRW") return transaction.amountKrw;
-  if (transaction.inputCurrency === currency && transaction.inputAmount) return transaction.inputAmount;
-  return ratesToKrw[currency]
-    ? convertKrwToCurrency(transaction.amountKrw, currency, ratesToKrw[currency])
-    : "0";
+  return getTransactionDisplayAmount(transaction, currency, ratesToKrw);
 }
 
 export function summarizeByCategory(
@@ -64,7 +60,7 @@ export function summarizeByCategory(
 }
 
 export function sumCurrencyAmounts(values: string[]) {
-  return formatAmountScaled(values.reduce((sum, value) => sum + parseAmountScaled(value), BigInt(0)));
+  return sumDisplayCurrencyAmounts(values);
 }
 
 export function filterTransactionsByCategory(transactions: CalendarTransaction[], category: SpendingCategory | null) {
