@@ -11,7 +11,6 @@ import { StatusMessage } from "@/components/ui/status-message";
 import {
   filterTransactionsByCategory,
   getTransactionAmount,
-  getDominantCurrency,
   summarizeByCategory,
   sumCurrencyAmounts,
 } from "@/lib/analytics/summary";
@@ -60,20 +59,19 @@ export function AnalyticsView() {
   const unavailableConfiguration = query.hasData && !supabaseConfigured && !query.error;
   const canEdit = hasDisplayData && !pending && !query.error;
 
-  const currency = getDominantCurrency(transactions, selectedCurrency);
-  const currencyTransactions = useMemo(
-    () => transactions.filter((transaction) => transaction.inputCurrency === currency),
-    [currency, transactions],
+  const currency = selectedCurrency;
+  const summaries = useMemo(
+    () => summarizeByCategory(transactions, currency, ratesToKrw),
+    [currency, ratesToKrw, transactions],
   );
-  const summaries = useMemo(() => summarizeByCategory(currencyTransactions, currency), [currency, currencyTransactions]);
   const totalAmount = sumCurrencyAmounts(summaries.map((summary) => summary.amount));
-  const totalKrw = currencyTransactions.reduce((sum, transaction) => sum + BigInt(transaction.amountKrw), BigInt(0)).toString();
+  const totalKrw = transactions.reduce((sum, transaction) => sum + BigInt(transaction.amountKrw), BigInt(0)).toString();
   const effectiveSelectedCategory = selectedCategory && summaries.some((summary) => summary.category === selectedCategory)
     ? selectedCategory
     : summaries[0]?.category ?? null;
   const selectedTransactions = useMemo(
-    () => filterTransactionsByCategory(currencyTransactions, effectiveSelectedCategory),
-    [currencyTransactions, effectiveSelectedCategory],
+    () => filterTransactionsByCategory(transactions, effectiveSelectedCategory),
+    [effectiveSelectedCategory, transactions],
   );
 
   return (

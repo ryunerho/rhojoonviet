@@ -476,6 +476,42 @@ test("analytics summary sorts category totals and filters details by date", () =
   assert.equal(precise[0].amount, "1.0001");
 });
 
+test("analytics converts every stored transaction into the selected currency without changing its source amount", () => {
+  const { summarizeByCategory } = requireProject("lib/analytics/summary.ts");
+  const transactions = [
+    transaction({
+      id: "vnd-entry",
+      spentDate: "2026-10-10",
+      category: "식비",
+      amountVnd: "100000",
+      amountKrw: "500",
+      inputCurrency: "VND",
+      inputAmount: "100000",
+    }),
+    transaction({
+      id: "php-entry",
+      spentDate: "2026-10-14",
+      category: "생활",
+      amountVnd: "200000",
+      amountKrw: "1000",
+      inputCurrency: "PHP",
+      inputAmount: "500",
+    }),
+  ];
+
+  const summaries = summarizeByCategory(transactions, "PHP", { PHP: "2" });
+  assert.deepEqual(
+    summaries.map(({ category, amount, count }) => ({ category, amount, count })),
+    [
+      { category: "생활", amount: "500", count: 1 },
+      { category: "식비", amount: "250", count: 1 },
+    ],
+  );
+  assert.equal(transactions[0].inputCurrency, "VND");
+  assert.equal(transactions[0].inputAmount, "100000");
+  assert.equal(transactions[0].amountKrw, "500");
+});
+
 test("electric calculations use the first monthly reading as baseline", () => {
   const { buildElectricReadingsResponse } = requireProject("lib/electric/calculations.ts");
 
