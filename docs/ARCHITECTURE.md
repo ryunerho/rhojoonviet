@@ -1,5 +1,7 @@
 # 아키텍처 문서
 
+> 2026-10-14 통화 기능 업데이트: 앱 셸은 기존 `database` 탭 ID를 유지하고 화면 이름·아이콘은 설정/톱니바퀴로 표시한다. `AppSettingsProvider`가 서버 설정과 환율 API의 전체 표준 통화별 KRW 환율을 공유한다. 거래는 `input_currency`, `input_amount`, `input_to_krw`를 보존하고 VND/KRW 호환 필드는 계속 저장한다. 전기 요금 단가는 `app_settings`에서 편집하며 `upsert_electric_reading_multi_currency`가 읽기별 단가·통화·환율 스냅샷을 원자적으로 저장한다. DB migration 적용 전에는 새 런타임을 운영에 배포하지 않는다.
+
 > 2026-09-25 구현 안내: 5절 refresh POST는 초기 초안이며 현재 GET /api/exchange-rate만 구현되어 있다. GET도 로그 저장/정리를 할 수 있다. 6절 lib/domain은 예상 경로이며 실제 lib/fx, calendar, analytics, electric, db-excel, input에 분리되어 있다. 로그인 없는 개인 앱 설명은 회원가입 범위이며 앱 비밀번호 접근 제어는 존재한다. 초기 맥락은 보존하고 실제 지도는 HANDOFF 참조.
 
 ## 1. 기술 스택

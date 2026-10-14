@@ -43,6 +43,7 @@ class ApiExchangeRateProvider implements ExchangeRateProvider {
       status: payload.status,
       usdToKrw: payload.usdToKrw ?? null,
       usdStatus: payload.usdStatus ?? "이상",
+      ratesToKrw: payload.ratesToKrw ?? {},
     };
   }
 }

@@ -11,6 +11,8 @@ import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-me
 import { formatIntegerString } from "@/lib/fx/money";
 import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
+import { useAppSettings } from "@/components/settings/app-settings-provider";
+import { formatCurrencyAmount } from "@/lib/fx/currency";
 import type { CalendarTransaction } from "@/types/calendar";
 import type { DbExcelCommitResponse, DbExcelPreviewResponse, DbExcelScope } from "@/types/db-excel";
 
@@ -50,6 +52,11 @@ const maxUploadFileSizeBytes = 2 * 1024 * 1024;
 
 export function DatabaseView() {
   const fieldId = useId();
+  const { selectedCurrency, currencyOptions, localQaMode, qaRatesSnapshot, updateSelectedCurrency, loadingSettings } = useAppSettings();
+  const [currencySearch, setCurrencySearch] = useState("");
+  const [currencyDraft, setCurrencyDraft] = useState(selectedCurrency);
+  const [editingCurrency, setEditingCurrency] = useState(false);
+  const [currencySaving, setCurrencySaving] = useState(false);
   const [scope, setScope] = useState<DbExcelScope>("all");
   const [from, setFrom] = useState(firstDayOfMonth);
   const [to, setTo] = useState(today);
@@ -99,6 +106,46 @@ export function DatabaseView() {
 
   const canCommit = Boolean(preview?.canCommit && preview.previewToken && file && confirmed && !committing);
   const visibleFileInputError = Boolean(fileInputError && fileInputError === status.message);
+  const normalizedCurrencySearch = currencySearch.trim().toLocaleLowerCase();
+  const filteredCurrencyOptions = currencyOptions.filter((option) => {
+    if (!normalizedCurrencySearch) return true;
+    const aliases = option.code === "PHP" ? ["PEP"] : [];
+    return [option.code, option.nameKo, option.nameEn, ...aliases]
+      .some((value) => value.toLocaleLowerCase().startsWith(normalizedCurrencySearch));
+  }).slice(0, 12);
+
+  function toggleCurrencyEditing() {
+    if (editingCurrency) {
+      setEditingCurrency(false);
+      setCurrencyDraft(selectedCurrency);
+      setCurrencySearch("");
+      setStatus({ type: "idle", message: "" });
+      return;
+    }
+
+    setCurrencyDraft(selectedCurrency);
+    setCurrencySearch("");
+    setEditingCurrency(true);
+    setStatus({ type: "idle", message: "" });
+  }
+
+  async function saveCurrency() {
+    if (!editingCurrency) return;
+    setCurrencySaving(true);
+    try {
+      await updateSelectedCurrency(currencyDraft);
+      setEditingCurrency(false);
+      setCurrencySearch("");
+      resetPreview();
+      setSearchResults([]);
+      setSearchSubmitted(false);
+      setStatus({ type: "success", message: `기준 통화를 ${currencyDraft}로 변경했습니다.` });
+    } catch (error) {
+      setStatus({ type: "error", message: error instanceof Error ? error.message : "통화 설정을 저장하지 못했습니다." });
+    } finally {
+      setCurrencySaving(false);
+    }
+  }
 
   function handleScopeChange(nextScope: DbExcelScope) {
     setScope(nextScope);
@@ -131,6 +178,7 @@ export function DatabaseView() {
 
     try {
       const params = new URLSearchParams({ scope });
+      params.set("currency", selectedCurrency);
 
       if (scope === "range") {
         params.set("from", from);
@@ -150,7 +198,7 @@ export function DatabaseView() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = scope === "all" ? "transactions-all.xlsx" : `transactions-${from}_${to}.xlsx`;
+      link.download = scope === "all" ? `transactions-${selectedCurrency}-all.xlsx` : `transactions-${selectedCurrency}-${from}_${to}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -264,6 +312,7 @@ export function DatabaseView() {
   function buildUploadFormData(uploadFile: File, previewToken?: string | null) {
     const formData = new FormData();
     formData.set("scope", scope);
+    formData.set("currency", selectedCurrency);
 
     if (scope === "range") {
       formData.set("from", from);
@@ -326,7 +375,7 @@ export function DatabaseView() {
   }
 
   async function fetchSearchResults(keyword: string) {
-    const params = new URLSearchParams({ memo: keyword });
+    const params = new URLSearchParams({ memo: keyword, currency: selectedCurrency });
     const response = await fetch(`/api/transactions/search?${params.toString()}`, {
       cache: "no-store",
     });
@@ -341,8 +390,78 @@ export function DatabaseView() {
 
   return (
     <div className="space-y-5 text-sm text-slate-700"
-      data-pull-refresh-draft={Boolean(file || preview || searchQuery || transactionEdit.editingTransaction || scope !== "all" || from !== firstDayOfMonth() || to !== today())}
-      data-pull-refresh-busy={downloading || previewing || committing || searching || transactionEdit.saving || transactionEdit.deleting}>
+      data-pull-refresh-draft={Boolean(file || preview || searchQuery || editingCurrency || currencyDraft !== selectedCurrency || transactionEdit.editingTransaction || scope !== "all" || from !== firstDayOfMonth() || to !== today())}
+      data-pull-refresh-busy={downloading || previewing || committing || searching || currencySaving || transactionEdit.saving || transactionEdit.deleting}>
+      <section className="space-y-3">
+        <p className="font-semibold text-slate-950">통화 선택</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="min-w-0 font-semibold text-slate-950">선택된 통화: {selectedCurrency}</p>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              onClick={toggleCurrencyEditing}
+              disabled={loadingSettings || currencySaving}
+              className="h-10 rounded-md bg-slate-100 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
+            >
+              {editingCurrency ? "취소" : "수정"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void saveCurrency()}
+              disabled={!editingCurrency || loadingSettings || currencySaving}
+              className="h-10 rounded-md bg-[var(--accent)] px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400"
+            >
+              {currencySaving ? "저장 중" : "저장"}
+            </button>
+          </div>
+        </div>
+        <label className="block">
+          <input
+            type="search"
+            aria-label="통화 검색"
+            value={currencySearch}
+            onChange={(event) => setCurrencySearch(event.target.value)}
+            placeholder="통화 검색"
+            disabled={!editingCurrency || loadingSettings || currencySaving}
+            className={`h-11 w-full rounded-md border px-3 text-sm outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] ${editingCurrency ? "border-slate-300 bg-white text-slate-950" : "border-slate-200 bg-slate-100 text-slate-500"}`}
+          />
+        </label>
+        {editingCurrency && currencyDraft !== selectedCurrency && (
+          <p className="text-xs font-semibold text-[var(--accent-strong)]">저장할 통화: {currencyDraft}</p>
+        )}
+        {editingCurrency && currencySearch && (
+          <div role="listbox" aria-label="통화 검색 결과" className="max-h-52 space-y-1 overflow-y-auto rounded-md border border-slate-200 bg-white p-1">
+            {filteredCurrencyOptions.length === 0 ? (
+              <p className="px-3 py-2 text-xs text-slate-500">지원 통화를 찾을 수 없습니다.</p>
+            ) : filteredCurrencyOptions.map((option) => (
+              <button
+                key={option.code}
+                type="button"
+                role="option"
+                aria-selected={currencyDraft === option.code}
+                disabled={currencySaving}
+                onClick={() => setCurrencyDraft(option.code)}
+                className="flex min-h-10 w-full items-center justify-between rounded px-3 text-left text-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              >
+                <span className="font-medium text-slate-700">{option.nameKo} <span className="text-xs text-slate-400">{option.nameEn}</span></span>
+                <span className="font-semibold text-slate-950">{option.code}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {!loadingSettings && currencyOptions.length === 0 && (
+          <StatusMessage tone="error" size="xs">환율 통화 목록을 불러오지 못했습니다.</StatusMessage>
+        )}
+        {localQaMode && (
+          <StatusMessage tone="info" size="xs">
+            {qaRatesSnapshot
+              ? "로컬 QA 모드입니다. 통화 선택은 이 브라우저에만 저장되며, 환율은 2026-10-14 기준 테스트용 스냅샷입니다."
+              : "로컬 QA 모드입니다. 통화 선택은 이 브라우저에만 저장되며, 앱 DB에는 반영되지 않습니다."}
+          </StatusMessage>
+        )}
+        {currencySaving && <p role="status" className="text-xs text-slate-500">통화 설정을 저장하고 있습니다.</p>}
+      </section>
+
       <section className="space-y-3">
         <div className="flex items-center gap-2 text-slate-950">
           <FileSpreadsheet className="h-4 w-4 text-[var(--accent-strong)]" />
@@ -412,7 +531,7 @@ export function DatabaseView() {
         <div>
           <p className="font-semibold text-slate-950">Excel 다운로드</p>
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            현재 선택한 기간의 소비 내역을 Excel(.xlsx) 파일로 내려받습니다.
+            {selectedCurrency}로 입력한 내역을 선택한 기간에서 Excel(.xlsx) 파일로 내려받습니다.
           </p>
         </div>
         <ActionButton
@@ -429,7 +548,7 @@ export function DatabaseView() {
         <div>
           <p className="font-semibold text-slate-950">Excel 업로드</p>
           <p className="mt-1 text-xs leading-5 text-slate-500">
-            업로드 직후에는 DB를 변경하지 않고, 미리보기 확인 후 선택한 범위만 교체합니다.
+            업로드 직후에는 DB를 변경하지 않습니다. 미리보기 후 선택 기간의 {selectedCurrency} 내역만 교체합니다.
           </p>
         </div>
 
@@ -470,7 +589,7 @@ export function DatabaseView() {
             <div>
               <p className="font-semibold text-slate-950">업로드 미리보기</p>
               <p className="mt-1 text-xs text-slate-500">
-                {preview.scope === "all" ? "전체 기간 교체" : `${preview.from} ~ ${preview.to} 교체`}
+                {preview.scope === "all" ? `${preview.currency} 전체 기간 교체` : `${preview.from} ~ ${preview.to} · ${preview.currency} 교체`}
               </p>
             </div>
             <span
@@ -521,7 +640,7 @@ export function DatabaseView() {
               className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
             />
             <span>
-              미리보기 내용을 확인했으며, 선택한 범위의 기존 데이터를 삭제하고 Excel 데이터로 교체합니다.
+              미리보기 내용을 확인했으며, 선택한 통화 {selectedCurrency}의 범위 내 기존 데이터만 Excel 데이터로 교체합니다.
             </span>
           </label>
 
@@ -607,7 +726,7 @@ export function DatabaseView() {
                     <p className="mt-0.5 text-xs font-medium text-slate-500">{transaction.category}</p>
                   </div>
                   <div className="shrink-0 text-right text-xs font-semibold text-slate-700">
-                    <p>{formatIntegerString(transaction.amountVnd)} VND</p>
+                    <p>{formatCurrencyAmount(transaction.inputAmount ?? transaction.amountVnd, transaction.inputCurrency)}</p>
                     <p className="mt-0.5">{formatIntegerString(transaction.amountKrw)} KRW</p>
                   </div>
                 </div>

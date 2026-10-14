@@ -19,6 +19,7 @@ export async function POST(request: Request) {
     scope: parsed.scope,
     from: parsed.from,
     to: parsed.to,
+    currency: parsed.currency,
   });
 
   const supabase = getSupabaseAdminClient();
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
   let existingRowsToReplace = 0;
 
   if (supabase) {
-    const countResult = await countTransactionsToReplace(supabase, parsed.scope, parsed.from, parsed.to);
+    const countResult = await countTransactionsToReplace(supabase, parsed.scope, parsed.from, parsed.to, parsed.currency);
 
     if (countResult.error) {
       return internalServerError("업로드 미리보기 중 오류가 발생했습니다.", countResult.error);
@@ -42,6 +43,7 @@ export async function POST(request: Request) {
   const previewToken = canCommit
     ? createImportPreviewToken({
         scope: parsed.scope,
+        currency: parsed.currency,
         from: parsed.from,
         to: parsed.to,
         fileSha256: hashImportFile(arrayBuffer),
@@ -53,6 +55,7 @@ export async function POST(request: Request) {
     supabaseConfigured: Boolean(supabase),
     commitAuthorizationConfigured: Boolean(previewSecret),
     scope: parsed.scope,
+    currency: parsed.currency,
     from: parsed.from,
     to: parsed.to,
     totalRows: result.totalRows,
@@ -70,11 +73,13 @@ async function countTransactionsToReplace(
   scope: DbExcelScope,
   from: string | null,
   to: string | null,
+  currency: string,
 ) {
   let query = supabase
     .from("transactions")
     .select("id", { count: "exact", head: true })
     .is("user_id", null);
+  query = query.eq("input_currency", currency);
 
   if (scope === "range" && from && to) {
     query = query.gte("spent_date", from).lte("spent_date", to);

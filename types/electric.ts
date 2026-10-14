@@ -10,6 +10,9 @@ export type ElectricMeterReading = {
   dailyAmountKrw: string;
   cumulativeAmountVnd: string;
   cumulativeAmountKrw: string;
+  rateAmountPerUnit?: string;
+  rateCurrency?: CurrencyCode;
+  rateToKrw?: string | null;
 };
 
 export type ElectricSummary = {
@@ -26,6 +29,9 @@ export type ElectricSummary = {
   daysFromBase: number;
   vndToKrw: string | null;
   guideMessage: string | null;
+  electricityRateAmount: string;
+  electricityRateCurrency: CurrencyCode;
+  electricityRateToKrw: string | null;
 };
 
 export type ElectricReadingsResponse = {
@@ -42,6 +48,10 @@ export type SaveElectricReadingRequest = {
     id: string;
     meterValue: string;
   };
+};
+
+export type SaveElectricityRateRequest = {
+  electricityRateAmount?: string;
 };
 
 export type ElectricReadingConflict = {

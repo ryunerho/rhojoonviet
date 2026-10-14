@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { apiExchangeRateProvider } from "@/lib/fx/api-provider";
+import { useAppSettings } from "@/components/settings/app-settings-provider";
 import {
   calculateExchangeGainLoss,
   formatExpectedRatePerHundredVnd,
@@ -10,156 +10,102 @@ import {
   sanitizeRatePerHundredInput,
 } from "@/lib/fx/exchange-gain-loss";
 import { formatUsdToKrwRate } from "@/lib/fx/exchange-rate-display";
-import type { ExchangeRateSnapshot } from "@/lib/fx/exchange-rate";
+import { sanitizeCurrencyAmount } from "@/lib/fx/currency";
 import {
-  calculateLinkedExchangeAmounts,
+  convertCurrencyToKrw,
+  convertKrwToCurrency,
+  convertKrwToUsd,
+  convertUsdToKrw,
+  formatCurrencyInput,
   formatIntegerAmount,
   formatUsdAmount,
   sanitizeIntegerInput,
   sanitizeUsdInput,
 } from "@/lib/fx/money";
-import type { LinkedExchangeAmounts, LinkedExchangeInputCurrency } from "@/lib/fx/money";
+import type { CurrencyCode } from "@/lib/fx/currency";
 
-const EMPTY_LINKED_AMOUNTS: LinkedExchangeAmounts = {
-  amountVnd: "",
-  amountKrw: "",
-  amountUsd: "",
-};
+type LinkedAmounts = { amountSelected: string; amountKrw: string; amountUsd: string };
+const EMPTY_LINKED_AMOUNTS: LinkedAmounts = { amountSelected: "", amountKrw: "", amountUsd: "" };
 
 export function useExchangeCalculator() {
+  const { selectedCurrency, ratesToKrw, rateStatus, loadingSettings } = useAppSettings();
   const editedRatesRef = useRef({ current: false, expected: false });
-  const latestInputRef = useRef<{
-    activeCurrency: LinkedExchangeInputCurrency | null;
-    inputAmount: string;
-  }>({
+  const latestInputRef = useRef<{ activeCurrency: CurrencyCode | "USD" | "KRW" | null; inputAmount: string }>({
     activeCurrency: null,
     inputAmount: "",
   });
-  const [quote, setQuote] = useState<ExchangeRateSnapshot | null>(null);
-  const [loadingRates, setLoadingRates] = useState(true);
-  const [activeCurrency, setActiveCurrency] = useState<LinkedExchangeInputCurrency | null>(null);
-  const [linkedAmounts, setLinkedAmounts] = useState<LinkedExchangeAmounts>(EMPTY_LINKED_AMOUNTS);
-  const [fxAmountVnd, setFxAmountVnd] = useState("");
+  const selectedCurrencyRef = useRef(selectedCurrency);
+  const [activeCurrency, setActiveCurrency] = useState<CurrencyCode | "USD" | "KRW" | null>(null);
+  const [linkedAmounts, setLinkedAmounts] = useState<LinkedAmounts>(EMPTY_LINKED_AMOUNTS);
+  const [fxAmount, setFxAmount] = useState("");
   const [currentRate, setCurrentRate] = useState("");
   const [expectedRate, setExpectedRate] = useState("");
+  const selectedRate = ratesToKrw[selectedCurrency];
+  const usdRate = ratesToKrw.USD;
 
   useEffect(() => {
-    let isMounted = true;
+    const currencyChanged = selectedCurrencyRef.current !== selectedCurrency;
+    if (currencyChanged) {
+      selectedCurrencyRef.current = selectedCurrency;
+      editedRatesRef.current = { current: false, expected: false };
+      latestInputRef.current = { activeCurrency: null, inputAmount: "" };
+      setActiveCurrency(null);
+      setLinkedAmounts(EMPTY_LINKED_AMOUNTS);
+      setFxAmount("");
+    }
+    const displayRate = formatRatePerHundredVnd(selectedRate);
+    if (!editedRatesRef.current.current) setCurrentRate(displayRate);
+    if (!editedRatesRef.current.expected) setExpectedRate(formatExpectedRatePerHundredVnd(displayRate));
+    const latest = latestInputRef.current;
+    if (!currencyChanged && latest.activeCurrency && latest.inputAmount) {
+      setLinkedAmounts(calculateAmounts(latest.activeCurrency, latest.inputAmount, selectedCurrency, ratesToKrw));
+    }
+  }, [ratesToKrw, selectedCurrency, selectedRate]);
 
-    apiExchangeRateProvider
-      .getExchangeRates()
-      .then((nextQuote) => {
-        if (!isMounted) {
-          return;
-        }
-
-        setQuote(nextQuote);
-        const nextDisplayRate = formatRatePerHundredVnd(nextQuote.vndToKrw);
-        if (!editedRatesRef.current.current) setCurrentRate(nextDisplayRate);
-        if (!editedRatesRef.current.expected) setExpectedRate(formatExpectedRatePerHundredVnd(nextDisplayRate));
-
-        const latest = latestInputRef.current;
-        if (latest.activeCurrency && latest.inputAmount) {
-          setLinkedAmounts(calculateLinkedExchangeAmounts(
-            latest.activeCurrency,
-            latest.inputAmount,
-            nextQuote.vndToKrw,
-            nextQuote.usdToKrw,
-          ));
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setQuote(null);
-          if (!editedRatesRef.current.current) setCurrentRate("");
-          if (!editedRatesRef.current.expected) setExpectedRate("");
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setLoadingRates(false);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  const formattedAmountVnd = useMemo(
-    () => formatIntegerAmount(linkedAmounts.amountVnd),
-    [linkedAmounts.amountVnd],
+  const formattedAmountSelected = useMemo(
+    () => formatCurrencyInput(linkedAmounts.amountSelected, selectedCurrency),
+    [linkedAmounts.amountSelected, selectedCurrency],
   );
-  const formattedAmountKrw = useMemo(
-    () => formatIntegerAmount(linkedAmounts.amountKrw),
-    [linkedAmounts.amountKrw],
-  );
-  const formattedAmountUsd = useMemo(
-    () => formatUsdAmount(linkedAmounts.amountUsd),
-    [linkedAmounts.amountUsd],
-  );
-  const formattedFxAmountVnd = useMemo(() => formatIntegerAmount(fxAmountVnd), [fxAmountVnd]);
-  const displayVndRate = useMemo(() => formatRatePerHundredVnd(quote?.vndToKrw), [quote]);
-  const displayUsdRate = useMemo(() => formatUsdToKrwRate(quote?.usdToKrw), [quote]);
+  const formattedAmountKrw = useMemo(() => formatIntegerAmount(linkedAmounts.amountKrw), [linkedAmounts.amountKrw]);
+  const formattedAmountUsd = useMemo(() => formatUsdAmount(linkedAmounts.amountUsd), [linkedAmounts.amountUsd]);
+  const formattedFxAmount = useMemo(() => formatCurrencyInput(fxAmount, selectedCurrency), [fxAmount, selectedCurrency]);
+  const displaySelectedRate = useMemo(() => formatRatePerHundredVnd(selectedRate), [selectedRate]);
+  const displayUsdRate = useMemo(() => formatUsdToKrwRate(usdRate ?? null), [usdRate]);
   const exchangeGainLoss = useMemo(
-    () => calculateExchangeGainLoss(fxAmountVnd, currentRate, expectedRate),
-    [currentRate, expectedRate, fxAmountVnd],
+    () => calculateExchangeGainLoss(fxAmount, currentRate, expectedRate, selectedCurrency),
+    [currentRate, expectedRate, fxAmount, selectedCurrency],
   );
 
-  function handleVndChange(value: string) {
-    updateLinkedAmounts("VND", sanitizeIntegerInput(value));
+  function handleSelectedChange(value: string) {
+    updateLinkedAmounts(selectedCurrency, sanitizeCurrencyAmount(value, selectedCurrency));
   }
-
   function handleUsdChange(value: string) {
     updateLinkedAmounts("USD", sanitizeUsdInput(value));
   }
-
   function handleKrwChange(value: string) {
     updateLinkedAmounts("KRW", sanitizeIntegerInput(value));
   }
-
-  function updateLinkedAmounts(inputCurrency: LinkedExchangeInputCurrency, nextAmount: string) {
-    latestInputRef.current = {
-      activeCurrency: nextAmount ? inputCurrency : null,
-      inputAmount: nextAmount,
-    };
-    setActiveCurrency(nextAmount ? inputCurrency : null);
-
-    if (!nextAmount) {
-      setLinkedAmounts(EMPTY_LINKED_AMOUNTS);
-      return;
-    }
-
-    if (!quote) {
-      setLinkedAmounts({
-        amountVnd: inputCurrency === "VND" ? nextAmount : "",
-        amountKrw: inputCurrency === "KRW" ? nextAmount : "",
-        amountUsd: inputCurrency === "USD" ? nextAmount : "",
-      });
-      return;
-    }
-
-    setLinkedAmounts(calculateLinkedExchangeAmounts(
-      inputCurrency,
-      nextAmount,
-      quote.vndToKrw,
-      quote.usdToKrw,
-    ));
+  function updateLinkedAmounts(currency: CurrencyCode | "USD" | "KRW", amount: string) {
+    latestInputRef.current = { activeCurrency: amount ? currency : null, inputAmount: amount };
+    setActiveCurrency(amount ? currency : null);
+    setLinkedAmounts(amount
+      ? calculateAmounts(currency, amount, selectedCurrency, ratesToKrw)
+      : EMPTY_LINKED_AMOUNTS);
   }
 
   return {
     activeCurrency,
-    hasRefreshDraft: Boolean(formattedAmountVnd || formattedAmountUsd || formattedAmountKrw || fxAmountVnd
-      || currentRate !== (quote ? formatRatePerHundredVnd(quote.vndToKrw) : "")
-      || expectedRate !== (quote ? formatExpectedRatePerHundredVnd(formatRatePerHundredVnd(quote.vndToKrw)) : "")),
+    hasRefreshDraft: Boolean(formattedAmountSelected || formattedAmountUsd || formattedAmountKrw || fxAmount
+      || currentRate !== (selectedRate ? formatRatePerHundredVnd(selectedRate) : "")
+      || expectedRate !== (selectedRate ? formatExpectedRatePerHundredVnd(formatRatePerHundredVnd(selectedRate)) : "")),
     currentRate,
     displayUsdRate,
-    displayVndRate,
+    displaySelectedRate,
     exchangeGainLoss,
     expectedRate,
     formattedAmountUsd,
-    formattedAmountVnd,
-    formattedFxAmountVnd,
+    formattedAmountSelected,
+    formattedFxAmount,
     formattedAmountKrw,
     handleCurrentRateChange: (value: string) => {
       editedRatesRef.current.current = true;
@@ -169,12 +115,43 @@ export function useExchangeCalculator() {
       editedRatesRef.current.expected = true;
       setExpectedRate(sanitizeRatePerHundredInput(value));
     },
-    handleFxAmountVndChange: (value: string) => setFxAmountVnd(sanitizeIntegerInput(value)),
+    handleFxAmountChange: (value: string) => setFxAmount(sanitizeCurrencyAmount(value, selectedCurrency)),
     handleUsdChange,
     handleKrwChange,
-    handleVndChange,
-    loadingRates,
-    usdRateStatus: quote?.usdStatus ?? "이상",
-    vndRateStatus: quote?.status ?? "이상",
+    handleSelectedChange,
+    loadingRates: loadingSettings,
+    usdRateStatus: rateStatus,
+    selectedRateStatus: rateStatus,
+    selectedCurrency,
+  };
+}
+
+function calculateAmounts(
+  inputCurrency: CurrencyCode | "USD" | "KRW",
+  inputAmount: string,
+  selectedCurrency: CurrencyCode,
+  ratesToKrw: Record<string, string>,
+): LinkedAmounts {
+  let amountKrw = "";
+  if (inputCurrency === "KRW") amountKrw = sanitizeIntegerInput(inputAmount);
+  else if (inputCurrency === "USD" && ratesToKrw.USD) amountKrw = convertUsdToKrw(inputAmount, ratesToKrw.USD);
+  else if (ratesToKrw[inputCurrency]) amountKrw = convertCurrencyToKrw(inputAmount, inputCurrency, ratesToKrw[inputCurrency]);
+  if (!amountKrw) {
+    return {
+      amountSelected: inputCurrency === selectedCurrency ? inputAmount : "",
+      amountKrw: inputCurrency === "KRW" ? inputAmount : "",
+      amountUsd: inputCurrency === "USD" ? inputAmount : "",
+    };
+  }
+  return {
+    amountSelected: inputCurrency === selectedCurrency
+      ? inputAmount
+      : selectedCurrency === "KRW"
+        ? amountKrw
+        : convertKrwToCurrency(amountKrw, selectedCurrency, ratesToKrw[selectedCurrency] ?? "1"),
+    amountKrw,
+    amountUsd: inputCurrency === "USD"
+      ? inputAmount
+      : ratesToKrw.USD ? convertKrwToUsd(amountKrw, ratesToKrw.USD) : "",
   };
 }

@@ -4,7 +4,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 import type { DbExcelScope } from "@/types/db-excel";
 
-const TOKEN_VERSION = 1;
+const TOKEN_VERSION = 2;
 const TOKEN_MAX_AGE_SECONDS = 10 * 60;
 const TOKEN_CONTEXT = "rhojoonviet:transaction-import-preview:";
 
@@ -12,6 +12,7 @@ type ImportPreviewTokenPayload = {
   v: typeof TOKEN_VERSION;
   exp: number;
   scope: DbExcelScope;
+  currency: string;
   from: string | null;
   to: string | null;
   fileSha256: string;
@@ -38,7 +39,7 @@ export function createImportPreviewToken(input: CreateImportPreviewTokenInput, s
 
 export function validateImportPreviewToken(
   token: string,
-  expected: Pick<ImportPreviewTokenPayload, "scope" | "from" | "to" | "fileSha256">,
+  expected: Pick<ImportPreviewTokenPayload, "scope" | "currency" | "from" | "to" | "fileSha256">,
   secret: string,
 ): ImportPreviewTokenPayload | null {
   const [encodedPayload, signature, extra] = token.split(".");
@@ -55,6 +56,7 @@ export function validateImportPreviewToken(
       || typeof payload.exp !== "number"
       || payload.exp <= Math.floor(Date.now() / 1000)
       || (payload.scope !== "all" && payload.scope !== "range")
+      || typeof payload.currency !== "string"
       || (payload.from !== null && typeof payload.from !== "string")
       || (payload.to !== null && typeof payload.to !== "string")
       || typeof payload.fileSha256 !== "string"
@@ -66,6 +68,7 @@ export function validateImportPreviewToken(
 
     if (
       payload.scope !== expected.scope
+      || payload.currency !== expected.currency
       || payload.from !== expected.from
       || payload.to !== expected.to
       || payload.fileSha256 !== expected.fileSha256

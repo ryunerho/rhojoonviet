@@ -10,6 +10,8 @@ type TransactionRow = {
   amount_vnd: string | number;
   amount_krw: string | number;
   input_currency: CalendarTransaction["inputCurrency"];
+  input_amount: string | number;
+  input_to_krw: string | number | null;
   vnd_to_krw: string | number;
   memo: string | null;
 };
@@ -35,7 +37,7 @@ export async function GET(request: Request) {
   const { data, error } = await supabase
     .from("transactions")
     .select(
-      "id, spent_date, category, amount_vnd, amount_krw, input_currency, vnd_to_krw, memo",
+      "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, input_to_krw, vnd_to_krw, memo",
     )
     .is("user_id", null)
     .gte("spent_date", range.start)
@@ -63,6 +65,8 @@ function mapTransactionRow(row: TransactionRow): CalendarTransaction {
     amountVnd: row.amount_vnd.toString(),
     amountKrw: row.amount_krw.toString(),
     inputCurrency: row.input_currency,
+    inputAmount: row.input_amount.toString(),
+    inputToKrw: row.input_to_krw?.toString() ?? null,
     vndToKrw: row.vnd_to_krw.toString(),
     memo: row.memo,
   };

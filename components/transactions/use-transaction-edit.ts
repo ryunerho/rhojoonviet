@@ -8,7 +8,7 @@ import type {
   SavedTransactionEdit,
 } from "@/components/transactions/transaction-edit-types";
 import { invalidateMonthlyTransactionsCache } from "@/components/transactions/use-monthly-transactions";
-import { sanitizeIntegerInput } from "@/lib/fx/money";
+import { sanitizeCurrencyAmount } from "@/lib/fx/currency";
 import type { CalendarTransaction } from "@/types/calendar";
 
 type UseTransactionEditOptions = {
@@ -49,9 +49,9 @@ export function useTransactionEdit({
       return;
     }
 
-    const amountVnd = sanitizeIntegerInput(next.amountVnd);
-    const amountKrw = sanitizeIntegerInput(next.amountKrw);
-    const inputAmount = next.activeCurrency === "VND" ? amountVnd : amountKrw;
+    const inputAmount = sanitizeCurrencyAmount(next.inputAmount, next.activeCurrency);
+    const amountVnd = next.amountVnd;
+    const amountKrw = next.amountKrw;
 
     if (!amountVnd || !amountKrw || !inputAmount || !next.spentDate) {
       onMessage("입력 금액과 소비일자를 확인해 주세요.");
@@ -74,6 +74,7 @@ export function useTransactionEdit({
           amountKrw,
           inputCurrency: next.activeCurrency,
           inputAmount,
+          ...(editingTransaction.inputToKrw ? { inputToKrw: editingTransaction.inputToKrw } : {}),
           memo: next.memo.trim() || null,
         }),
       });

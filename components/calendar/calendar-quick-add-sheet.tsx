@@ -7,7 +7,7 @@ import { useSpendingForm } from "@/components/forms/use-spending-form";
 import { ActionButton } from "@/components/ui/action-button";
 import { StatusMessage } from "@/components/ui/status-message";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
-import { preserveFormattedNumberCaret } from "@/lib/input/caret";
+import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 import { focusMemoOnTab } from "@/lib/input/memo-navigation";
 import { shouldSubmitMemoOnEnter } from "@/lib/input/memo-submit";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
@@ -35,16 +35,16 @@ export function CalendarQuickAddSheet({
     displayRate,
     errors,
     formattedKrw,
-    formattedVnd,
+    formattedInput,
     handleCategoryChange,
-    handleKrwChange,
+    handleInputChange,
     handleSpentDateChange,
     handleSubmit,
-    handleVndChange,
     memo,
     offlineMode,
     rateStatus,
     saveState,
+    selectedCurrency,
     saving,
     setMemo,
     spentDate,
@@ -103,17 +103,17 @@ export function CalendarQuickAddSheet({
             <legend className="text-xs font-semibold text-slate-600">사용금액</legend>
             <div className="grid grid-cols-2 gap-2">
               <label className="block min-w-0">
-                <span className="mb-1 block text-xs font-medium text-slate-500">VND</span>
+                <span className="mb-1 block text-xs font-medium text-slate-500">{selectedCurrency}</span>
                 <input
-                  inputMode="numeric"
-                  value={formattedVnd}
+                  inputMode="decimal"
+                  value={formattedInput}
                   aria-invalid={Boolean(errors.amount)}
                   aria-describedby={errors.amount ? `${fieldId}-amount-error` : undefined}
-                  disabled={activeCurrency === "KRW"}
+                  disabled={saving}
                   onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}
                   onChange={(event) => {
-                    preserveFormattedNumberCaret(event.currentTarget);
-                    handleVndChange(event.currentTarget.value);
+                    preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
+                    handleInputChange(event.currentTarget.value);
                   }}
                   className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none focus:border-[var(--accent)] disabled:bg-slate-100 disabled:text-slate-500"
                   placeholder="0"
@@ -126,12 +126,9 @@ export function CalendarQuickAddSheet({
                   value={formattedKrw}
                   aria-invalid={Boolean(errors.amount)}
                   aria-describedby={errors.amount ? `${fieldId}-amount-error` : undefined}
-                  disabled={activeCurrency === "VND"}
+                  disabled
+                  readOnly
                   onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}
-                  onChange={(event) => {
-                    preserveFormattedNumberCaret(event.currentTarget);
-                    handleKrwChange(event.currentTarget.value);
-                  }}
                   className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none focus:border-[var(--accent)] disabled:bg-slate-100 disabled:text-slate-500"
                   placeholder="0"
                 />

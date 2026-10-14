@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { badRequest, internalServerError, serviceUnavailable } from "@/lib/api/errors";
+import { isCurrencyCode } from "@/lib/fx/currency";
 import { createTransactionsWorkbookBuffer, isValidDateRange, type TransactionExportRow } from "@/lib/db-excel/transactions";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type { DbExcelScope } from "@/types/db-excel";
@@ -10,6 +11,8 @@ export async function GET(request: Request) {
   const scope = searchParams.get("scope");
   const from = searchParams.get("from");
   const to = searchParams.get("to");
+  const currency = searchParams.get("currency") ?? "VND";
+  if (!isCurrencyCode(currency)) return badRequest("다운로드 통화를 확인해 주세요.");
   const parsed = parseScope(scope, from, to);
 
   if (parsed.error) {
@@ -32,13 +35,15 @@ export async function GET(request: Request) {
     let query = (head
       ? table.select("id", { count: "exact", head: true })
       : table.select(
-        "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, vnd_to_krw, exchange_rate_status, memo",
+        "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, input_to_krw, vnd_to_krw, exchange_rate_status, memo",
         { count: "exact", head: false },
       )).is("user_id", null);
 
     if (parsed.scope === "range") {
       query = query.gte("spent_date", parsed.from).lte("spent_date", parsed.to);
     }
+
+    query = query.eq("input_currency", currency);
 
     return query;
   }
@@ -96,8 +101,8 @@ export async function GET(request: Request) {
   }
   const fileName =
     parsed.scope === "all"
-      ? "transactions-all.xlsx"
-      : `transactions-${parsed.from}_${parsed.to}.xlsx`;
+      ? `transactions-${currency}-all.xlsx`
+      : `transactions-${currency}-${parsed.from}_${parsed.to}.xlsx`;
 
   return new NextResponse(new Uint8Array(workbook), {
     headers: {

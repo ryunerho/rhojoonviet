@@ -8,6 +8,8 @@ export type CalendarTransaction = {
   amountVnd: string;
   amountKrw: string;
   inputCurrency: CurrencyCode;
+  inputAmount?: string;
+  inputToKrw?: string | null;
   vndToKrw: string;
   memo: string | null;
 };

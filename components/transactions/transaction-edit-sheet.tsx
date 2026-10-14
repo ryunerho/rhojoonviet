@@ -6,8 +6,9 @@ import { useEffect, useRef, useState } from "react";
 import type { EditTransactionState } from "@/components/transactions/transaction-edit-types";
 import { ActionButton } from "@/components/ui/action-button";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
-import { convertKrwToVnd, convertVndToKrw, formatIntegerAmount, sanitizeIntegerInput } from "@/lib/fx/money";
-import { preserveFormattedNumberCaret } from "@/lib/input/caret";
+import { formatCurrencyInput, convertCurrencyToKrw, convertKrwToVnd, formatIntegerAmount } from "@/lib/fx/money";
+import { getCurrencyFractionDigits, sanitizeCurrencyAmount } from "@/lib/fx/currency";
+import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 import { focusMemoOnTab } from "@/lib/input/memo-navigation";
 import { shouldSubmitMemoOnEnter } from "@/lib/input/memo-submit";
 import type { CalendarTransaction } from "@/types/calendar";
@@ -52,6 +53,7 @@ export function TransactionEditSheet({
     category: transaction.category,
     amountVnd: transaction.amountVnd,
     amountKrw: transaction.amountKrw,
+    inputAmount: transaction.inputAmount ?? (transaction.inputCurrency === "VND" ? transaction.amountVnd : transaction.amountKrw),
     activeCurrency: transaction.inputCurrency,
     memo: transaction.memo ?? "",
   });
@@ -77,25 +79,17 @@ export function TransactionEditSheet({
     return () => observer.disconnect();
   }, []);
 
-  function handleVndChange(value: string) {
-    const nextAmount = sanitizeIntegerInput(value);
-
+  function handleInputChange(value: string) {
+    const nextAmount = sanitizeCurrencyAmount(value, transaction.inputCurrency);
+    const inputToKrw = transaction.inputToKrw
+      ?? (transaction.inputCurrency === "VND" ? transaction.vndToKrw : "1");
+    const nextKrw = nextAmount ? convertCurrencyToKrw(nextAmount, transaction.inputCurrency, inputToKrw) : "";
     setForm((prev) => ({
       ...prev,
-      amountVnd: nextAmount,
-      amountKrw: nextAmount ? convertVndToKrw(nextAmount, transaction.vndToKrw) : "",
-      activeCurrency: nextAmount ? "VND" : null,
-    }));
-  }
-
-  function handleKrwChange(value: string) {
-    const nextAmount = sanitizeIntegerInput(value);
-
-    setForm((prev) => ({
-      ...prev,
-      amountVnd: nextAmount ? convertKrwToVnd(nextAmount, transaction.vndToKrw) : "",
-      amountKrw: nextAmount,
-      activeCurrency: nextAmount ? "KRW" : null,
+      inputAmount: nextAmount,
+      amountVnd: nextKrw ? convertKrwToVnd(nextKrw, transaction.vndToKrw) : "",
+      amountKrw: nextKrw,
+      activeCurrency: nextAmount ? transaction.inputCurrency : null,
     }));
   }
 
@@ -169,30 +163,27 @@ export function TransactionEditSheet({
             <legend className="text-xs font-semibold text-slate-600">금액</legend>
             <div className="grid grid-cols-2 gap-2">
               <label className="block w-full min-w-0">
-                <span className="mb-1 block text-xs font-medium text-slate-500">VND</span>
+                <span className="mb-1 block text-xs font-medium text-slate-500">{transaction.inputCurrency}</span>
                 <input
-                  inputMode="numeric"
-                  value={formatIntegerAmount(form.amountVnd)}
-                  disabled={form.activeCurrency === "KRW"}
+                  inputMode={getCurrencyFractionDigits(transaction.inputCurrency) > 0 ? "decimal" : "numeric"}
+                  value={formatCurrencyInput(form.inputAmount, transaction.inputCurrency)}
+                  disabled={saving || deleting}
                   onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}
                   onChange={(event) => {
-                    preserveFormattedNumberCaret(event.currentTarget);
-                    handleVndChange(event.currentTarget.value);
+                    preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
+                    handleInputChange(event.currentTarget.value);
                   }}
                   className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold outline-none focus:border-[var(--accent)] disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </label>
               <label className="block w-full min-w-0">
-                <span className="mb-1 block text-xs font-medium text-slate-500">KRW</span>
+                <span className="mb-1 block text-xs font-medium text-slate-500">KRW 환산</span>
                 <input
                   inputMode="numeric"
                   value={formatIntegerAmount(form.amountKrw)}
-                  disabled={form.activeCurrency === "VND"}
+                  disabled
+                  readOnly
                   onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}
-                  onChange={(event) => {
-                    preserveFormattedNumberCaret(event.currentTarget);
-                    handleKrwChange(event.currentTarget.value);
-                  }}
                   className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold outline-none focus:border-[var(--accent)] disabled:bg-slate-100 disabled:text-slate-500"
                 />
               </label>

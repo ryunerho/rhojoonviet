@@ -8,6 +8,7 @@ import { TransactionSaveCompletePopup } from "@/components/transactions/transact
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { useMonthlyTransactions } from "@/components/transactions/use-monthly-transactions";
+import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage } from "@/components/ui/status-message";
 import { addMonths, buildCalendarDays, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
@@ -23,10 +24,13 @@ import {
   getDailyAmountTone,
   groupTransactionsByDate,
   sumTransactions,
+  sumInputCurrencyAmounts,
 } from "@/lib/calendar/transactions";
 import type { DailyAmountTone } from "@/lib/calendar/transactions";
 import type { CurrencyCode } from "@/lib/fx/currency";
-import { formatIntegerAmount } from "@/lib/fx/money";
+import type { CalendarTransaction } from "@/types/calendar";
+import { convertKrwToCurrency } from "@/lib/fx/money";
+import { formatCurrencyAmount } from "@/lib/fx/currency";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const QUICK_ADD_OPEN_DELAY_MS = 80;
@@ -46,8 +50,12 @@ type ActiveTouchGesture = {
 };
 
 export function CalendarView() {
+  const { selectedCurrency, selectedCurrencyVersion, ratesToKrw } = useAppSettings();
   const [month, setMonth] = useState(getCurrentMonthValue);
-  const [currency, setCurrency] = useState<CurrencyCode>("VND");
+  const [currencySelection, setCurrencySelection] = useState<{ version: number; currency: CurrencyCode } | null>(null);
+  const currency = currencySelection?.version === selectedCurrencyVersion
+    ? currencySelection.currency
+    : selectedCurrency;
   const [selectedDate, setSelectedDate] = useState<string | null>(getTodayDateValue);
   const [editMessage, setEditMessage] = useState("");
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
@@ -88,9 +96,9 @@ export function CalendarView() {
   const days = useMemo(() => buildCalendarDays(month), [month]);
   const byDate = useMemo(() => groupTransactionsByDate(transactions), [transactions]);
   const selectedTransactions = selectedDate ? byDate[selectedDate] ?? [] : [];
-  const monthTotal = sumTransactions(transactions, currency);
+  const monthTotal = sumTransactions(transactions, currency, ratesToKrw);
   const dailyAverageBasis = useMemo(
-    () => buildDailyColorAverageBasis(byDate, currency),
+      () => buildDailyColorAverageBasis(byDate, currency),
     [byDate, currency],
   );
 
@@ -303,7 +311,11 @@ export function CalendarView() {
               {formatFullAmount(monthTotal, currency)}
             </p>
           </div>
-          <CurrencyToggle currency={currency} onChange={setCurrency} />
+          <CurrencyToggle
+            currency={currency}
+            options={selectedCurrency === "KRW" ? ["KRW"] : [selectedCurrency, "KRW"]}
+            onChange={(nextCurrency) => setCurrencySelection({ version: selectedCurrencyVersion, currency: nextCurrency })}
+          />
         </div>
       </header>
 
@@ -344,9 +356,9 @@ export function CalendarView() {
         <div className="grid grid-cols-7">
           {days.map((day, index) => {
             const dailyTransactions = byDate[day.date] ?? [];
-            const dailyTotal = sumTransactions(dailyTransactions, currency);
-            const colorBasisTotal = sumTransactions(
-              filterDailyColorBasisTransactions(dailyTransactions),
+            const dailyTotal = sumTransactions(dailyTransactions, currency, ratesToKrw);
+            const colorBasisTotal = sumInputCurrencyAmounts(
+              filterDailyColorBasisTransactions(dailyTransactions, currency),
               currency,
             );
             const isSelected = day.date === selectedDate;
@@ -501,7 +513,7 @@ export function CalendarView() {
                   <p className="truncate text-xs text-slate-500">{transaction.memo || "메모 없음"}</p>
                 </div>
                 <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">
-                  {formatFullAmount(currency === "VND" ? transaction.amountVnd : transaction.amountKrw, currency)}
+                  {formatFullAmount(getCalendarTransactionAmount(transaction, currency, ratesToKrw), currency)}
                 </p>
               </button>
             ))}
@@ -544,7 +556,14 @@ export function CalendarView() {
 }
 
 function formatFullAmount(value: string, currency: CurrencyCode) {
-  return `${formatIntegerAmount(value)} ${currency}`;
+  return formatCurrencyAmount(value, currency);
+}
+
+function getCalendarTransactionAmount(transaction: CalendarTransaction, currency: CurrencyCode, rates: Record<string, string>) {
+  if (currency === transaction.inputCurrency && transaction.inputAmount) return transaction.inputAmount;
+  if (currency === "KRW") return transaction.amountKrw;
+  if (rates[currency]) return convertKrwToCurrency(transaction.amountKrw, currency, rates[currency]);
+  return currency === "VND" ? transaction.amountVnd : "0";
 }
 
 function getTodayDateValue() {

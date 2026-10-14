@@ -13,6 +13,7 @@ export type TransactionDraft = {
   amountKrw: string;
   inputCurrency: CurrencyCode;
   inputAmount: string;
+  inputToKrw: string;
   vndToKrw: string;
   exchangeRateStatus: ExchangeRateStatus;
   memo: string | null;

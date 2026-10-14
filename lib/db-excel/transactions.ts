@@ -3,6 +3,7 @@ import "server-only";
 import ExcelJS from "exceljs";
 
 import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
+import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 import type { DbExcelRowError, DbExcelScope } from "@/types/db-excel";
 
@@ -13,6 +14,7 @@ export const TRANSACTION_EXCEL_COLUMNS = [
   "amount_krw",
   "input_currency",
   "input_amount",
+  "input_to_krw",
   "vnd_to_krw",
   "exchange_rate_status",
   "memo",
@@ -29,8 +31,9 @@ export type TransactionImportRow = {
   category: SpendingCategory;
   amount_vnd: string;
   amount_krw: string;
-  input_currency: "VND" | "KRW";
+  input_currency: string;
   input_amount: string;
+  input_to_krw: string;
   vnd_to_krw: string;
   exchange_rate_status: "정상" | "이상";
   memo: string | null;
@@ -43,6 +46,7 @@ export type TransactionExportRow = {
   amount_krw: string | number;
   input_currency: string;
   input_amount: string | number;
+  input_to_krw?: string | number | null;
   vnd_to_krw: string | number;
   exchange_rate_status: string;
   memo: string | null;
@@ -67,6 +71,7 @@ export async function createTransactionsWorkbookBuffer(rows: TransactionExportRo
       row.amount_krw.toString(),
       row.input_currency,
       row.input_amount.toString(),
+      row.input_to_krw?.toString() ?? "",
       row.vnd_to_krw.toString(),
       row.exchange_rate_status,
       row.memo ?? "",
@@ -77,6 +82,7 @@ export async function createTransactionsWorkbookBuffer(rows: TransactionExportRo
     { width: 12 },
     { width: 10 },
     { width: 14 },
+    { width: 16 },
     { width: 14 },
     { width: 16 },
     { width: 14 },
@@ -94,6 +100,7 @@ export async function parseTransactionsWorkbook(
   arrayBuffer: ArrayBuffer,
   options: {
     scope: DbExcelScope;
+    currency: string;
     from: string | null;
     to: string | null;
   },
@@ -164,7 +171,8 @@ export async function parseTransactionsWorkbook(
   }
 
   const headerIndexes = buildHeaderIndexes(rows[0] ?? []);
-  const missingColumns = TRANSACTION_EXCEL_COLUMNS.filter((column) => headerIndexes[column] === undefined);
+  const missingColumns = TRANSACTION_EXCEL_COLUMNS
+    .filter((column) => column !== "input_to_krw" && headerIndexes[column] === undefined);
 
   if (missingColumns.length > 0) {
     return {
@@ -254,6 +262,7 @@ function parseTransactionRow(
   rowNumber: number,
   options: {
     scope: DbExcelScope;
+    currency: string;
     from: string | null;
     to: string | null;
   },
@@ -265,8 +274,12 @@ function parseTransactionRow(
   const amountVnd = parsePositiveIntegerCell(getCell(row, headerIndexes.amount_vnd));
   const amountKrw = parsePositiveIntegerCell(getCell(row, headerIndexes.amount_krw));
   const inputCurrency = stringifyCell(getCell(row, headerIndexes.input_currency)).trim().toUpperCase();
-  const inputAmount = parsePositiveIntegerCell(getCell(row, headerIndexes.input_amount));
+  const inputAmount = isCurrencyCode(inputCurrency)
+    ? parsePositiveCurrencyAmountCell(getCell(row, headerIndexes.input_amount), inputCurrency)
+    : null;
   const vndToKrw = parsePositiveDecimalCell(getCell(row, headerIndexes.vnd_to_krw));
+  const savedInputToKrw = parsePositiveDecimalCell(getCell(row, headerIndexes.input_to_krw));
+  const inputToKrw = savedInputToKrw ?? (inputCurrency === "VND" ? vndToKrw : inputCurrency === "KRW" ? "1" : null);
   const exchangeRateStatus = stringifyCell(getCell(row, headerIndexes.exchange_rate_status)).trim();
   const memo = stringifyCell(getCell(row, headerIndexes.memo)).trim() || null;
 
@@ -308,21 +321,25 @@ function parseTransactionRow(
     });
   }
 
-  if (inputCurrency !== "VND" && inputCurrency !== "KRW") {
+  if (!isCurrencyCode(inputCurrency)) {
     errors.push({
       row: rowNumber,
       column: "input_currency",
-      message: "입력 통화는 VND 또는 KRW여야 합니다.",
+      message: "지원 통화 코드를 입력해 주세요. KPW는 사용할 수 없습니다.",
     });
+  } else if (inputCurrency !== options.currency) {
+    errors.push({ row: rowNumber, column: "input_currency", message: `현재 선택한 통화 ${options.currency}의 내역만 반영할 수 있습니다.` });
   }
 
   if (!inputAmount) {
     errors.push({
       row: rowNumber,
       column: "input_amount",
-      message: "입력 금액은 0보다 크고 18자리 이하인 정수여야 합니다.",
+      message: "입력 금액은 통화 소수 자릿수에 맞는 0보다 큰 금액이어야 합니다.",
     });
   }
+
+  if (!inputToKrw) errors.push({ row: rowNumber, column: "input_to_krw", message: "입력 통화의 저장 당시 KRW 환율을 확인해 주세요." });
 
   if (!vndToKrw) {
     errors.push({
@@ -340,39 +357,26 @@ function parseTransactionRow(
     });
   }
 
-  if (amountVnd && amountKrw && inputAmount && vndToKrw && (inputCurrency === "VND" || inputCurrency === "KRW")) {
-    if (inputCurrency === "VND" && inputAmount !== amountVnd) {
-      errors.push({
-        row: rowNumber,
-        column: "input_amount",
-        message: "입력 통화가 VND이면 input_amount와 amount_vnd가 같아야 합니다.",
-      });
-    } else if (inputCurrency === "KRW" && inputAmount !== amountKrw) {
-      errors.push({
-        row: rowNumber,
-        column: "input_amount",
-        message: "입력 통화가 KRW이면 input_amount와 amount_krw가 같아야 합니다.",
-      });
-    }
-
+  if (amountVnd && amountKrw && inputAmount && inputToKrw && vndToKrw && isCurrencyCode(inputCurrency)) {
     const consistencyError = validateConvertedTransactionAmounts({
       amountVnd,
       amountKrw,
       inputCurrency,
       inputAmount,
+      inputToKrw,
       vndToKrw,
     });
 
     if (consistencyError) {
       errors.push({
         row: rowNumber,
-        column: inputCurrency === "VND" ? "amount_krw" : "amount_vnd",
+        column: "amount_krw",
         message: consistencyError,
       });
     }
   }
 
-  if (errors.length > 0 || !spentDate || !amountVnd || !amountKrw || !inputAmount || !vndToKrw) {
+  if (errors.length > 0 || !spentDate || !amountVnd || !amountKrw || !inputAmount || !inputToKrw || !vndToKrw) {
     return {
       transaction: null,
       errors,
@@ -385,8 +389,9 @@ function parseTransactionRow(
       category: category as SpendingCategory,
       amount_vnd: amountVnd,
       amount_krw: amountKrw,
-      input_currency: inputCurrency as "VND" | "KRW",
+      input_currency: inputCurrency,
       input_amount: inputAmount,
+      input_to_krw: inputToKrw,
       vnd_to_krw: vndToKrw,
       exchange_rate_status: exchangeRateStatus as "정상" | "이상",
       memo,
@@ -470,6 +475,20 @@ function parsePositiveIntegerCell(cell: unknown) {
   }
 
   return normalizePositiveIntegerString(stringifyCell(cell).trim().replace(/,/g, ""));
+}
+
+function parsePositiveCurrencyAmountCell(cell: unknown, currency: string) {
+  const value = stringifyCell(cell).trim().replace(/,/g, "");
+  const fractionDigits = getCurrencyFractionDigits(currency);
+  const pattern = fractionDigits > 0
+    ? new RegExp(`^(\\d+)(?:\\.(\\d{1,${fractionDigits}}))?$`)
+    : /^(\d+)$/;
+  const match = value.match(pattern);
+  if (!match) return null;
+  const integer = (match[1] ?? "").replace(/^0+(?=\d)/, "") || "0";
+  const fraction = (match[2] ?? "").replace(/0+$/, "");
+  if (integer.length > 18 || BigInt(integer) <= BigInt(0) || BigInt(integer) > MAX_NUMERIC_18_INTEGER) return null;
+  return fraction ? `${integer}.${fraction}` : integer;
 }
 
 function parsePositiveDecimalCell(cell: unknown) {

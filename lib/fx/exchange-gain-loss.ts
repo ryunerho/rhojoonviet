@@ -1,4 +1,5 @@
-import { formatIntegerString, sanitizeIntegerInput } from "@/lib/fx/money";
+import { formatIntegerString } from "@/lib/fx/money";
+import { getCurrencyFractionDigits, sanitizeCurrencyAmount } from "@/lib/fx/currency";
 
 export type ExchangeGainLossResult = {
   type: "gain" | "loss" | "neutral";
@@ -52,32 +53,50 @@ export function calculateExchangeGainLoss(
   amountVnd: string,
   currentRatePerHundredVnd: string,
   expectedRatePerHundredVnd: string,
+  currency = "VND",
 ): ExchangeGainLossResult {
-  const amount = Number(sanitizeIntegerInput(amountVnd));
-  const currentRate = Number(currentRatePerHundredVnd);
-  const expectedRate = Number(expectedRatePerHundredVnd);
+  const digits = getCurrencyFractionDigits(currency);
+  const sanitizedAmount = sanitizeCurrencyAmount(amountVnd, currency);
+  const amountMinor = parseCurrencyMinor(sanitizedAmount, digits);
+  const currentRate = parseRateHundredths(currentRatePerHundredVnd);
+  const expectedRate = parseRateHundredths(expectedRatePerHundredVnd);
 
   if (
-    !Number.isFinite(amount)
-    || amount <= 0
-    || !Number.isFinite(currentRate)
-    || currentRate <= 0
-    || !Number.isFinite(expectedRate)
-    || expectedRate <= 0
+    amountMinor <= BigInt(0)
+    || currentRate <= BigInt(0)
+    || expectedRate <= BigInt(0)
   ) {
     return { type: "neutral", display: "0 KRW" };
   }
 
-  const result = Math.round((amount * (currentRate - expectedRate)) / 100);
-  const display = `${formatIntegerString(Math.abs(result))} KRW`;
+  const numerator = amountMinor * (currentRate - expectedRate);
+  const denominator = (BigInt(10) ** BigInt(digits)) * BigInt(10000);
+  const result = numerator >= BigInt(0)
+    ? (numerator + denominator / BigInt(2)) / denominator
+    : (numerator - denominator / BigInt(2)) / denominator;
+  const absolute = result < BigInt(0) ? -result : result;
+  const display = `${formatIntegerString(absolute.toString())} KRW`;
 
-  if (result > 0) {
+  if (result > BigInt(0)) {
     return { type: "gain", display };
   }
 
-  if (result < 0) {
+  if (result < BigInt(0)) {
     return { type: "loss", display };
   }
 
   return { type: "neutral", display: "0 KRW" };
+}
+
+function parseCurrencyMinor(value: string, digits: number) {
+  if (!value || !/^\d+(\.\d*)?$/.test(value)) return BigInt(0);
+  const [integer, fraction = ""] = value.split(".");
+  return BigInt(integer || "0") * (BigInt(10) ** BigInt(digits))
+    + BigInt(fraction.slice(0, digits).padEnd(digits, "0") || "0");
+}
+
+function parseRateHundredths(value: string) {
+  if (!/^\d+(\.\d{1,2})?$/.test(value)) return BigInt(0);
+  const [integer, fraction = ""] = value.split(".");
+  return BigInt(integer) * BigInt(100) + BigInt(fraction.padEnd(2, "0") || "0");
 }

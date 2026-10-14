@@ -8,6 +8,7 @@ export type ExchangeRateQuote = {
 export type ExchangeRateSnapshot = ExchangeRateQuote & {
   usdToKrw: string | null;
   usdStatus: ExchangeRateStatus;
+  ratesToKrw: Record<string, string>;
 };
 
 export interface ExchangeRateProvider {

@@ -6,22 +6,24 @@ import { useMemo, useState } from "react";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { useMonthlyTransactions, type MonthlyTransactionsErrorKind } from "@/components/transactions/use-monthly-transactions";
-import { CurrencyToggle } from "@/components/ui/currency-toggle";
+import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { StatusMessage } from "@/components/ui/status-message";
 import {
   filterTransactionsByCategory,
   getTransactionAmount,
+  getDominantCurrency,
   summarizeByCategory,
+  sumCurrencyAmounts,
 } from "@/lib/analytics/summary";
 import { addMonths, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
 import type { CurrencyCode } from "@/lib/fx/currency";
-import { formatIntegerAmount } from "@/lib/fx/money";
+import { formatCurrencyAmount } from "@/lib/fx/currency";
 import type { CategorySummary } from "@/types/analytics";
 import type { SpendingCategory } from "@/types/transactions";
 
 export function AnalyticsView() {
+  const { selectedCurrency, ratesToKrw } = useAppSettings();
   const [month, setMonth] = useState(getCurrentMonthValue);
-  const [currency, setCurrency] = useState<CurrencyCode>("VND");
   const [selectedCategory, setSelectedCategory] = useState<SpendingCategory | null>(null);
   const [editMessage, setEditMessage] = useState("");
   const range = getAnalyticsMonthRange(month);
@@ -58,14 +60,20 @@ export function AnalyticsView() {
   const unavailableConfiguration = query.hasData && !supabaseConfigured && !query.error;
   const canEdit = hasDisplayData && !pending && !query.error;
 
-  const summaries = useMemo(() => summarizeByCategory(transactions, currency), [transactions, currency]);
-  const totalAmount = summaries.reduce((sum, summary) => sum + BigInt(summary.amount), BigInt(0)).toString();
+  const currency = getDominantCurrency(transactions, selectedCurrency);
+  const currencyTransactions = useMemo(
+    () => transactions.filter((transaction) => transaction.inputCurrency === currency),
+    [currency, transactions],
+  );
+  const summaries = useMemo(() => summarizeByCategory(currencyTransactions, currency), [currency, currencyTransactions]);
+  const totalAmount = sumCurrencyAmounts(summaries.map((summary) => summary.amount));
+  const totalKrw = currencyTransactions.reduce((sum, transaction) => sum + BigInt(transaction.amountKrw), BigInt(0)).toString();
   const effectiveSelectedCategory = selectedCategory && summaries.some((summary) => summary.category === selectedCategory)
     ? selectedCategory
     : summaries[0]?.category ?? null;
   const selectedTransactions = useMemo(
-    () => filterTransactionsByCategory(transactions, effectiveSelectedCategory),
-    [transactions, effectiveSelectedCategory],
+    () => filterTransactionsByCategory(currencyTransactions, effectiveSelectedCategory),
+    [currencyTransactions, effectiveSelectedCategory],
   );
 
   return (
@@ -104,16 +112,13 @@ export function AnalyticsView() {
             <p className="text-xs text-white/75">{getMonthLabel(month)} 총 소비</p>
             {showingPrevious && <p className="mt-1 text-xs font-semibold">이전 조회 결과</p>}
             <p className="break-words text-2xl font-semibold">{hasDisplayData ? formatFullAmount(totalAmount, currency) : "—"}</p>
+            {hasDisplayData && <p className="mt-1 text-xs font-medium text-white/75">{formatFullAmount(totalKrw, "KRW")}</p>}
           </div>
           <div className="flex flex-col items-end gap-2">
             <p className="text-right text-xs text-white/75">
               {hasDisplayData ? `${transactions.length}건${pending ? " / 불러오는 중" : ""}` : pending ? "불러오는 중" : "확인 필요"}
             </p>
-            <CurrencyToggle
-              currency={currency}
-              activeClassName="bg-white text-[#d83d39]"
-              onChange={setCurrency}
-            />
+            <span className="rounded-md bg-white/15 px-3 py-2 text-xs font-semibold">{currency}</span>
           </div>
         </div>
       </header>
@@ -211,7 +216,7 @@ export function AnalyticsView() {
                   <p className="truncate text-xs text-slate-500">{transaction.memo || "메모 없음"}</p>
                 </div>
                 <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">
-                  {formatFullAmount(getTransactionAmount(transaction, currency), currency)}
+                  {formatFullAmount(getTransactionAmount(transaction, currency, ratesToKrw), currency)}
                 </p>
               </button>
             ))}
@@ -320,7 +325,7 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
 }
 
 function formatFullAmount(value: string, currency: CurrencyCode) {
-  return `${formatIntegerAmount(value)} ${currency}`;
+  return formatCurrencyAmount(value, currency);
 }
 
 function getAnalyticsMonthRange(month: string) {

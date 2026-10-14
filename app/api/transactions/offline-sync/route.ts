@@ -5,7 +5,7 @@ import {
   jsonOk,
   serviceUnavailable,
 } from "@/lib/api/errors";
-import { getCurrentVndKrwRate } from "@/lib/fx/server-exchange-rate";
+import { getCurrentExchangeRates } from "@/lib/fx/server-exchange-rate";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import {
   convertOfflineTransactionDraft,
@@ -58,12 +58,12 @@ export async function POST(request: Request) {
   let quote;
 
   try {
-    quote = await getCurrentVndKrwRate();
+    quote = await getCurrentExchangeRates();
   } catch (error) {
     return internalServerError("동기화에 필요한 환율을 조회하지 못했습니다.", error, 503);
   }
 
-  const converted = convertOfflineTransactionDraft(draft, quote.vndToKrw, quote.status);
+  const converted = convertOfflineTransactionDraft(draft, quote.vndToKrw, quote.ratesToKrw, quote.status);
   const { error } = await supabase.from("transactions").insert({
     id: draft.clientTransactionId,
     user_id: null,
@@ -73,6 +73,7 @@ export async function POST(request: Request) {
     amount_krw: converted.amountKrw,
     input_currency: converted.inputCurrency,
     input_amount: converted.inputAmount,
+    input_to_krw: converted.inputToKrw,
     vnd_to_krw: converted.vndToKrw,
     exchange_rate_status: converted.exchangeRateStatus,
     memo: converted.memo,

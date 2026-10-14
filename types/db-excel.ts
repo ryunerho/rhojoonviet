@@ -8,6 +8,7 @@ export type DbExcelRowError = {
 
 export type DbExcelPreviewResponse = {
   supabaseConfigured: boolean;
+  currency: string;
   scope: DbExcelScope;
   from: string | null;
   to: string | null;

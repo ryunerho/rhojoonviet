@@ -1,11 +1,12 @@
 import { badRequest, internalServerError, jsonCreated, serviceUnavailable } from "@/lib/api/errors";
+import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
 import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { isClientTransactionId } from "@/lib/transactions/offline-sync";
 import { SPENDING_CATEGORIES, type TransactionDraft } from "@/types/transactions";
 
 const TRANSACTION_SELECT =
-  "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, vnd_to_krw, exchange_rate_status, memo, created_at, updated_at";
+  "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, input_to_krw, vnd_to_krw, exchange_rate_status, memo, created_at, updated_at";
 
 export async function POST(request: Request) {
   const body = (await request.json()) as Partial<TransactionDraft>;
@@ -48,6 +49,7 @@ export async function POST(request: Request) {
       amount_krw: body.amountKrw,
       input_currency: body.inputCurrency,
       input_amount: body.inputAmount,
+      input_to_krw: body.inputToKrw,
       vnd_to_krw: body.vndToKrw,
       exchange_rate_status: body.exchangeRateStatus,
       memo: body.memo ?? null,
@@ -87,20 +89,16 @@ function validateTransactionDraft(body: Partial<TransactionDraft>) {
     return "KRW 금액을 확인해 주세요.";
   }
 
-  if (body.inputCurrency !== "VND" && body.inputCurrency !== "KRW") {
+  if (!isCurrencyCode(body.inputCurrency)) {
     return "입력 통화를 확인해 주세요.";
   }
 
-  if (!body.inputAmount || !isPositiveInteger(body.inputAmount)) {
+  if (!body.inputAmount || !isPositiveCurrencyAmount(body.inputAmount, body.inputCurrency)) {
     return "입력 금액을 확인해 주세요.";
   }
 
-  if (body.inputCurrency === "VND" && body.inputAmount !== body.amountVnd) {
-    return "입력 통화가 VND이면 입력 금액은 VND 금액과 같아야 합니다.";
-  }
-
-  if (body.inputCurrency === "KRW" && body.inputAmount !== body.amountKrw) {
-    return "입력 통화가 KRW이면 입력 금액은 KRW 금액과 같아야 합니다.";
+  if (!body.inputToKrw || !/^\d+(\.\d{1,8})?$/.test(body.inputToKrw) || Number(body.inputToKrw) <= 0) {
+    return "입력 통화 환율을 확인해 주세요.";
   }
 
   if (!body.vndToKrw || !/^\d+(\.\d{1,8})?$/.test(body.vndToKrw) || Number(body.vndToKrw) <= 0) {
@@ -116,6 +114,7 @@ function validateTransactionDraft(body: Partial<TransactionDraft>) {
     amountKrw: body.amountKrw,
     inputCurrency: body.inputCurrency,
     inputAmount: body.inputAmount,
+    inputToKrw: body.inputToKrw,
     vndToKrw: body.vndToKrw,
   });
 
@@ -132,6 +131,12 @@ function validateTransactionDraft(body: Partial<TransactionDraft>) {
 
 function isPositiveInteger(value: string) {
   return /^\d+$/.test(value) && BigInt(value) > BigInt(0);
+}
+
+function isPositiveCurrencyAmount(value: string, currency: string) {
+  const digits = getCurrencyFractionDigits(currency);
+  const pattern = digits > 0 ? new RegExp(`^\\d{1,18}(?:\\.\\d{1,${digits}})?$`) : /^\d{1,18}$/;
+  return pattern.test(value) && Number(value) > 0;
 }
 
 function isIsoDate(value: string) {

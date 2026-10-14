@@ -12,11 +12,13 @@ import {
   type ElectricReadingRow,
 } from "@/lib/electric/calculations";
 import { ELECTRIC_RATE_VND_PER_KWH } from "@/lib/electric/constants";
+import { convertCurrencyToKrw, convertKrwToCurrency } from "@/lib/fx/money";
+import { getCurrentExchangeRates } from "@/lib/fx/server-exchange-rate";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type { ElectricReadingConflict, ElectricReadingsResponse, SaveElectricReadingRequest } from "@/types/electric";
 
 const ELECTRIC_SELECT =
-  "id, reading_date, meter_value, rate_vnd_per_unit, vnd_to_krw";
+  "id, reading_date, meter_value, rate_vnd_per_unit, vnd_to_krw, rate_currency, rate_amount_per_unit, rate_to_krw";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -38,8 +40,10 @@ export async function GET(request: Request) {
     return internalServerError("전기 데이터를 불러오지 못했습니다.", rows.error);
   }
 
+  const settings = await fetchElectricityRateSettings(supabase);
+  if (settings.error) return internalServerError("전기 단가 설정을 불러오지 못했습니다.", settings.error);
   return jsonOk<ElectricReadingsResponse>(
-    buildElectricReadingsResponse(rows.data, month, true),
+    buildElectricReadingsResponse(rows.data, month, true, settings.data),
   );
 }
 
@@ -93,11 +97,31 @@ export async function POST(request: Request) {
     return jsonError("수정할 기록이 삭제되었습니다. 취소 후 다시 저장해 주세요.", 409);
   }
 
-  const saveResult = await supabase.rpc("upsert_electric_reading", {
+  const settings = await fetchElectricityRateSettings(supabase);
+  if (settings.error) return internalServerError("전기 단가 설정을 불러오지 못했습니다.", settings.error);
+  let currentRates;
+  try {
+    currentRates = await getCurrentExchangeRates();
+  } catch {
+    return serviceUnavailable("전기 단가 환율을 확인할 수 없습니다.");
+  }
+  const rateCurrency = settings.data.electricityRateCurrency;
+  const rateToKrw = settings.data.electricityRateToKrw ?? currentRates.ratesToKrw[rateCurrency];
+  const rateAmount = settings.data.electricityRateAmount;
+  const rateAmountKrw = rateToKrw ? convertCurrencyToKrw(rateAmount, rateCurrency, rateToKrw) : "";
+  const rateVnd = rateAmountKrw && currentRates.ratesToKrw.VND
+    ? convertKrwToCurrency(rateAmountKrw, "VND", currentRates.ratesToKrw.VND)
+    : "";
+  if (!rateToKrw || !rateVnd) return serviceUnavailable("전기 단가를 계산할 환율이 없습니다.");
+
+  const saveResult = await supabase.rpc("upsert_electric_reading_multi_currency", {
     p_reading_date: readingDate,
     p_meter_value: meterValue,
-    p_rate_vnd_per_unit: ELECTRIC_RATE_VND_PER_KWH,
+    p_rate_vnd_per_unit: rateVnd,
     p_vnd_to_krw: vndToKrw,
+    p_rate_amount_per_unit: rateAmount,
+    p_rate_currency: rateCurrency,
+    p_rate_to_krw: rateToKrw,
   });
 
   if (saveResult.error?.message?.includes("lower than previous")) {
@@ -118,8 +142,10 @@ export async function POST(request: Request) {
     return internalServerError("전기 데이터를 불러오지 못했습니다.", nextMonthData.error);
   }
 
+  const nextSettings = await fetchElectricityRateSettings(supabase);
+  if (nextSettings.error) return internalServerError("전기 단가 설정을 불러오지 못했습니다.", nextSettings.error);
   return jsonOk<ElectricReadingsResponse>(
-    buildElectricReadingsResponse(nextMonthData.data, month, true),
+    buildElectricReadingsResponse(nextMonthData.data, month, true, nextSettings.data),
   );
 }
 
@@ -183,6 +209,28 @@ async function fetchMonthRows(supabase: SupabaseClient, monthValue: string) {
 
   return {
     data: (data ?? []) as ElectricReadingRow[],
+    error: null,
+  };
+}
+
+async function fetchElectricityRateSettings(supabase: SupabaseClient) {
+  const { data, error } = await supabase
+    .from("app_settings")
+    .select("electricity_rate_amount, electricity_rate_currency, electricity_rate_to_krw")
+    .eq("id", true)
+    .maybeSingle();
+  if (error) return { data: { electricityRateAmount: "4400", electricityRateCurrency: "VND", electricityRateToKrw: null }, error };
+  const row = data as {
+    electricity_rate_amount: string | number;
+    electricity_rate_currency: string;
+    electricity_rate_to_krw: string | number | null;
+  } | null;
+  return {
+    data: {
+      electricityRateAmount: row?.electricity_rate_amount.toString() ?? String(ELECTRIC_RATE_VND_PER_KWH),
+      electricityRateCurrency: row?.electricity_rate_currency ?? "VND",
+      electricityRateToKrw: row?.electricity_rate_to_krw?.toString() ?? null,
+    },
     error: null,
   };
 }

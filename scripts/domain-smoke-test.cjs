@@ -115,6 +115,7 @@ test("Excel preview authorization binds the file and target range", () => {
   const fileSha256 = hashImportFile(toArrayBuffer(Buffer.from("workbook-a")));
   const expected = {
     scope: "range",
+    currency: "PHP",
     from: "2026-05-01",
     to: "2026-05-31",
     fileSha256,
@@ -125,6 +126,7 @@ test("Excel preview authorization binds the file and target range", () => {
   }, secret);
 
   assert.equal(validateImportPreviewToken(token, expected, secret)?.expectedExistingRows, 7);
+  assert.equal(validateImportPreviewToken(token, { ...expected, currency: "KRW" }, secret), null);
   assert.equal(validateImportPreviewToken(token, { ...expected, to: "2026-06-30" }, secret), null);
   assert.equal(validateImportPreviewToken(token, { ...expected, fileSha256: "changed" }, secret), null);
   assert.equal(validateImportPreviewToken(`${token}tampered`, expected, secret), null);
@@ -172,6 +174,19 @@ test("money conversion keeps VND/KRW integer values stable", () => {
   assert.throws(() => convertVndToKrw("1000", "0"), /유효하지 않은 환율/);
 });
 
+test("selected currencies preserve fractional amounts through KRW conversions", () => {
+  const { convertCurrencyToKrw, convertKrwToCurrency } = requireProject("lib/fx/money.ts");
+  const { getCurrencyFractionDigits, isCurrencyCode } = requireProject("lib/fx/currency.ts");
+
+  assert.equal(isCurrencyCode("PHP"), true);
+  assert.equal(isCurrencyCode("KPW"), false);
+  assert.equal(convertCurrencyToKrw("100.50", "PHP", "25.3"), "2543");
+  assert.equal(convertKrwToCurrency("2543", "PHP", "25.3"), "100.51");
+  assert.equal(getCurrencyFractionDigits("CLF"), 4);
+  assert.equal(convertCurrencyToKrw("1.0001", "CLF", "10000"), "10001");
+  assert.equal(convertKrwToCurrency("78.57142857", "VND", "0.005"), "15714");
+});
+
 test("exchange rate display formats USD/KRW to one decimal place", () => {
   const { formatUsdToKrwRate } = requireProject("lib/fx/exchange-rate-display.ts");
 
@@ -200,13 +215,14 @@ test("offline transaction sync validates IDs and applies the sync-time rate", ()
     validateOfflineTransactionDraft({ ...base, clientTransactionId: "not-a-uuid" }),
     "대기 항목 식별자를 확인해 주세요.",
   );
-  assert.deepEqual(convertOfflineTransactionDraft(base, "0.0056", "정상"), {
+  assert.deepEqual(convertOfflineTransactionDraft(base, "0.0056", { VND: "0.0056", KRW: "1" }, "정상"), {
     spentDate: "2026-07-11",
     category: "식비",
     amountVnd: "100000",
     amountKrw: "560",
     inputCurrency: "VND",
     inputAmount: "100000",
+    inputToKrw: "0.0056",
     vndToKrw: "0.0056",
     exchangeRateStatus: "정상",
     memo: "오프라인 입력",
@@ -231,6 +247,10 @@ test("exchange gain/loss helpers format rate and KRW delta", () => {
   assert.deepEqual(calculateExchangeGainLoss("1000000", "5.62", "5.64"), {
     type: "loss",
     display: "200 KRW",
+  });
+  assert.deepEqual(calculateExchangeGainLoss("100.50", "1420.50", "1420.00", "USD"), {
+    type: "gain",
+    display: "1 KRW",
   });
 });
 
@@ -296,6 +316,16 @@ test("calendar daily color basis excludes housing and other categories", () => {
   assert.equal(getDailyAmountTone("2000", "3000", 2), "high");
   assert.equal(getDailyAmountTone("1201400", "15092488", 17), "high");
   assert.equal(getDailyAmountTone("838857", "15092488", 17), "normal");
+});
+
+test("calendar aggregates currencies with four decimal minor units", () => {
+  const { formatCalendarAmount, sumInputCurrencyAmounts } = requireProject("lib/calendar/transactions.ts");
+  const entries = [
+    transaction({ id: "clf-a", inputCurrency: "CLF", inputAmount: "0.0001" }),
+    transaction({ id: "clf-b", inputCurrency: "CLF", inputAmount: "0.0002" }),
+  ];
+  assert.equal(sumInputCurrencyAmounts(entries, "CLF"), "0.0003");
+  assert.equal(formatCalendarAmount("0.0001", "CLF"), "0.0001");
 });
 
 test("service worker replaces stale app shells and announces the update", async () => {
@@ -440,6 +470,10 @@ test("analytics summary sorts category totals and filters details by date", () =
     filterTransactionsByCategory(transactions, "식비").map((item) => item.id),
     ["food-early", "food-late"],
   );
+  const precise = summarizeByCategory([
+    transaction({ id: "clf", category: "생활", inputCurrency: "CLF", inputAmount: "1.0001", amountKrw: "10001" }),
+  ], "CLF");
+  assert.equal(precise[0].amount, "1.0001");
 });
 
 test("electric calculations use the first monthly reading as baseline", () => {
@@ -460,6 +494,7 @@ test("electric calculations use the first monthly reading as baseline", () => {
   assert.equal(response.summary.totalUsage, "25");
   assert.equal(response.summary.totalAmountVnd, "110000");
   assert.equal(response.summary.totalAmountKrw, "550");
+  assert.equal(response.summary.averageDailyAmountKrw, "78.57142857");
   assert.equal(response.summary.averageDailyAmountVnd, "15714");
   assert.equal(response.summary.daysFromBase, 7);
 
@@ -467,6 +502,22 @@ test("electric calculations use the first monthly reading as baseline", () => {
   assert.equal(latest.dailyUsage, "15");
   assert.equal(latest.dailyAmountVnd, "13200");
   assert.equal(latest.cumulativeAmountVnd, "110000");
+});
+
+test("electric totals keep each reading's saved currency tariff and conversion rate", () => {
+  const { buildElectricReadingsResponse } = requireProject("lib/electric/calculations.ts");
+  const rows = [
+    electricRow("base", "2026-05-03", "100"),
+    { ...electricRow("vnd-segment", "2026-05-05", "110"), rate_amount_per_unit: "4400", rate_currency: "VND", rate_to_krw: "0.005" },
+    { ...electricRow("php-segment", "2026-05-10", "120"), rate_amount_per_unit: "50", rate_currency: "PHP", rate_to_krw: "0.5" },
+  ];
+
+  const response = buildElectricReadingsResponse(rows, "2026-05", true);
+  assert.equal(response.summary.totalAmountKrw, "470");
+  assert.equal(response.readings.find((reading) => reading.id === "vnd-segment").dailyAmountKrw, "110");
+  const phpReading = response.readings.find((reading) => reading.id === "php-segment");
+  assert.equal(phpReading.dailyAmountKrw, "50");
+  assert.equal(phpReading.cumulativeAmountKrw, "470");
 });
 
 test("electric save blocks unconfirmed, stale, and invalid replacements before writing", async () => {
@@ -532,12 +583,15 @@ test("electric save accepts a matching normalized confirmation or a new date", a
     assert.equal(result.status, 200);
     assert.deepEqual(result.lookups, [{ user_id: null, reading_date: body.readingDate }]);
     assert.deepEqual(result.rpcCalls, [{
-      name: "upsert_electric_reading",
+      name: "upsert_electric_reading_multi_currency",
       params: {
         p_reading_date: body.readingDate,
         p_meter_value: "125",
-        p_rate_vnd_per_unit: 4400,
+        p_rate_vnd_per_unit: "4400",
         p_vnd_to_krw: body.vndToKrw,
+        p_rate_amount_per_unit: "4400",
+        p_rate_currency: "VND",
+        p_rate_to_krw: "0.005",
       },
     }]);
     assert.deepEqual(result.monthQueries, [{ user_id: null, start: "2026-05-01", end: "2026-06-01" }]);
@@ -573,6 +627,7 @@ test("Excel export/import parser validates reusable transaction workbook shape",
 
   const parsed = await parseTransactionsWorkbook(toArrayBuffer(workbook), {
     scope: "range",
+    currency: "VND",
     from: "2026-05-01",
     to: "2026-05-31",
   });
@@ -586,6 +641,7 @@ test("Excel export/import parser validates reusable transaction workbook shape",
     amount_krw: "560",
     input_currency: "VND",
     input_amount: "100000",
+    input_to_krw: "0.0056",
     vnd_to_krw: "0.0056",
     exchange_rate_status: "정상",
     memo: "점심",
@@ -593,6 +649,7 @@ test("Excel export/import parser validates reusable transaction workbook shape",
 
   const outOfRange = await parseTransactionsWorkbook(toArrayBuffer(workbook), {
     scope: "range",
+    currency: "VND",
     from: "2026-06-01",
     to: "2026-06-30",
   });
@@ -615,6 +672,7 @@ test("Excel export/import parser validates reusable transaction workbook shape",
   ]);
   const inconsistent = await parseTransactionsWorkbook(toArrayBuffer(inconsistentWorkbook), {
     scope: "all",
+    currency: "VND",
     from: null,
     to: null,
   });
@@ -632,7 +690,7 @@ test("Excel export reads all 1055/2001 rows, tied ordering, and smaller server p
     const result = await invokeTransactionExport(rows.toReversed(), { cap });
     assert.equal(result.response.status, 200);
     assert.match(result.response.headers.get("Content-Type"), /spreadsheetml/);
-    assert.equal(result.response.headers.get("Content-Disposition"), 'attachment; filename="transactions-all.xlsx"');
+    assert.equal(result.response.headers.get("Content-Disposition"), 'attachment; filename="transactions-VND-all.xlsx"');
     assert.equal(result.response.headers.get("Cache-Control"), "no-store");
     assert.equal(result.workbookCalls, 1);
     assert.equal(result.queries.length, Math.max(1, Math.ceil(size / cap)) + 1);
@@ -646,7 +704,7 @@ test("Excel export reads all 1055/2001 rows, tied ordering, and smaller server p
     assert.deepEqual(sheet.getRow(1).values.slice(1), [...TRANSACTION_EXCEL_COLUMNS]);
 
     if (size > 0) {
-      const parsed = await parseTransactionsWorkbook(workbook, { scope: "all", from: null, to: null });
+      const parsed = await parseTransactionsWorkbook(workbook, { scope: "all", currency: "VND", from: null, to: null });
       assert.equal(parsed.errors.length, 0);
       assert.equal(parsed.totalRows, size);
       assert.equal(new Set(parsed.validRows.map((row) => row.memo)).size, size);
@@ -665,16 +723,40 @@ test("Excel period export preserves inclusive dates, personal scope, and stored 
     ...rows.toReversed(),
     exportRow(2001, { spent_date: "2026-06-01" }),
     exportRow(2002, { user_id: "another-user" }),
-  ], { search: "scope=range&from=2026-05-01&to=2026-05-31" });
+  ], { search: "scope=range&currency=VND&from=2026-05-01&to=2026-05-31" });
   assert.equal(result.response.status, 200);
-  assert.equal(result.response.headers.get("Content-Disposition"), 'attachment; filename="transactions-2026-05-01_2026-05-31.xlsx"');
-  assertExportQueries(result.queries, { from: "2026-05-01", to: "2026-05-31" });
+  assert.equal(result.response.headers.get("Content-Disposition"), 'attachment; filename="transactions-VND-2026-05-01_2026-05-31.xlsx"');
+  assertExportQueries(result.queries, { from: "2026-05-01", to: "2026-05-31", currency: "VND" });
   const parsed = await parseTransactionsWorkbook(await result.response.arrayBuffer(), {
-    scope: "range", from: "2026-05-01", to: "2026-05-31",
+    scope: "range", currency: "VND", from: "2026-05-01", to: "2026-05-31",
   });
   assert.equal(parsed.errors.length, 0);
   assert.equal(parsed.totalRows, 1055);
   assert.deepEqual(parsed.validRows, rows.map(exportFields));
+});
+
+test("Excel export returns only the requested input currency", async () => {
+  const ExcelJS = require("exceljs");
+  const phpRow = exportRow(1, {
+    input_currency: "PHP",
+    input_amount: "10.00",
+    input_to_krw: "25.3",
+    amount_krw: "253",
+    amount_vnd: "45179",
+    vnd_to_krw: "0.0056",
+  });
+  const result = await invokeTransactionExport([exportRow(0), phpRow], {
+    search: "scope=all&currency=PHP",
+  });
+
+  assert.equal(result.response.status, 200);
+  assert.equal(result.response.headers.get("Content-Disposition"), 'attachment; filename="transactions-PHP-all.xlsx"');
+  assertExportQueries(result.queries, null, "PHP");
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await result.response.arrayBuffer());
+  const sheet = workbook.getWorksheet("transactions");
+  assert.equal(sheet.rowCount, 2);
+  assert.equal(sheet.getRow(2).getCell(5).value, "PHP");
 });
 
 test("Excel export refuses partial or unverifiable reads without creating a workbook", async () => {
@@ -726,19 +808,19 @@ test("Excel export validates scope and configuration before querying", async () 
 
 function exportRow(index, overrides = {}) {
   const id = `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
-  const krwInput = index % 2 === 1;
   return {
     id,
     user_id: null,
     created_at: "2026-05-03T00:00:00.000Z",
     spent_date: "2026-05-03",
     category: "식비",
-    amount_vnd: krwInput ? "18014398509481986" : "9007199254740994",
-    amount_krw: krwInput ? "9007199254740993" : "4503599627370497",
-    input_currency: krwInput ? "KRW" : "VND",
-    input_amount: krwInput ? "9007199254740993" : "9007199254740994",
+    amount_vnd: "9007199254740994",
+    amount_krw: "4503599627370497",
+    input_currency: "VND",
+    input_amount: "9007199254740994",
+    input_to_krw: "0.5",
     vnd_to_krw: "0.5",
-    exchange_rate_status: krwInput ? "이상" : "정상",
+    exchange_rate_status: "정상",
     memo: `합성 거래 ${id}`,
     ...overrides,
   };
@@ -749,10 +831,12 @@ function exportFields(row) {
   return Object.fromEntries(TRANSACTION_EXCEL_COLUMNS.map((column) => [column, row[column]]));
 }
 
-function assertExportQueries(queries, range = null) {
+function assertExportQueries(queries, range = null, currency = range?.currency ?? "VND") {
   for (const [index, query] of queries.entries()) {
     assert.equal(query.table, "transactions");
-    assert.deepEqual(query.filters, range ? { user_id: null, from: range.from, to: range.to } : { user_id: null });
+    assert.deepEqual(query.filters, range
+      ? { user_id: null, from: range.from, to: range.to, input_currency: currency }
+      : { user_id: null, input_currency: currency });
     assert.equal(query.options.count, "exact");
     if (index === queries.length - 1) {
       assert.equal(query.options.head, true);
@@ -767,7 +851,7 @@ function assertExportQueries(queries, range = null) {
   }
 }
 
-async function invokeTransactionExport(rows, { cap = 1000, search = "scope=all", override = (result) => result, configured = true } = {}) {
+async function invokeTransactionExport(rows, { cap = 1000, search = "scope=all&currency=VND", override = (result) => result, configured = true } = {}) {
   const supabaseModule = requireProject("lib/supabase/server.ts");
   const excelModule = requireProject("lib/db-excel/transactions.ts");
   const originalGetClient = supabaseModule.getSupabaseAdminClient;
@@ -783,6 +867,7 @@ async function invokeTransactionExport(rows, { cap = 1000, search = "scope=all",
       const query = {
         select(columns, options) { recorded.columns = columns; recorded.options = options; return query; },
         is(column, value) { assert.equal(column, "user_id"); recorded.filters[column] = value; return query; },
+        eq(column, value) { recorded.filters[column] = value; return query; },
         gte(column, value) { assert.equal(column, "spent_date"); recorded.filters.from = value; return query; },
         lte(column, value) { assert.equal(column, "spent_date"); recorded.filters.to = value; return query; },
         order(column, options) { recorded.orders.push({ column, ...options }); return query; },
@@ -791,6 +876,7 @@ async function invokeTransactionExport(rows, { cap = 1000, search = "scope=all",
           return Promise.resolve().then(() => {
             queries.push(recorded);
             const matching = rows.filter((row) => row.user_id === recorded.filters.user_id
+              && (!recorded.filters.input_currency || row.input_currency === recorded.filters.input_currency)
               && (!recorded.filters.from || row.spent_date >= recorded.filters.from)
               && (!recorded.filters.to || row.spent_date <= recorded.filters.to));
             matching.sort((left, right) => {
@@ -838,6 +924,7 @@ function transaction(overrides) {
     memo: null,
     createdAt: `${overrides.spentDate}T00:00:00.000Z`,
     updatedAt: `${overrides.spentDate}T00:00:00.000Z`,
+    ...overrides,
   };
 }
 
@@ -855,7 +942,9 @@ function electricRow(id, readingDate, meterValue) {
 
 async function invokeElectricSave(body, { existingReading = null, lookupError = null } = {}) {
   const supabaseModule = requireProject("lib/supabase/server.ts");
+  const exchangeModule = requireProject("lib/fx/server-exchange-rate.ts");
   const originalGetClient = supabaseModule.getSupabaseAdminClient;
+  const originalGetExchangeRates = exchangeModule.getCurrentExchangeRates;
   const originalFetch = globalThis.fetch;
   const originalConsoleError = console.error;
   const lookups = [];
@@ -865,6 +954,23 @@ async function invokeElectricSave(body, { existingReading = null, lookupError = 
   let savedRow;
   const client = {
     from(table) {
+      if (table === "app_settings") {
+        const query = {
+          select() { return query; },
+          eq() { return query; },
+          async maybeSingle() {
+            return {
+              data: {
+                electricity_rate_amount: "4400",
+                electricity_rate_currency: "VND",
+                electricity_rate_to_krw: "0.005",
+              },
+              error: null,
+            };
+          },
+        };
+        return query;
+      }
       assert.equal(table, "electric_meter_readings");
       const filters = {};
       const query = {
@@ -887,13 +993,27 @@ async function invokeElectricSave(body, { existingReading = null, lookupError = 
     },
     async rpc(name, params) {
       rpcCalls.push({ name, params });
-      savedRow = electricRow(existingReading?.id ?? "new-reading", params.p_reading_date, params.p_meter_value);
+      savedRow = {
+        ...electricRow(existingReading?.id ?? "new-reading", params.p_reading_date, params.p_meter_value),
+        rate_vnd_per_unit: params.p_rate_vnd_per_unit,
+        vnd_to_krw: params.p_vnd_to_krw,
+        rate_amount_per_unit: params.p_rate_amount_per_unit,
+        rate_currency: params.p_rate_currency,
+        rate_to_krw: params.p_rate_to_krw,
+      };
       return { data: [savedRow], error: null };
     },
   };
 
   try {
     supabaseModule.getSupabaseAdminClient = () => client;
+    exchangeModule.getCurrentExchangeRates = async () => ({
+      vndToKrw: "0.005",
+      status: "정상",
+      usdToKrw: "1400",
+      usdStatus: "정상",
+      ratesToKrw: { VND: "0.005", KRW: "1", USD: "1400" },
+    });
     globalThis.fetch = async () => { throw new Error("Network access is forbidden in electric route unit tests"); };
     console.error = (...args) => loggedErrors.push(args);
     const { POST } = requireProject("app/api/electric-readings/route.ts");
@@ -912,6 +1032,7 @@ async function invokeElectricSave(body, { existingReading = null, lookupError = 
     };
   } finally {
     supabaseModule.getSupabaseAdminClient = originalGetClient;
+    exchangeModule.getCurrentExchangeRates = originalGetExchangeRates;
     globalThis.fetch = originalFetch;
     console.error = originalConsoleError;
   }
@@ -1270,6 +1391,7 @@ function renderAnalyticsForQuery(query, editingTransaction = null) {
     if (request === "react/jsx-runtime") return require(request);
     if (request === "lucide-react") return { ChevronLeft: "svg", ChevronRight: "svg" };
     if (request.includes("use-monthly-transactions")) return { useMonthlyTransactions: () => query };
+    if (request.includes("app-settings-provider")) return { useAppSettings: () => ({ selectedCurrency: "VND", ratesToKrw: { VND: "0.0056", KRW: "1" } }) };
     if (request.includes("use-transaction-edit")) return { useTransactionEdit: () => ({ editingTransaction, openEdit: () => {} }) };
     if (request.includes("transaction-edit-sheet")) return { TransactionEditSheet: "EditSheet" };
     if (request.includes("currency-toggle")) return { CurrencyToggle: "CurrencyToggle" };
@@ -1465,8 +1587,8 @@ test("exchange provider merges only in-flight reads and recovers after success a
   assert.equal((await recovered).vndToKrw, "0.056");
 });
 
-test("calculator preserves manually edited and cleared rates across effect reconnection and failure", async () => {
-  const hooks = [], effects = [], requests = [];
+test("calculator uses the selected currency for linked inputs and gain/loss", () => {
+  const hooks = [], effects = [];
   let index = 0;
   const react = {
     useRef: (initial) => { const slot = index++; return hooks[slot] ??= { current: initial }; },
@@ -1476,39 +1598,27 @@ test("calculator preserves manually edited and cleared rates across effect recon
   };
   const context = vm.createContext({ exports: {}, require: (request) => {
     if (request === "react") return react;
-    if (request === "@/lib/fx/api-provider") return { apiExchangeRateProvider: { getExchangeRates: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) } };
+    if (request.includes("app-settings-provider")) return { useAppSettings: () => ({ selectedCurrency: "PHP", ratesToKrw: { PHP: "25.3", USD: "1420.5", KRW: "1" }, rateStatus: "정상", loadingSettings: false }) };
     return requireProject(request.slice(2));
   } });
   vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/forms/use-exchange-calculator.ts"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-exchange-calculator.ts",
   }).outputText, context);
   const render = () => { index = 0; const value = context.exports.useExchangeCalculator(); effects.splice(0).forEach((effect) => effect()); return value; };
-  const hide = () => hooks.forEach((hook, slot) => { if (hook && Object.hasOwn(hook, "cleanup")) { hook.cleanup?.(); delete hooks[slot]; } });
-  const quote = { vndToKrw: "0.055", status: "정상", usdToKrw: "1400", usdStatus: "정상" };
   let value = render();
   value.handleCurrentRateChange("7.2");
   value.handleExpectedRateChange("");
-  value.handleVndChange("10000");
-  requests[0].resolve(quote);
-  await flushLogout();
+  value.handleSelectedChange("100.50");
+  value.handleFxAmountChange("100.50");
   value = render();
   assert.equal(value.currentRate, "7.2");
   assert.equal(value.expectedRate, "", "an intentional empty field must remain empty");
-  assert.equal(value.formattedAmountVnd, "10,000");
-  assert.equal(value.formattedAmountKrw, "550");
-  hide(); render(); requests[1].resolve({ ...quote, vndToKrw: "0.056" });
-  await flushLogout();
-  value = render();
-  assert.equal(value.currentRate, "7.2");
-  assert.equal(value.expectedRate, "");
-  assert.equal(value.formattedAmountVnd, "10,000");
-  hide(); render(); requests[2].reject(new Error("Synthetic rate failure"));
-  await flushLogout();
-  value = render();
-  assert.equal(value.currentRate, "7.2");
-  assert.equal(value.expectedRate, "");
-  assert.equal(value.vndRateStatus, "이상");
-  hide();
+  assert.equal(value.selectedCurrency, "PHP");
+  assert.equal(value.formattedAmountSelected, "100.50");
+  assert.equal(value.formattedAmountKrw, "2,543");
+  assert.equal(value.formattedFxAmount, "100.50");
+  assert.equal(value.exchangeGainLoss.type, "neutral");
+  assert.equal(value.selectedRateStatus, "정상");
 });
 
 test("proxy checks mutation origins before public paths and development auth bypass", async () => {

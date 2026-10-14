@@ -1,4 +1,5 @@
-import { convertVndToKrw } from "@/lib/fx/money";
+import { convertKrwToVnd } from "@/lib/fx/money";
+import { getCurrencyFractionDigits } from "@/lib/fx/currency";
 import type { ElectricMeterReading, ElectricReadingsResponse, ElectricSummary } from "@/types/electric";
 
 export type ElectricReadingRow = {
@@ -7,6 +8,15 @@ export type ElectricReadingRow = {
   meter_value: string | number;
   rate_vnd_per_unit: string | number;
   vnd_to_krw: string | number;
+  rate_currency?: string | null;
+  rate_amount_per_unit?: string | number | null;
+  rate_to_krw?: string | number | null;
+};
+
+export type ElectricityRateSettings = {
+  electricityRateAmount: string;
+  electricityRateCurrency: string;
+  electricityRateToKrw: string | null;
 };
 
 const CENTI_SCALE = BigInt(100);
@@ -16,20 +26,27 @@ export function buildElectricReadingsResponse(
   rows: ElectricReadingRow[],
   month: string,
   supabaseConfigured: boolean,
+  rateSettings: ElectricityRateSettings = {
+    electricityRateAmount: "4400",
+    electricityRateCurrency: "VND",
+    electricityRateToKrw: null,
+  },
 ): ElectricReadingsResponse {
   const sortedRows = [...rows].sort((a, b) => a.reading_date.localeCompare(b.reading_date));
   const baseRow = sortedRows[0] ?? null;
   const latestRow = sortedRows[sortedRows.length - 1] ?? null;
   const baseMeter = baseRow ? parseMeterToCenti(baseRow.meter_value.toString()) : null;
   const latestMeter = latestRow ? parseMeterToCenti(latestRow.meter_value.toString()) : BigInt(0);
-  const latestRate = latestRow?.vnd_to_krw.toString() ?? null;
   const totalUsageCenti = latestRow && baseMeter !== null ? latestMeter - baseMeter : BigInt(0);
-  const totalAmountVnd = latestRow && baseMeter !== null
-    ? calculateAmountVnd(totalUsageCenti, latestRow.rate_vnd_per_unit.toString())
-    : "0";
+  const mappedRows = sortedRows.map((row, index) => mapReading(row, sortedRows[index - 1] ?? null, baseMeter, sortedRows.slice(0, index + 1)));
+  const totalAmountKrw = mappedRows.at(-1)?.cumulativeAmountKrw ?? "0";
+  const latestRate = latestRow?.vnd_to_krw.toString() ?? null;
+  const totalAmountVnd = latestRate ? convertKrwToVnd(totalAmountKrw, latestRate) : "0";
   const daysFromBase = baseRow && latestRow ? diffDays(baseRow.reading_date, latestRow.reading_date) : 0;
-  const averageDailyAmountVnd =
-    daysFromBase > 0 ? roundDivide(BigInt(totalAmountVnd), BigInt(daysFromBase)).toString() : "0";
+  const averageDailyAmountKrw = daysFromBase > 0
+    ? divideAmountToDecimal(BigInt(totalAmountKrw), BigInt(daysFromBase))
+    : "0";
+  const averageDailyAmountVnd = latestRate ? convertKrwToVnd(averageDailyAmountKrw, latestRate) : "0";
 
   return {
     summary: {
@@ -40,14 +57,15 @@ export function buildElectricReadingsResponse(
       latestMeterValue: latestRow?.meter_value.toString() ?? null,
       totalUsage: formatUsage(totalUsageCenti),
       totalAmountVnd,
-      totalAmountKrw: latestRate ? convertVndToKrw(totalAmountVnd, latestRate) : "0",
+      totalAmountKrw,
       averageDailyAmountVnd,
-      averageDailyAmountKrw: latestRate ? convertVndToKrw(averageDailyAmountVnd, latestRate) : "0",
+      averageDailyAmountKrw,
       daysFromBase,
       vndToKrw: latestRate,
       guideMessage: getGuideMessage(sortedRows.length),
+      ...rateSettings,
     },
-    readings: sortedRows.map((row, index) => mapReading(row, sortedRows[index - 1] ?? null, baseMeter)),
+    readings: mappedRows,
     supabaseConfigured,
   };
 }
@@ -124,23 +142,35 @@ function mapReading(
   row: ElectricReadingRow,
   previousRow: ElectricReadingRow | null,
   baseMeter: bigint | null,
+  rowsThroughCurrent: ElectricReadingRow[],
 ): ElectricMeterReading {
   const currentMeter = parseMeterToCenti(row.meter_value.toString());
   const previousMeter = previousRow ? parseMeterToCenti(previousRow.meter_value.toString()) : currentMeter;
   const dailyUsageCenti = currentMeter - previousMeter;
   const cumulativeUsageCenti = baseMeter === null ? BigInt(0) : currentMeter - baseMeter;
-  const dailyAmountVnd = previousRow
-    ? calculateAverageAmountVnd(
-      dailyUsageCenti,
-      row.rate_vnd_per_unit.toString(),
-      diffDays(previousRow.reading_date, row.reading_date),
-    )
+  const rateCurrency = row.rate_currency ?? "VND";
+  const rateAmount = row.rate_amount_per_unit?.toString() ?? row.rate_vnd_per_unit.toString();
+  const rateToKrw = row.rate_to_krw?.toString() ?? row.vnd_to_krw.toString();
+  const dailySegmentKrw = previousRow
+    ? calculateAmountKrw(dailyUsageCenti, rateAmount, rateCurrency, rateToKrw)
     : "0";
-  const cumulativeAmountVnd = baseMeter === null
-    ? "0"
-    : calculateAmountVnd(cumulativeUsageCenti, row.rate_vnd_per_unit.toString());
-  const vndToKrw = row.vnd_to_krw.toString();
-
+  const dailyDays = previousRow ? Math.max(1, diffDays(previousRow.reading_date, row.reading_date)) : 0;
+  const dailyAmountKrw = dailyDays > 0
+    ? divideAmountToDecimal(BigInt(dailySegmentKrw), BigInt(dailyDays))
+    : "0";
+  const cumulativeAmountKrw = rowsThroughCurrent.slice(1).reduce((sum, current, index) => {
+    const previous = rowsThroughCurrent[index];
+    const usage = parseMeterToCenti(current.meter_value.toString()) - parseMeterToCenti(previous.meter_value.toString());
+    const amount = calculateAmountKrw(
+      usage,
+      current.rate_amount_per_unit?.toString() ?? current.rate_vnd_per_unit.toString(),
+      current.rate_currency ?? "VND",
+      current.rate_to_krw?.toString() ?? current.vnd_to_krw.toString(),
+    );
+    return sum + BigInt(amount);
+  }, BigInt(0)).toString();
+  const dailyAmountVnd = convertKrwToVnd(dailyAmountKrw, row.vnd_to_krw.toString());
+  const cumulativeAmountVnd = convertKrwToVnd(cumulativeAmountKrw, row.vnd_to_krw.toString());
   return {
     id: row.id,
     readingDate: row.reading_date,
@@ -148,24 +178,25 @@ function mapReading(
     dailyUsage: formatUsage(dailyUsageCenti),
     cumulativeUsage: formatUsage(cumulativeUsageCenti),
     dailyAmountVnd,
-    dailyAmountKrw: convertVndToKrw(dailyAmountVnd, vndToKrw),
+    dailyAmountKrw,
     cumulativeAmountVnd,
-    cumulativeAmountKrw: convertVndToKrw(cumulativeAmountVnd, vndToKrw),
+    cumulativeAmountKrw,
+    rateAmountPerUnit: rateAmount,
+    rateCurrency,
+    rateToKrw,
   };
 }
 
-function calculateAmountVnd(usageCenti: bigint, rateVndPerUnit: string) {
-  const normalizedRate = rateVndPerUnit.trim().replace(/[^\d]/g, "");
-  const amount = roundDivide(usageCenti * BigInt(normalizedRate || "0"), CENTI_SCALE);
-
-  return amount.toString();
-}
-
-function calculateAverageAmountVnd(usageCenti: bigint, rateVndPerUnit: string, elapsedDays: number) {
-  const amountVnd = BigInt(calculateAmountVnd(usageCenti, rateVndPerUnit));
-  const safeElapsedDays = Math.max(1, elapsedDays);
-
-  return roundDivide(amountVnd, BigInt(safeElapsedDays)).toString();
+function calculateAmountKrw(usageCenti: bigint, amountPerUnit: string, currency: string, rateToKrw: string) {
+  const digits = getCurrencyFractionDigits(currency);
+  const [integerPart, fractionPart = ""] = amountPerUnit.trim().split(".");
+  const minorUnits = BigInt(integerPart || "0") * (BigInt(10) ** BigInt(digits))
+    + BigInt(fractionPart.slice(0, digits).padEnd(digits, "0") || "0");
+  const rateScale = BigInt(100000000);
+  const [rateInteger, rateFraction = ""] = rateToKrw.trim().split(".");
+  const rate = BigInt(`${rateInteger}${rateFraction.slice(0, 8).padEnd(8, "0")}`);
+  const denominator = BigInt(100) * (BigInt(10) ** BigInt(digits)) * rateScale;
+  return roundDivide(usageCenti * minorUnits * rate, denominator).toString();
 }
 
 function formatUsage(value: bigint) {
@@ -211,4 +242,12 @@ function roundDivide(numerator: bigint, denominator: bigint) {
   }
 
   return (numerator + denominator / BigInt(2)) / denominator;
+}
+
+function divideAmountToDecimal(numerator: bigint, denominator: bigint) {
+  const scale = BigInt(100000000);
+  const scaled = roundDivide(numerator * scale, denominator);
+  const integer = scaled / scale;
+  const fraction = (scaled % scale).toString().padStart(8, "0").replace(/0+$/, "");
+  return fraction ? `${integer}.${fraction}` : integer.toString();
 }

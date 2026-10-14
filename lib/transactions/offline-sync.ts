@@ -1,4 +1,5 @@
-import { convertKrwToVnd, convertVndToKrw } from "@/lib/fx/money";
+import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
+import { convertCurrencyToKrw, convertKrwToVnd } from "@/lib/fx/money";
 import {
   SPENDING_CATEGORIES,
   type OfflineTransactionDraft,
@@ -20,11 +21,11 @@ export function validateOfflineTransactionDraft(body: Partial<OfflineTransaction
     return "카테고리를 확인해 주세요.";
   }
 
-  if (body.inputCurrency !== "VND" && body.inputCurrency !== "KRW") {
+  if (!isCurrencyCode(body.inputCurrency)) {
     return "입력 통화를 확인해 주세요.";
   }
 
-  if (!body.inputAmount || !isPositiveInteger(body.inputAmount)) {
+  if (!body.inputAmount || !isPositiveCurrencyAmount(body.inputAmount, body.inputCurrency)) {
     return "입력 금액을 확인해 주세요.";
   }
 
@@ -42,14 +43,13 @@ export function isClientTransactionId(value: string) {
 export function convertOfflineTransactionDraft(
   body: OfflineTransactionDraft,
   vndToKrw: string,
+  ratesToKrw: Record<string, string>,
   exchangeRateStatus: TransactionDraft["exchangeRateStatus"],
 ): TransactionDraft {
-  const amountVnd = body.inputCurrency === "VND"
-    ? body.inputAmount
-    : convertKrwToVnd(body.inputAmount, vndToKrw);
-  const amountKrw = body.inputCurrency === "KRW"
-    ? body.inputAmount
-    : convertVndToKrw(body.inputAmount, vndToKrw);
+  const inputToKrw = ratesToKrw[body.inputCurrency];
+  if (!inputToKrw) throw new Error("입력 통화의 환율을 사용할 수 없습니다.");
+  const amountKrw = convertCurrencyToKrw(body.inputAmount, body.inputCurrency, inputToKrw);
+  const amountVnd = convertKrwToVnd(amountKrw, vndToKrw);
 
   return {
     spentDate: body.spentDate,
@@ -58,14 +58,17 @@ export function convertOfflineTransactionDraft(
     amountKrw,
     inputCurrency: body.inputCurrency,
     inputAmount: body.inputAmount,
+    inputToKrw,
     vndToKrw,
     exchangeRateStatus,
     memo: body.memo ?? null,
   };
 }
 
-function isPositiveInteger(value: string) {
-  return /^\d+$/.test(value) && BigInt(value) > BigInt(0);
+function isPositiveCurrencyAmount(value: string, currency: string) {
+  const digits = getCurrencyFractionDigits(currency);
+  const pattern = digits > 0 ? new RegExp(`^\\d{1,18}(?:\\.\\d{1,${digits}})?$`) : /^\d{1,18}$/;
+  return pattern.test(value) && Number(value) > 0;
 }
 
 function isIsoDate(value: string) {

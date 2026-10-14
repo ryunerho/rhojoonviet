@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { CalculatorAmountInput } from "@/components/forms/calculator-amount-input";
 import { useExchangeCalculator } from "@/components/forms/use-exchange-calculator";
+import { getCurrencyFractionDigits } from "@/lib/fx/currency";
 import type { ExchangeGainLossResult } from "@/lib/fx/exchange-gain-loss";
 import type { ExchangeRateStatus } from "@/lib/fx/exchange-rate";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
@@ -17,7 +18,7 @@ export function ExchangeCalculator() {
     return () => clearTimeout(timeout);
   }, [copyNotice]);
 
-  async function copyAmount(value: string, currency: "VND" | "USD" | "KRW") {
+  async function copyAmount(value: string, currency: string) {
     try {
       await navigator.clipboard.writeText(value);
       setCopyNotice({ message: `${currency} ${value} 복사 완료` });
@@ -31,22 +32,23 @@ export function ExchangeCalculator() {
     hasRefreshDraft,
     currentRate,
     displayUsdRate,
-    displayVndRate,
+    displaySelectedRate,
     exchangeGainLoss,
     expectedRate,
     formattedAmountUsd,
-    formattedAmountVnd,
-    formattedFxAmountVnd,
+    formattedAmountSelected,
+    formattedFxAmount,
     formattedAmountKrw,
     handleCurrentRateChange,
     handleExpectedRateChange,
-    handleFxAmountVndChange,
+    handleFxAmountChange,
     handleUsdChange,
     handleKrwChange,
-    handleVndChange,
+    handleSelectedChange,
     loadingRates,
     usdRateStatus,
-    vndRateStatus,
+    selectedRateStatus,
+    selectedCurrency,
   } = useExchangeCalculator();
   const exchangeSectionTitle = exchangeGainLoss.type === "gain"
     ? "환차익 계산"
@@ -65,16 +67,18 @@ export function ExchangeCalculator() {
         <legend className="text-sm font-semibold text-slate-900">환율 계산</legend>
 
         <CurrencyPair
-          foreignLabel="VND"
-          foreignValue={formattedAmountVnd}
+          foreignLabel={selectedCurrency}
+          foreignValue={formattedAmountSelected}
           krwValue={formattedAmountKrw}
-          foreignDisabled={activeCurrency !== null && activeCurrency !== "VND"}
+          foreignDisabled={activeCurrency !== null && activeCurrency !== selectedCurrency}
           krwDisabled={activeCurrency !== null && activeCurrency !== "KRW"}
-          onForeignChange={handleVndChange}
+          onForeignChange={handleSelectedChange}
           onKrwChange={handleKrwChange}
           onCopy={copyAmount}
+          foreignInputMode={getCurrencyFractionDigits(selectedCurrency) > 0 ? "decimal" : "numeric"}
         />
 
+        {selectedCurrency !== "USD" &&
         <CurrencyPair
           foreignLabel="USD"
           foreignValue={formattedAmountUsd}
@@ -85,7 +89,7 @@ export function ExchangeCalculator() {
           onKrwChange={handleKrwChange}
           onCopy={copyAmount}
           foreignInputMode="decimal"
-        />
+        />}
       </fieldset>
 
       <div role="status" aria-atomic="true" className={copyNotice ? "text-sm text-[var(--accent-strong)]" : "sr-only"}>
@@ -96,9 +100,9 @@ export function ExchangeCalculator() {
         <span className="pt-1 text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
         <div className="grid w-48 grid-cols-[3rem_1fr_3.25rem] items-center gap-x-2 gap-y-1.5 text-sm font-semibold text-[var(--accent-strong)]">
           <RateStatusCells
-            currency="VND"
-            rate={displayVndRate}
-            status={vndRateStatus}
+            currency={selectedCurrency}
+            rate={displaySelectedRate}
+            status={selectedRateStatus}
             loading={loadingRates}
           />
           <RateStatusCells
@@ -115,16 +119,16 @@ export function ExchangeCalculator() {
 
         <div className="grid grid-cols-2 gap-3">
           <label className="block min-w-0">
-            <span className="mb-1 block text-xs font-medium text-slate-500">VND</span>
+            <span className="mb-1 block text-xs font-medium text-slate-500">{selectedCurrency}</span>
             <input
-              inputMode="numeric"
-              value={formattedFxAmountVnd}
+              inputMode={getCurrencyFractionDigits(selectedCurrency) > 0 ? "decimal" : "numeric"}
+              value={formattedFxAmount}
               onChange={(event) => {
-                preserveFormattedNumberCaret(event.currentTarget);
-                handleFxAmountVndChange(event.currentTarget.value);
+                preserveFormattedNumberCaret(event.currentTarget, getCurrencyFractionDigits(selectedCurrency) > 0 ? isDecimalCaretToken : undefined);
+                handleFxAmountChange(event.currentTarget.value);
               }}
               className={inputClassName}
-              placeholder="VND"
+              placeholder={selectedCurrency}
             />
           </label>
 
@@ -181,14 +185,14 @@ export function ExchangeCalculator() {
 }
 
 type CurrencyPairProps = {
-  foreignLabel: "VND" | "USD";
+  foreignLabel: string;
   foreignValue: string;
   krwValue: string;
   foreignDisabled: boolean;
   krwDisabled: boolean;
   onForeignChange: (value: string) => void;
   onKrwChange: (value: string) => void;
-  onCopy: (value: string, currency: "VND" | "USD" | "KRW") => void;
+  onCopy: (value: string, currency: string) => void;
   foreignInputMode?: "numeric" | "decimal";
 };
 
@@ -233,7 +237,7 @@ function CurrencyPair({
 }
 
 type RateStatusCellsProps = {
-  currency: "VND" | "USD";
+  currency: string;
   rate: string;
   status: ExchangeRateStatus;
   loading: boolean;

@@ -5,13 +5,14 @@ import { useEffect, useRef, useState } from "react";
 
 import { ElectricReplacementDialog } from "@/components/electric/electric-replacement-dialog";
 import { useElectricReadings } from "@/components/electric/use-electric-readings";
+import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { ActionButton } from "@/components/ui/action-button";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
-import type { CurrencyCode } from "@/lib/fx/currency";
+import { formatCurrencyAmount, sanitizeCurrencyAmount, type CurrencyCode } from "@/lib/fx/currency";
 import type { ExchangeRateQuote } from "@/lib/fx/exchange-rate";
-import { formatIntegerString } from "@/lib/fx/money";
+import { convertCurrencyToKrw, convertKrwToCurrency, formatCurrencyInput, formatIntegerString } from "@/lib/fx/money";
 import { apiExchangeRateProvider } from "@/lib/fx/api-provider";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 import type { ElectricMeterReading, ElectricReadingConflict, ElectricReadingsResponse } from "@/types/electric";
@@ -36,9 +37,17 @@ const today = () => {
 };
 
 export function ElectricView() {
+  const { selectedCurrency, selectedCurrencyVersion, ratesToKrw } = useAppSettings();
   const [readingDate, setReadingDate] = useState(today);
   const [meterValue, setMeterValue] = useState("");
-  const [currency, setCurrency] = useState<CurrencyCode>("VND");
+  const [currencySelection, setCurrencySelection] = useState<{ version: number; currency: CurrencyCode } | null>(null);
+  const currency = currencySelection?.version === selectedCurrencyVersion
+    ? currencySelection.currency
+    : selectedCurrency;
+  const [editingRate, setEditingRate] = useState(false);
+  const [editingRateVersion, setEditingRateVersion] = useState<number | null>(null);
+  const [rateDraft, setRateDraft] = useState("");
+  const [rateSaving, setRateSaving] = useState(false);
   const [quote, setQuote] = useState<ExchangeRateQuote | null>(null);
   const [saving, setSaving] = useState(false);
   const [mutatingId, setMutatingId] = useState<string | null>(null);
@@ -76,17 +85,60 @@ export function ElectricView() {
   const summary = data?.summary;
   const readings = data?.readings ?? [];
   const displayedReadings = [...readings].sort((a, b) => b.readingDate.localeCompare(a.readingDate));
-  const displayedTotalAmount = summary
-    ? currency === "VND"
-      ? summary.totalAmountVnd
-      : summary.totalAmountKrw
-    : "0";
-  const displayedAverageAmount = summary
-    ? currency === "VND"
-      ? summary.averageDailyAmountVnd
-      : summary.averageDailyAmountKrw
-    : "0";
+  const displayedTotalAmount = summary ? convertKrwToCurrency(
+    summary.totalAmountKrw,
+    currency,
+    ratesToKrw[currency] ?? "1",
+  ) || summary.totalAmountKrw : "0";
+  const displayedAverageAmount = summary ? convertKrwToCurrency(
+    summary.averageDailyAmountKrw,
+    currency,
+    ratesToKrw[currency] ?? "1",
+  ) || summary.averageDailyAmountKrw : "0";
+  const storedRateCurrency = summary?.electricityRateCurrency ?? "VND";
+  const storedRateToKrw = summary?.electricityRateToKrw ?? ratesToKrw[storedRateCurrency];
+  const storedRateAmount = summary?.electricityRateAmount ?? "4400";
+  const storedRateKrw = storedRateToKrw
+    ? convertCurrencyToKrw(storedRateAmount, storedRateCurrency, storedRateToKrw)
+    : "";
+  const displayedRate = storedRateCurrency === selectedCurrency
+    ? storedRateAmount
+    : storedRateKrw && ratesToKrw[selectedCurrency]
+      ? convertKrwToCurrency(storedRateKrw, selectedCurrency, ratesToKrw[selectedCurrency])
+      : "";
+  const isEditingRate = editingRate && editingRateVersion === selectedCurrencyVersion;
   const canSave = Boolean(readingDate && meterValue && quote && !saving && !mutatingId && !pendingReplacement);
+
+  async function saveElectricityRate() {
+    if (!isEditingRate) return;
+    const amount = sanitizeCurrencyAmount(rateDraft, selectedCurrency);
+    if (!amount || Number(amount) <= 0 || !ratesToKrw[selectedCurrency]) {
+      setSaveState({ type: "error", message: "전기 단가를 확인해 주세요." });
+      return;
+    }
+    setRateSaving(true);
+    setSaveState({ type: "idle", message: "" });
+    try {
+      const response = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          electricityRateAmount: amount,
+          electricityRateCurrency: selectedCurrency,
+        }),
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? "전기 단가를 저장하지 못했습니다.");
+      setEditingRate(false);
+      setEditingRateVersion(null);
+      setSaveState({ type: "success", message: "전기 단가를 저장했습니다." });
+      await electricQuery.reload();
+    } catch (error) {
+      setSaveState({ type: "error", message: error instanceof Error ? error.message : "전기 단가를 저장하지 못했습니다." });
+    } finally {
+      setRateSaving(false);
+    }
+  }
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -259,7 +311,43 @@ export function ElectricView() {
   }
 
   return (
-    <div className="space-y-5" data-pull-refresh-draft={Boolean(meterValue || editingReadingId || pendingReplacement || readingDate !== today())} data-pull-refresh-busy={saving || Boolean(mutatingId)}>
+    <div className="space-y-5" data-pull-refresh-draft={Boolean(meterValue || editingReadingId || pendingReplacement || isEditingRate || readingDate !== today())} data-pull-refresh-busy={saving || rateSaving || Boolean(mutatingId)}>
+      <section className="space-y-2 rounded-md border border-[var(--border)] bg-white p-3">
+        <p className="text-sm font-semibold text-slate-900">Electricity Price</p>
+        <div className="flex min-w-0 items-center gap-2">
+          <input
+            inputMode="decimal"
+            aria-label="kWh당 전기 요금"
+            disabled={!isEditingRate || rateSaving}
+            value={isEditingRate ? rateDraft : formatCurrencyInput(displayedRate, selectedCurrency)}
+            onChange={(event) => setRateDraft(sanitizeCurrencyAmount(event.target.value, selectedCurrency))}
+            className={`h-11 min-w-0 flex-1 rounded-md border px-3 text-sm font-semibold text-slate-950 outline-none ${isEditingRate ? "border-slate-300 bg-white focus:border-[var(--accent)]" : "border-slate-200 bg-slate-100 text-slate-500"}`}
+          />
+          <span className="shrink-0 text-xs font-semibold text-slate-500">{selectedCurrency} / kW</span>
+          <button
+            type="button"
+            disabled={rateSaving || isEditingRate || !displayedRate}
+            onClick={() => {
+              setRateDraft(displayedRate);
+              setEditingRate(true);
+              setEditingRateVersion(selectedCurrencyVersion);
+              setSaveState({ type: "idle", message: "" });
+            }}
+            className="h-11 shrink-0 rounded-md bg-slate-100 px-3 text-xs font-semibold text-slate-700 disabled:opacity-50"
+          >
+            수정
+          </button>
+          <button
+            type="button"
+            disabled={rateSaving || !isEditingRate}
+            onClick={() => void saveElectricityRate()}
+            className="h-11 shrink-0 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400"
+          >
+            {rateSaving ? "저장 중" : "저장"}
+          </button>
+        </div>
+      </section>
+
       <form className="space-y-4" onSubmit={handleSave}>
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
           <label className="block w-full min-w-0">
@@ -324,11 +412,12 @@ export function ElectricView() {
           </div>
           <CurrencyToggle
             currency={currency}
+            options={selectedCurrency === "KRW" ? ["KRW"] : [selectedCurrency, "KRW"]}
             activeClassName="bg-white text-slate-950 shadow-sm"
             buttonClassName="h-11 min-w-12 rounded-md px-2 transition"
             containerClassName="grid grid-cols-2 rounded-md bg-slate-100 p-1 text-xs font-semibold"
             inactiveClassName="text-slate-500"
-            onChange={setCurrency}
+            onChange={(nextCurrency) => setCurrencySelection({ version: selectedCurrencyVersion, currency: nextCurrency })}
           />
         </div>
 
@@ -401,16 +490,13 @@ export function ElectricView() {
                       <div className="rounded-md bg-slate-50 px-2 py-2">
                         <p className="text-slate-500">일평균금액</p>
                         <p className="mt-1 font-semibold text-slate-950">
-                          {formatAmount(currency === "VND" ? reading.dailyAmountVnd : reading.dailyAmountKrw, currency)}
+                          {formatAmount(convertKrwToCurrency(reading.dailyAmountKrw, currency, ratesToKrw[currency] ?? "1"), currency)}
                         </p>
                       </div>
                       <div className="rounded-md bg-slate-50 px-2 py-2">
                         <p className="text-slate-500">누적금액</p>
                         <p className="mt-1 font-semibold text-slate-950">
-                          {formatAmount(
-                            currency === "VND" ? reading.cumulativeAmountVnd : reading.cumulativeAmountKrw,
-                            currency,
-                          )}
+                          {formatAmount(convertKrwToCurrency(reading.cumulativeAmountKrw, currency, ratesToKrw[currency] ?? "1"), currency)}
                         </p>
                       </div>
                     </div>
@@ -546,7 +632,7 @@ function Metric({ label, value, suffix }: { label: string; value: string; suffix
 }
 
 function formatAmount(value: string, currency: CurrencyCode) {
-  return currency === "VND" ? `${formatIntegerString(value)} VND` : `${formatIntegerString(value)} KRW`;
+  return formatCurrencyAmount(value, currency);
 }
 
 function sanitizeMeterInput(value: string) {

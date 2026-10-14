@@ -7,6 +7,7 @@ export type EditTransactionState = {
   category: SpendingCategory;
   amountVnd: string;
   amountKrw: string;
+  inputAmount: string;
   activeCurrency: CurrencyCode | null;
   memo: string;
 };

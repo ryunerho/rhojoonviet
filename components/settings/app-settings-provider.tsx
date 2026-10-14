@@ -1,0 +1,159 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+
+import { isCurrencyCode, type CurrencyCode } from "@/lib/fx/currency";
+import type { ExchangeRateStatus } from "@/lib/fx/exchange-rate";
+import { LOCAL_QA_RATES_TO_KRW } from "@/lib/fx/local-qa-rate-snapshot";
+
+export type CurrencyOption = { code: CurrencyCode; nameKo: string; nameEn: string };
+type SettingsPayload = {
+  selectedCurrency?: string;
+  supabaseConfigured?: boolean;
+  status?: ExchangeRateStatus;
+  ratesToKrw?: Record<string, string>;
+  vndToKrw?: string;
+  usdToKrw?: string | null;
+};
+type AppSettingsValue = {
+  selectedCurrency: CurrencyCode;
+  selectedCurrencyVersion: number;
+  currencyOptions: CurrencyOption[];
+  localQaMode: boolean;
+  qaRatesSnapshot: boolean;
+  ratesToKrw: Record<string, string>;
+  rateStatus: ExchangeRateStatus;
+  loadingSettings: boolean;
+  settingsError: string;
+  updateSelectedCurrency: (currency: CurrencyCode) => Promise<void>;
+};
+
+const AppSettingsContext = createContext<AppSettingsValue | null>(null);
+const EXCLUDED_CURRENCIES = new Set(["KPW"]);
+const LOCAL_QA_CURRENCY_KEY = "rhojoonviet.local-qa.selected-currency.v1";
+
+export function AppSettingsProvider({ children }: { children: ReactNode }) {
+  const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>("VND");
+  const [selectedCurrencyVersion, setSelectedCurrencyVersion] = useState(0);
+  const [ratesToKrw, setRatesToKrw] = useState<Record<string, string>>({});
+  const [localQaMode, setLocalQaMode] = useState(false);
+  const [qaRatesSnapshot, setQaRatesSnapshot] = useState(false);
+  const [rateStatus, setRateStatus] = useState<ExchangeRateStatus>("이상");
+  const [loadingSettings, setLoadingSettings] = useState(true);
+  const [settingsError, setSettingsError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void fetch("/api/settings", { cache: "no-store" })
+      .then(async (response) => {
+        const payload = await response.json() as SettingsPayload & { error?: string };
+        if (!response.ok) throw new Error(payload.error ?? "설정을 불러오지 못했습니다.");
+        return payload;
+      })
+      .then((payload) => {
+        if (!active) return;
+        const rates = { ...(payload.ratesToKrw ?? {}) };
+        if (payload.vndToKrw) rates.VND = payload.vndToKrw;
+        if (payload.usdToKrw) rates.USD = payload.usdToKrw;
+        rates.KRW = "1";
+        const isLocalQaMode = process.env.NODE_ENV !== "production" && payload.supabaseConfigured === false;
+        const savedCurrency = isLocalQaMode ? readLocalQaCurrency() : null;
+        const selected = savedCurrency && rates[savedCurrency]
+          ? savedCurrency
+          : isCurrencyCode(payload.selectedCurrency) && rates[payload.selectedCurrency]
+            ? payload.selectedCurrency
+            : "VND";
+        setSelectedCurrency(selected);
+        setRatesToKrw(rates);
+        setRateStatus(payload.status ?? "이상");
+        setLocalQaMode(isLocalQaMode);
+        setQaRatesSnapshot(false);
+        setSettingsError("");
+      })
+      .catch((error) => {
+        if (active) {
+          setSettingsError(error instanceof Error ? error.message : "설정을 불러오지 못했습니다.");
+          if (process.env.NODE_ENV !== "production") {
+            const rates = { ...LOCAL_QA_RATES_TO_KRW };
+            setRatesToKrw(rates);
+            const savedCurrency = readLocalQaCurrency();
+            setSelectedCurrency(savedCurrency && rates[savedCurrency] ? savedCurrency : "VND");
+            setRateStatus("이상");
+            setLocalQaMode(true);
+            setQaRatesSnapshot(true);
+          }
+        }
+      }).finally(() => {
+        if (active) setLoadingSettings(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const currencyOptions = useMemo(() => {
+    const ko = new Intl.DisplayNames(["ko"], { type: "currency" });
+    const en = new Intl.DisplayNames(["en"], { type: "currency" });
+    return Object.keys(ratesToKrw)
+      .filter((code) => isCurrencyCode(code) && !EXCLUDED_CURRENCIES.has(code))
+      .sort((left, right) => left.localeCompare(right))
+      .map((code) => ({
+        code,
+        nameKo: ko.of(code) ?? code,
+        nameEn: en.of(code) ?? code,
+      }));
+  }, [ratesToKrw]);
+
+  const updateSelectedCurrency = useCallback(async (currency: CurrencyCode) => {
+    if (!currencyOptions.some((option) => option.code === currency)) {
+      throw new Error("현재 지원하지 않는 통화입니다.");
+    }
+    if (localQaMode) {
+      window.localStorage.setItem(LOCAL_QA_CURRENCY_KEY, currency);
+      setSelectedCurrency(currency);
+      setSelectedCurrencyVersion((version) => version + 1);
+      setSettingsError("");
+      return;
+    }
+    const response = await fetch("/api/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ selectedCurrency: currency }),
+    });
+    const payload = await response.json() as { selectedCurrency?: string; error?: string };
+    if (!response.ok || !isCurrencyCode(payload.selectedCurrency)) {
+      throw new Error(payload.error ?? "통화 설정을 저장하지 못했습니다.");
+    }
+    setSelectedCurrency(payload.selectedCurrency);
+    setSelectedCurrencyVersion((version) => version + 1);
+    setSettingsError("");
+  }, [currencyOptions, localQaMode]);
+
+  const value = useMemo(() => ({
+    selectedCurrency,
+    selectedCurrencyVersion,
+    currencyOptions,
+    localQaMode,
+    qaRatesSnapshot,
+    ratesToKrw,
+    rateStatus,
+    loadingSettings,
+    settingsError,
+    updateSelectedCurrency,
+  }), [currencyOptions, loadingSettings, localQaMode, qaRatesSnapshot, rateStatus, ratesToKrw, selectedCurrency, selectedCurrencyVersion, settingsError, updateSelectedCurrency]);
+
+  return <AppSettingsContext.Provider value={value}>{children}</AppSettingsContext.Provider>;
+}
+
+function readLocalQaCurrency() {
+  try {
+    const stored = window.localStorage.getItem(LOCAL_QA_CURRENCY_KEY);
+    return isCurrencyCode(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+export function useAppSettings() {
+  const value = useContext(AppSettingsContext);
+  if (!value) throw new Error("AppSettingsProvider 안에서 사용해야 합니다.");
+  return value;
+}

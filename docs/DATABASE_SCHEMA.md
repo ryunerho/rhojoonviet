@@ -1,5 +1,7 @@
 # 데이터베이스 스키마
 
+> 2026-10-14 현재 구현 부록이 초기 VND 전용 MVP 규칙을 통화와 전기 단가 범위에서 대체한다. 아래 설계 설명은 당시 기준을 보존하고, 현재 스키마 차이는 문서 끝의 부록을 따른다.
+
 ## 1. 기본 원칙
 
 - DB는 Supabase PostgreSQL을 사용한다.
@@ -259,4 +261,13 @@ supabase/migrations/20260811001000_harden_transaction_import.sql
 supabase/migrations/20260811002000_add_usd_exchange_rate_cache.sql
 supabase/migrations/20260811003000_atomic_electric_readings.sql
 supabase/migrations/20260811004000_keep_legacy_import_compatible.sql
+supabase/migrations/20261014000000_multi_currency_settings.sql
 ```
+
+## 11. 현재 다중 통화·설정 확장 (2026-10-14)
+
+새 migration은 기존 거래 금액을 다시 계산하거나 수정하지 않는다. `input_amount`는 통화별 최대 4자리 소수 입력을 위해 `numeric(22,4)`가 되며, `input_to_krw numeric(18,8)`에 저장 시점 환율을 보존한다. 표준 통화 코드는 대문자 ISO 형식이며 KPW는 제외한다. VND와 KRW 호환 금액 및 기존 환율 필드는 계속 유지한다.
+
+`exchange_rate_logs.rates_to_krw`는 API가 제공한 통화별 KRW 환율 스냅샷을 JSONB로 저장한다. `app_settings`는 단일 행으로 `selected_currency`, `electricity_rate_amount numeric(22,4)`, `electricity_rate_currency`, `electricity_rate_to_krw`를 저장한다. 이 테이블은 RLS를 켜고 클라이언트 권한을 회수하며 서버 service role만 접근한다.
+
+전기 기록은 `rate_amount_per_unit numeric(22,4)`, `rate_currency`, `rate_to_krw`에 저장 시점 단가·통화·환율을 보존한다. 기존 행의 새 스냅샷 열은 null로 남고, 계산 시 기존 VND 단가와 환율을 사용한다. `upsert_electric_reading_multi_currency`는 수치 순서 검증과 기록 저장을 한 트랜잭션에서 수행한다. Excel 교체 함수는 선택 통화와 기간 범위만 원자적으로 바꾼다.

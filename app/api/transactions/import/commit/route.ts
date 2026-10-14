@@ -30,6 +30,7 @@ export async function POST(request: Request) {
 
   const previewAuthorization = validateImportPreviewToken(parsed.previewToken, {
     scope: parsed.scope,
+    currency: parsed.currency,
     from: parsed.from,
     to: parsed.to,
     fileSha256: hashImportFile(arrayBuffer),
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
     scope: parsed.scope,
     from: parsed.from,
     to: parsed.to,
+    currency: parsed.currency,
   });
 
   if (result.errors.length > 0) {
@@ -63,6 +65,7 @@ export async function POST(request: Request) {
     p_scope: parsed.scope,
     p_from: parsed.from,
     p_to: parsed.to,
+    p_currency: parsed.currency,
     p_transactions: result.validRows,
     p_expected_existing_count: previewAuthorization.expectedExistingRows,
   });

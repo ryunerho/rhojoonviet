@@ -1,7 +1,10 @@
 import type { CurrencyCode } from "@/lib/fx/currency";
+import { convertKrwToCurrency } from "@/lib/fx/money";
 import type { CalendarTransaction } from "@/types/calendar";
 import type { CategorySummary } from "@/types/analytics";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
+
+const AMOUNT_SCALE = BigInt(10000);
 
 export const CATEGORY_COLORS: Record<SpendingCategory, string> = {
   식비: "#f85f5a",
@@ -12,8 +15,17 @@ export const CATEGORY_COLORS: Record<SpendingCategory, string> = {
   기타: "#5b8def",
 };
 
-export function getTransactionAmount(transaction: CalendarTransaction, currency: CurrencyCode) {
-  return currency === "VND" ? transaction.amountVnd : transaction.amountKrw;
+export function getTransactionAmount(
+  transaction: CalendarTransaction,
+  currency: CurrencyCode,
+  ratesToKrw: Record<string, string> = {},
+) {
+  if (transaction.inputCurrency === currency && transaction.inputAmount) return transaction.inputAmount;
+  if (currency === "VND") return transaction.amountVnd;
+  if (currency === "KRW") return transaction.amountKrw;
+  return ratesToKrw[currency]
+    ? convertKrwToCurrency(transaction.amountKrw, currency, ratesToKrw[currency])
+    : "0";
 }
 
 export function summarizeByCategory(transactions: CalendarTransaction[], currency: CurrencyCode) {
@@ -26,7 +38,7 @@ export function summarizeByCategory(transactions: CalendarTransaction[], currenc
   for (const transaction of transactions) {
     const current = totals.get(transaction.category) ?? { amount: BigInt(0), count: 0 };
     totals.set(transaction.category, {
-      amount: current.amount + parseIntegerAmount(getTransactionAmount(transaction, currency)),
+      amount: current.amount + parseAmountScaled(getTransactionAmount(transaction, currency)),
       count: current.count + 1,
     });
   }
@@ -38,14 +50,32 @@ export function summarizeByCategory(transactions: CalendarTransaction[], currenc
 
     return {
       category,
-      amount: total.amount.toString(),
+      amount: formatAmountScaled(total.amount),
       count: total.count,
       percent: grandTotal > BigInt(0) ? Number((total.amount * BigInt(10000)) / grandTotal) / 100 : 0,
       color: CATEGORY_COLORS[category],
     };
   })
-    .filter((summary) => BigInt(summary.amount) > BigInt(0))
+    .filter((summary) => parseAmountScaled(summary.amount) > BigInt(0))
     .sort((left, right) => compareIntegerStrings(right.amount, left.amount));
+}
+
+export function getDominantCurrency(transactions: CalendarTransaction[], selectedCurrency: CurrencyCode) {
+  const totals = new Map<CurrencyCode, bigint>();
+  for (const transaction of transactions) {
+    totals.set(transaction.inputCurrency, (totals.get(transaction.inputCurrency) ?? BigInt(0))
+      + parseIntegerAmount(transaction.amountKrw));
+  }
+  return [...totals.entries()].sort(([leftCode, leftAmount], [rightCode, rightAmount]) => {
+    if (leftAmount !== rightAmount) return leftAmount > rightAmount ? -1 : 1;
+    if (leftCode === selectedCurrency) return -1;
+    if (rightCode === selectedCurrency) return 1;
+    return leftCode.localeCompare(rightCode);
+  })[0]?.[0] ?? selectedCurrency;
+}
+
+export function sumCurrencyAmounts(values: string[]) {
+  return formatAmountScaled(values.reduce((sum, value) => sum + parseAmountScaled(value), BigInt(0)));
 }
 
 export function filterTransactionsByCategory(transactions: CalendarTransaction[], category: SpendingCategory | null) {
@@ -62,9 +92,25 @@ function parseIntegerAmount(value: string) {
   return /^\d+$/.test(value) ? BigInt(value) : BigInt(0);
 }
 
+function parseAmountScaled(value: string) {
+  if (!/^\d+(\.\d{1,4})?$/.test(value)) return BigInt(0);
+  const [integer, fraction = ""] = value.split(".");
+  return BigInt(integer) * AMOUNT_SCALE + BigInt(fraction.padEnd(4, "0") || "0");
+}
+
+function formatAmountScaled(value: bigint) {
+  const whole = value / AMOUNT_SCALE;
+  const fraction = (value % AMOUNT_SCALE).toString().padStart(4, "0").replace(/0+$/, "");
+  return fraction ? `${whole}.${fraction}` : whole.toString();
+}
+
+function parseAmountScaledFromFormatted(value: string) {
+  return parseAmountScaled(value);
+}
+
 function compareIntegerStrings(left: string, right: string) {
-  const leftAmount = parseIntegerAmount(left);
-  const rightAmount = parseIntegerAmount(right);
+  const leftAmount = parseAmountScaledFromFormatted(left);
+  const rightAmount = parseAmountScaledFromFormatted(right);
 
   if (leftAmount > rightAmount) {
     return 1;

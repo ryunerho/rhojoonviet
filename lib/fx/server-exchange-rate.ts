@@ -30,6 +30,7 @@ type ExchangeRateLogRow = {
   status: ExchangeRateStatus;
   usd_to_krw: string | number | null;
   usd_status: ExchangeRateStatus;
+  rates_to_krw: Record<string, number | string> | null;
   fetched_at: string;
 };
 
@@ -93,6 +94,7 @@ async function loadCurrentExchangeRates(): Promise<ExchangeRateSnapshot> {
         status: quote.status,
         usdToKrw: quote.usdToKrw,
         usdStatus: quote.usdStatus,
+        ratesToKrw: quote.ratesToKrw,
       };
     } catch (error) {
       failures.push(`${provider}: ${error instanceof Error ? error.message : "알 수 없는 오류"}`);
@@ -134,18 +136,19 @@ async function fetchOpenExchangeRate(): Promise<ProviderQuote> {
   const endpoint = process.env.OPEN_EXCHANGE_BASE_URL?.trim() || DEFAULT_OPEN_EXCHANGE_BASE_URL;
   const url = new URL(endpoint);
   url.searchParams.set("app_id", appId);
-  url.searchParams.set("symbols", "KRW,VND");
   url.searchParams.set("show_alternative", "false");
 
   const payload = await fetchJsonWithTimeout<OpenExchangeLatestResponse>(url.toString(), "Open Exchange Rates");
   const krwPerUsd = readPositiveRate(payload.rates?.KRW, "Open Exchange Rates KRW");
   const vndPerUsd = readPositiveRate(payload.rates?.VND, "Open Exchange Rates VND");
+  const ratesToKrw = makeRatesToKrw(payload.rates, krwPerUsd);
 
   return {
     vndToKrw: formatVndToKrw(krwPerUsd / vndPerUsd),
     status: "정상",
     usdToKrw: formatUsdToKrw(krwPerUsd),
     usdStatus: "정상",
+    ratesToKrw,
     source: "Open Exchange Rates",
     publishedAt: payload.timestamp ? new Date(payload.timestamp * 1000).toISOString() : null,
   };
@@ -161,17 +164,31 @@ async function fetchErApiExchangeRate(): Promise<ProviderQuote> {
 
   const krwPerUsd = readPositiveRate(payload.rates?.KRW, "ExchangeRate-API KRW");
   const vndPerUsd = readPositiveRate(payload.rates?.VND, "ExchangeRate-API VND");
+  const ratesToKrw = makeRatesToKrw(payload.rates, krwPerUsd);
 
   return {
     vndToKrw: formatVndToKrw(krwPerUsd / vndPerUsd),
     status: "정상",
     usdToKrw: formatUsdToKrw(krwPerUsd),
     usdStatus: "정상",
+    ratesToKrw,
     source: "ExchangeRate-API",
     publishedAt: payload.time_last_update_unix
       ? new Date(payload.time_last_update_unix * 1000).toISOString()
       : null,
   };
+}
+
+function makeRatesToKrw(rates: Record<string, number> | undefined, krwPerUsd: number) {
+  if (!rates) throw new Error("환율 API에 통화 목록이 없습니다.");
+  const result: Record<string, string> = { KRW: "1.00000000" };
+  for (const [code, unitsPerUsd] of Object.entries(rates)) {
+    if (!/^[A-Z]{3}$/.test(code) || code === "KPW") continue;
+    if (typeof unitsPerUsd !== "number" || !Number.isFinite(unitsPerUsd) || unitsPerUsd <= 0) continue;
+    result[code] = (krwPerUsd / unitsPerUsd).toFixed(8);
+  }
+  if (!result.VND || !result.USD) throw new Error("VND·USD 환율이 응답에 없습니다.");
+  return result;
 }
 
 async function fetchJsonWithTimeout<T>(url: string, providerLabel: string): Promise<T> {
@@ -235,6 +252,7 @@ async function saveExchangeRateLog(quote: ProviderQuote) {
     error_message: null,
     usd_to_krw: quote.usdToKrw,
     usd_status: quote.usdStatus,
+    rates_to_krw: quote.ratesToKrw,
   });
 
   if (error) {
@@ -254,7 +272,7 @@ async function getCachedExchangeRate(maxAgeHours: number, markAsFallback: boolea
 
   const { data, error } = await supabase
     .from("exchange_rate_logs")
-    .select("vnd_to_krw, status, usd_to_krw, usd_status, fetched_at")
+    .select("vnd_to_krw, status, usd_to_krw, usd_status, rates_to_krw, fetched_at")
     .eq("status", "정상" satisfies ExchangeRateStatus)
     .order("fetched_at", { ascending: false })
     .limit(1)
@@ -265,6 +283,7 @@ async function getCachedExchangeRate(maxAgeHours: number, markAsFallback: boolea
   }
 
   const row = data as ExchangeRateLogRow;
+  if (!row.rates_to_krw || typeof row.rates_to_krw !== "object") return null;
   const fetchedAtMs = new Date(row.fetched_at).getTime();
 
   if (!markAsFallback && (!row.usd_to_krw || row.usd_status !== "정상")) {
@@ -283,6 +302,9 @@ async function getCachedExchangeRate(maxAgeHours: number, markAsFallback: boolea
     status: markAsFallback ? "이상" : row.status,
     usdToKrw: row.usd_to_krw?.toString() ?? null,
     usdStatus: markAsFallback ? "이상" : row.usd_status,
+    ratesToKrw: Object.fromEntries(Object.entries(row.rates_to_krw)
+      .filter(([code, rate]) => /^[A-Z]{3}$/.test(code) && code !== "KPW" && Number(rate) > 0)
+      .map(([code, rate]) => [code, Number(rate).toFixed(8)])),
   };
 }
 

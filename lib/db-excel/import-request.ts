@@ -3,10 +3,12 @@ import {
   MAX_TRANSACTION_EXCEL_FILE_SIZE_BYTES,
 } from "@/lib/db-excel/transactions";
 import type { DbExcelScope } from "@/types/db-excel";
+import { isCurrencyCode } from "@/lib/fx/currency";
 
 export type ParsedTransactionImportRequest =
   | {
       scope: DbExcelScope;
+      currency: string;
       from: string | null;
       to: string | null;
       file: File;
@@ -19,6 +21,7 @@ export type ParsedTransactionImportRequest =
 export async function parseTransactionImportRequest(request: Request): Promise<ParsedTransactionImportRequest> {
   const formData = await request.formData();
   const scope = getFormText(formData, "scope");
+  const currency = getFormText(formData, "currency") ?? "VND";
   const from = getFormText(formData, "from");
   const to = getFormText(formData, "to");
   const file = formData.get("file");
@@ -29,6 +32,8 @@ export async function parseTransactionImportRequest(request: Request): Promise<P
       error: "업로드 범위를 선택해 주세요.",
     };
   }
+
+  if (!isCurrencyCode(currency)) return { error: "대상 통화를 확인해 주세요." };
 
   if (scope === "range") {
     if (!from || !to) {
@@ -64,6 +69,7 @@ export async function parseTransactionImportRequest(request: Request): Promise<P
 
   return {
     scope,
+    currency,
     from: scope === "range" ? from : null,
     to: scope === "range" ? to : null,
     file,

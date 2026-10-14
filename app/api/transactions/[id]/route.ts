@@ -1,4 +1,5 @@
 import { badRequest, internalServerError, jsonOk, notFound, serviceUnavailable } from "@/lib/api/errors";
+import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
 import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { SPENDING_CATEGORIES } from "@/types/transactions";
@@ -16,6 +17,7 @@ type UpdateTransactionBody = {
   amountKrw?: string;
   inputCurrency?: string;
   inputAmount?: string;
+  inputToKrw?: string;
   memo?: string | null;
 };
 
@@ -36,7 +38,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   const { data: currentTransaction, error: currentError } = await supabase
     .from("transactions")
-    .select("vnd_to_krw")
+    .select("vnd_to_krw, input_currency, input_to_krw")
     .eq("id", id)
     .is("user_id", null)
     .maybeSingle();
@@ -49,11 +51,15 @@ export async function PATCH(request: Request, context: RouteContext) {
     return notFound("수정할 소비 내역을 찾을 수 없습니다.");
   }
 
+  const inputToKrw = body.inputToKrw
+    ?? currentTransaction.input_to_krw?.toString()
+    ?? (body.inputCurrency === "VND" ? currentTransaction.vnd_to_krw.toString() : body.inputCurrency === "KRW" ? "1" : undefined);
   const consistencyError = validateConvertedTransactionAmounts({
     amountVnd: body.amountVnd as string,
     amountKrw: body.amountKrw as string,
-    inputCurrency: body.inputCurrency as "VND" | "KRW",
+    inputCurrency: body.inputCurrency as string,
     inputAmount: body.inputAmount as string,
+    inputToKrw,
     vndToKrw: currentTransaction.vnd_to_krw.toString(),
   });
 
@@ -70,12 +76,13 @@ export async function PATCH(request: Request, context: RouteContext) {
       amount_krw: body.amountKrw,
       input_currency: body.inputCurrency,
       input_amount: body.inputAmount,
+      input_to_krw: inputToKrw ?? null,
       memo: body.memo,
     })
     .eq("id", id)
     .is("user_id", null)
     .select(
-      "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, vnd_to_krw, exchange_rate_status, memo, created_at, updated_at",
+      "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, input_to_krw, vnd_to_krw, exchange_rate_status, memo, created_at, updated_at",
     )
     .maybeSingle();
 
@@ -134,20 +141,16 @@ function validateUpdateBody(body: UpdateTransactionBody) {
     return "KRW 금액을 확인해 주세요.";
   }
 
-  if (body.inputCurrency !== "VND" && body.inputCurrency !== "KRW") {
+  if (!isCurrencyCode(body.inputCurrency)) {
     return "입력 통화를 확인해 주세요.";
   }
 
-  if (!body.inputAmount || !isPositiveInteger(body.inputAmount)) {
+  if (!body.inputAmount || !isPositiveCurrencyAmount(body.inputAmount, body.inputCurrency)) {
     return "입력 금액을 확인해 주세요.";
   }
 
-  if (body.inputCurrency === "VND" && body.inputAmount !== body.amountVnd) {
-    return "입력 통화가 VND이면 입력 금액은 VND 금액과 같아야 합니다.";
-  }
-
-  if (body.inputCurrency === "KRW" && body.inputAmount !== body.amountKrw) {
-    return "입력 통화가 KRW이면 입력 금액은 KRW 금액과 같아야 합니다.";
+  if (body.inputToKrw && (!/^\d+(\.\d{1,8})?$/.test(body.inputToKrw) || Number(body.inputToKrw) <= 0)) {
+    return "입력 통화 환율을 확인해 주세요.";
   }
 
   if (body.memo !== null && body.memo !== undefined && typeof body.memo !== "string") {
@@ -155,6 +158,12 @@ function validateUpdateBody(body: UpdateTransactionBody) {
   }
 
   return null;
+}
+
+function isPositiveCurrencyAmount(value: string, currency: string) {
+  const digits = getCurrencyFractionDigits(currency);
+  const pattern = digits > 0 ? new RegExp(`^\\d{1,18}(?:\\.\\d{1,${digits}})?$`) : /^\d{1,18}$/;
+  return pattern.test(value) && Number(value) > 0;
 }
 
 function isPositiveInteger(value: string) {
