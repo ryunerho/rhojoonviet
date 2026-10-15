@@ -1501,7 +1501,7 @@ function renderAnalyticsForQuery(query, editingTransaction = null) {
   return { root, nodes, text: nodes.filter((node) => typeof node === "string" || typeof node === "number").join(" ") };
 }
 
-test("analytics UI shows zero only for confirmed empty results and labels retained data with safe editing", () => {
+test("analytics UI shows zero only for confirmed empty results and hides counts and cache labels", () => {
   const base = { loading: false, refreshing: false, hasData: false, supabaseConfigured: true, transactions: [], error: "", errorKind: null, retry: () => {} };
   for (const query of [{ ...base, loading: true }, { ...base, error: "failure", errorKind: "unauthorized" }, { ...base, error: "failure", errorKind: "unavailable" }, { ...base, error: "failure", errorKind: "timeout" }, { ...base, error: "failure", errorKind: "network" }, { ...base, hasData: true, supabaseConfigured: false }]) {
     const view = renderAnalyticsForQuery(query);
@@ -1518,7 +1518,8 @@ test("analytics UI shows zero only for confirmed empty results and labels retain
   assert.equal(currencyToggle.props.currency, "VND");
   const previousQuery = { ...base, hasData: true, transactions: [monthlyTransaction], error: "failure", errorKind: "unavailable" };
   const previous = renderAnalyticsForQuery(previousQuery);
-  assert.match(previous.text, /이전 조회 결과/);
+  assert.doesNotMatch(previous.text, /이전 조회 결과|\d+건/);
+  assert.match(previous.text, /표시된 내역은 최신 정보가 아닐 수 있습니다/);
   assert.match(previous.text, /121,250 VND/);
   const detail = previous.nodes.find((node) => node.type === "button" && node.props.children?.[0]?.props?.children?.[0]?.props?.children === "2026-10-01");
   assert.equal(detail.props.disabled, true);

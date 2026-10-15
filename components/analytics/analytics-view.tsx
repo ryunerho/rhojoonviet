@@ -80,7 +80,7 @@ export function AnalyticsView() {
   return (
     <div className="space-y-4" aria-busy={pending} data-pull-refresh-draft={Boolean(transactionEdit.editingTransaction)} data-pull-refresh-busy={transactionEdit.saving || transactionEdit.deleting}>
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
-        <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="mb-4 flex items-center justify-between">
           <button
             type="button"
             aria-label="이전 월"
@@ -108,28 +108,24 @@ export function AnalyticsView() {
           </button>
         </div>
 
-        <div className="mt-4 flex items-end justify-between gap-3">
+        <div className="flex items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-xs text-white/75">{getMonthLabel(month)} 총 소비</p>
-            {showingPrevious && <p className="mt-1 text-xs font-semibold">이전 조회 결과</p>}
-            <p className="break-words text-2xl font-semibold">{hasDisplayData ? formatFullAmount(totalAmount, currency) : "—"}</p>
-          </div>
-          <div className="flex flex-col items-end gap-2">
-            <p className="text-right text-xs text-white/75">
-              {hasDisplayData ? `${transactions.length}건${pending ? " / 불러오는 중" : ""}` : pending ? "불러오는 중" : "확인 필요"}
+            <p className="mt-1 break-words text-2xl font-semibold">
+              {hasDisplayData ? formatFullAmount(totalAmount, currency) : "—"}
             </p>
-            <CurrencyToggle
-              currency={currency}
-              options={selectedCurrency === "KRW" ? ["KRW"] : [selectedCurrency, "KRW"]}
-              onChange={(nextCurrency) => setCurrencySelection({ version: selectedCurrencyVersion, currency: nextCurrency })}
-            />
           </div>
+          <CurrencyToggle
+            currency={currency}
+            options={selectedCurrency === "KRW" ? ["KRW"] : [selectedCurrency, "KRW"]}
+            onChange={(nextCurrency) => setCurrencySelection({ version: selectedCurrencyVersion, currency: nextCurrency })}
+          />
         </div>
       </header>
 
       {pending && (
         <StatusMessage tone="neutral" size="xs">
-          {showingPrevious ? "분석 데이터를 다시 불러오는 중입니다. 아래는 이전 조회 결과입니다." : "분석 데이터를 불러오는 중입니다."}
+          분석 데이터를 불러오는 중입니다.
         </StatusMessage>
       )}
 
@@ -138,7 +134,7 @@ export function AnalyticsView() {
           <p role="alert" className="font-semibold leading-5">
             {unavailableConfiguration ? "분석 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요." : getQueryErrorMessage(query.errorKind)}
           </p>
-          {showingPrevious && <p className="mt-1 leading-5">아래는 이전 조회 결과입니다. 최신 소비 내역과 다를 수 있습니다.</p>}
+          {showingPrevious && <p className="mt-1 leading-5">표시된 내역은 최신 정보가 아닐 수 있습니다.</p>}
           <button
             type="button"
             disabled={pending}
@@ -182,7 +178,6 @@ export function AnalyticsView() {
                 </span>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-slate-900">{summary.category}</p>
-                  <p className="text-xs text-slate-500">{summary.count}건</p>
                 </div>
               </div>
               <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">
@@ -198,7 +193,6 @@ export function AnalyticsView() {
           <p className="text-sm font-semibold text-slate-900">
             {effectiveSelectedCategory ? `${effectiveSelectedCategory} 상세` : "카테고리 선택"}
           </p>
-          <span className="text-xs text-slate-500">{selectedTransactions.length}건</span>
         </div>
 
         {selectedTransactions.length === 0 ? (
