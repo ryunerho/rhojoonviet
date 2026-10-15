@@ -9,6 +9,7 @@ import { useTransactionEdit } from "@/components/transactions/use-transaction-ed
 import { ActionButton } from "@/components/ui/action-button";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
 import { formatIntegerString } from "@/lib/fx/money";
+import { formatCurrencyToKrwRate } from "@/lib/fx/exchange-rate-display";
 import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
 import { useAppSettings, type CurrencyOption } from "@/components/settings/app-settings-provider";
@@ -53,7 +54,7 @@ const maxUploadFileSizeBytes = 2 * 1024 * 1024;
 
 export function DatabaseView() {
   const fieldId = useId();
-  const { selectedCurrency, currencyOptions, localQaMode, qaRatesSnapshot, updateSelectedCurrency, loadingSettings } = useAppSettings();
+  const { selectedCurrency, currencyOptions, localQaMode, qaRatesSnapshot, ratesToKrw, updateSelectedCurrency, loadingSettings } = useAppSettings();
   const [currencySearch, setCurrencySearch] = useState("");
   const [currencySearchOpen, setCurrencySearchOpen] = useState(false);
   const [currencyDraft, setCurrencyDraft] = useState(selectedCurrency);
@@ -425,9 +426,14 @@ export function DatabaseView() {
       <section className="space-y-3">
         <p className="font-semibold text-slate-950">통화 선택</p>
         <div className="flex items-center justify-between gap-2">
-          <p className="min-w-0 font-semibold text-slate-950">
-            {editingCurrency ? "선택된 통화" : "저장된 통화"}: {editingCurrency ? currencyDraft : selectedCurrency}
-          </p>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <p className="shrink-0 font-semibold text-slate-950">
+              {editingCurrency ? "선택된 통화" : "저장된 통화"}: {editingCurrency ? currencyDraft : selectedCurrency}
+            </p>
+            <p className="min-w-0 flex-1 text-right font-semibold tabular-nums text-slate-700" aria-label={`${editingCurrency ? currencyDraft : selectedCurrency} 환율`}>
+              {formatCurrencyToKrwRate(ratesToKrw[editingCurrency ? currencyDraft : selectedCurrency]) || "—"}
+            </p>
+          </div>
           <div className="flex shrink-0 gap-2">
             <button
               type="button"
