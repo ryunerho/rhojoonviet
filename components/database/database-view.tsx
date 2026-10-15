@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, FileSpreadsheet, Search, Upload } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { LogoutButton } from "@/components/auth/logout-button";
@@ -11,7 +11,7 @@ import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-me
 import { formatIntegerString } from "@/lib/fx/money";
 import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
-import { useAppSettings } from "@/components/settings/app-settings-provider";
+import { useAppSettings, type CurrencyOption } from "@/components/settings/app-settings-provider";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
 import { filterCurrencyOptions } from "@/lib/settings/currency-search";
 import type { CalendarTransaction } from "@/types/calendar";
@@ -58,6 +58,8 @@ export function DatabaseView() {
   const [currencySearchOpen, setCurrencySearchOpen] = useState(false);
   const [currencyDraft, setCurrencyDraft] = useState(selectedCurrency);
   const [editingCurrency, setEditingCurrency] = useState(false);
+  const currencyOptionPointerDownRef = useRef(false);
+  const currencyOptionReleaseTimerRef = useRef<number | null>(null);
   const [currencySaving, setCurrencySaving] = useState(false);
   const [scope, setScope] = useState<DbExcelScope>("all");
   const [from, setFrom] = useState(firstDayOfMonth);
@@ -109,6 +111,35 @@ export function DatabaseView() {
   const canCommit = Boolean(preview?.canCommit && preview.previewToken && file && confirmed && !committing);
   const visibleFileInputError = Boolean(fileInputError && fileInputError === status.message);
   const filteredCurrencyOptions = filterCurrencyOptions(currencyOptions, currencySearch);
+
+  function beginCurrencyOptionPointer() {
+    if (currencyOptionReleaseTimerRef.current !== null) {
+      window.clearTimeout(currencyOptionReleaseTimerRef.current);
+      currencyOptionReleaseTimerRef.current = null;
+    }
+    currencyOptionPointerDownRef.current = true;
+  }
+
+  function releaseCurrencyOptionPointerSoon() {
+    if (currencyOptionReleaseTimerRef.current !== null) {
+      window.clearTimeout(currencyOptionReleaseTimerRef.current);
+    }
+    currencyOptionReleaseTimerRef.current = window.setTimeout(() => {
+      currencyOptionPointerDownRef.current = false;
+      currencyOptionReleaseTimerRef.current = null;
+    }, 500);
+  }
+
+  function selectCurrencyOption(option: CurrencyOption) {
+    if (currencyOptionReleaseTimerRef.current !== null) {
+      window.clearTimeout(currencyOptionReleaseTimerRef.current);
+      currencyOptionReleaseTimerRef.current = null;
+    }
+    currencyOptionPointerDownRef.current = false;
+    setCurrencyDraft(option.code);
+    setCurrencySearch(`${option.nameKo} ${option.code}`);
+    setCurrencySearchOpen(false);
+  }
 
   function toggleCurrencyEditing() {
     if (editingCurrency) {
@@ -419,6 +450,7 @@ export function DatabaseView() {
         <div
           className="space-y-2"
           onBlur={(event) => {
+            if (currencyOptionPointerDownRef.current) return;
             const nextTarget = event.relatedTarget;
             if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
               setCurrencySearchOpen(false);
@@ -432,13 +464,26 @@ export function DatabaseView() {
               value={currencySearch}
               onChange={(event) => setCurrencySearch(event.target.value)}
               onFocus={() => setCurrencySearchOpen(true)}
+              onClick={() => {
+                if (editingCurrency) setCurrencySearchOpen(true);
+              }}
               placeholder="통화 검색"
               disabled={!editingCurrency || loadingSettings || currencySaving}
               className={`h-11 w-full rounded-md border px-3 text-sm outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] ${editingCurrency ? "border-slate-300 bg-white text-slate-950" : "border-slate-200 bg-slate-100 text-slate-500"}`}
             />
           </label>
           {editingCurrency && currencySearchOpen && (
-            <div role="listbox" aria-label="통화 검색 결과" className="max-h-52 space-y-1 overflow-y-auto rounded-md border border-slate-200 bg-white p-1">
+            <div
+              role="listbox"
+              aria-label="통화 검색 결과"
+              className="max-h-52 space-y-1 overflow-y-auto rounded-md border border-slate-200 bg-white p-1"
+              onPointerDownCapture={beginCurrencyOptionPointer}
+              onPointerUpCapture={releaseCurrencyOptionPointerSoon}
+              onPointerCancelCapture={() => { currencyOptionPointerDownRef.current = false; }}
+              onTouchStartCapture={beginCurrencyOptionPointer}
+              onTouchEndCapture={releaseCurrencyOptionPointerSoon}
+              onTouchCancelCapture={() => { currencyOptionPointerDownRef.current = false; }}
+            >
               {filteredCurrencyOptions.length === 0 ? (
                 <p className="px-3 py-2 text-xs text-slate-500">지원 통화를 찾을 수 없습니다.</p>
               ) : filteredCurrencyOptions.map((option) => (
@@ -448,7 +493,7 @@ export function DatabaseView() {
                   role="option"
                   aria-selected={currencyDraft === option.code}
                   disabled={currencySaving}
-                  onClick={() => setCurrencyDraft(option.code)}
+                  onClick={() => selectCurrencyOption(option)}
                   className="flex min-h-10 w-full items-center justify-between rounded px-3 text-left text-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
                 >
                   <span className="font-medium text-slate-700">{option.nameKo} <span className="text-xs text-slate-400">{option.nameEn}</span></span>
