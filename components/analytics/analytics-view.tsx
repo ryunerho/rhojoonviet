@@ -69,7 +69,6 @@ export function AnalyticsView() {
     [currency, ratesToKrw, transactions],
   );
   const totalAmount = sumCurrencyAmounts(summaries.map((summary) => summary.amount));
-  const totalKrw = transactions.reduce((sum, transaction) => sum + BigInt(transaction.amountKrw), BigInt(0)).toString();
   const effectiveSelectedCategory = selectedCategory && summaries.some((summary) => summary.category === selectedCategory)
     ? selectedCategory
     : summaries[0]?.category ?? null;
@@ -114,7 +113,6 @@ export function AnalyticsView() {
             <p className="text-xs text-white/75">{getMonthLabel(month)} 총 소비</p>
             {showingPrevious && <p className="mt-1 text-xs font-semibold">이전 조회 결과</p>}
             <p className="break-words text-2xl font-semibold">{hasDisplayData ? formatFullAmount(totalAmount, currency) : "—"}</p>
-            {hasDisplayData && currency !== "KRW" && <p className="mt-1 text-xs font-medium text-white/75">{formatFullAmount(totalKrw, "KRW")}</p>}
           </div>
           <div className="flex flex-col items-end gap-2">
             <p className="text-right text-xs text-white/75">
