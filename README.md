@@ -4,7 +4,7 @@
 
 [복구 안내](docs/RECOVERY.md)를 따라 GitHub의 코드와 외부 계정·환경변수·사용자 데이터 복구를 구분한다. 현재 운영·승인 경계는 [OPERATIONS](docs/OPERATIONS.md), 날짜별 이전 기록은 HANDOFF 문서를 참고한다. 로컬 백업과 상세 QA 로그는 GitHub에 포함하지 않는다.
 
-현재 Vercel Node24.x와 맞춘 Node24.x를 기준으로 `npm ci` → `npm run verify:isolated` → `npm audit --omit=dev`를 실행한다. 격리 검증은 운영 키가 있는 `.env.local`을 바꾸지 않고 lint/test/build·TypeScript를 수행한다. 개발 서버는 `npm run dev -- --hostname 127.0.0.1`로 명시적으로 loopback에 바인딩한다. 새 PC에서는 아래 현재 PC 경로 대신 실제 checkout 경로를 사용한다.
+로컬과 GitHub Quality CI의 기준은 Node22이고 Vercel 운영은 Node24.x이다. 2026-10-19 이 PC 실측은 Node v22.22.2/npm 10.9.7이다. `npm ci` → `npm run verify:isolated` → `npm audit --omit=dev`를 실행한다. 격리 검증은 운영 키가 있는 `.env.local`을 바꾸지 않고 lint/test/build·TypeScript를 수행한다. 개발 서버는 `npm run dev -- --hostname 127.0.0.1`로 명시적으로 loopback에 바인딩한다. 새 PC에서는 아래 현재 PC 경로 대신 실제 checkout 경로를 사용한다.
 
 ## 현재 개발·운영 환경 (2026-09-28)
 
@@ -14,7 +14,7 @@
 
 ## 새 PC / 새 에이전트 시작
 
-2026-09-25 이전 준비본이다. [인수인계·복원 안내](docs/HANDOFF.md)를 먼저 읽는다. 운영 .env.local은 이 사본에 없으며 별도 암호화 복구가 필요하다. 현재 PC Node 24.19.0/npm 11.17.0, CI Node 22, Next 최소 Node 20.9.0이다. 잠금 파일을 유지하여 npm ci → npm run lint → npm test를 운영 키 없이 수행한 뒤 승인된 운영 연결을 복구한다. 운영 URL: https://rhojoonviet.vercel.app/ . 전체 DB·outbox·외부 사본 상태는 HANDOFF와 ../Backups/20260925-163352/manifest.json을 확인한다.
+2026-09-25 이전 준비본이다. [인수인계·복원 안내](docs/HANDOFF.md)를 먼저 읽는다. 운영 .env.local은 이 사본에 없으며 별도 암호화 복구가 필요하다. 현재 PC Node 22.22.2/npm 10.9.7, CI Node 22, Next 최소 Node 20.9.0이다. 잠금 파일을 유지하여 npm ci → npm run lint → npm test를 운영 키 없이 수행한 뒤 승인된 운영 연결을 복구한다. 운영 URL: https://rhojoonviet.vercel.app/ . 전체 DB·outbox·외부 사본 상태는 HANDOFF와 ../Backups/20260925-163352/manifest.json을 확인한다.
 
 베트남 생활비를 VND/KRW 기준으로 기록하고 분석하는 모바일 우선 설치형 웹 가계부입니다. Chrome에서 PWA로 설치하면 일반 Windows 앱처럼 독립 창으로 사용할 수 있습니다.
 

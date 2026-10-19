@@ -12,7 +12,7 @@
 
 ## 1. 작업 위치와 사용자 지시
 
-- 이 대화의 실제 cwd, Git 루트, Codex 프로젝트 기본 폴더: `C:\Users\ryune\Rhojoonviet\Source`.
+- 이 대화의 실제 cwd, Git 루트, 에이전트 작업 기본 폴더: `C:\Users\ryune\Rhojoonviet\Source`.
 - Source를 직접 사용하는 Local 환경에서 개발과 운영 관리를 이어간다.
 - 사용자는 이 폴더에서 운영 연결·배포·DB 변경·commit/push까지 수행할 수 있게 준비하도록 요청했다. 구체적인 후속 변경 요청에 필요한 운영 작업은 이 관리 범위에 포함한다.
 - 이 준비 요청만으로 기능 변경, 무관한 배포, 운영 데이터 삭제/덮어쓰기, 비밀번호·키 재발급을 수행하지 않는다. 데이터 변경은 대상과 내용을 정하고 백업 후 실행한다.
@@ -33,7 +33,7 @@
 | 자동 배포 | GitHub `ryunerho/rhojoonviet`, production branch `main`, Git 배포 활성화 |
 | Supabase | `mocxybadypyriuiwjaqt`, `rhojoonviet`, `ACTIVE_HEALTHY`, PostgreSQL 17.6 계열 |
 | Supabase 로컬 연결 | `supabase/.temp/`에 CLI 연결 정보 생성 |
-| migration | 로컬 8개와 운영 migration 이력 8개 모두 일치. 적용/repair/reset 없음 |
+| migration | 로컬 9개와 운영 migration 이력 9개 모두 일치(2026-10-14 `20261014000000_multi_currency_settings.sql` 추가 적용). 적용/repair/reset 없음 |
 
 확인 시점의 읽기 전용 HEAD 조회: `transactions` 1,043행, `electric_meter_readings` 72행, `exchange_rate_logs` 1,178행. 세 테이블 모두 service role 읽기에 성공했고 anon 접근은 HTTP 401로 차단됐다. 이 행 수는 백업이나 동시점 스냅샷이 아니며 이후 사용에 따라 달라진다. 권한 RPC나 앱 환율 API는 실행하지 않았다.
 

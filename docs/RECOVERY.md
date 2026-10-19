@@ -7,7 +7,7 @@
 | 대상 | GitHub만 남았을 때 |
 |---|---|
 | 앱 코드, 의존성, 테스트, 빌드 | clone과 설치 후 재현 가능 |
-| DB 스키마·RPC·RLS 정의 | supabase/migrations의 SQL8개와 DATABASE_SCHEMA에 있음. 사용자 행 데이터의 백업은 아님 |
+| DB 스키마·RPC·RLS 정의 | supabase/migrations의 SQL9개와 DATABASE_SCHEMA에 있음. 사용자 행 데이터의 백업은 아님 |
 | 현재 관리 지침과 격리 검증 | 이 문서, OPERATIONS, AGENTS, README, verify:isolated를 함께 읽음 |
 | 기존 운영 서비스 | GitHub/Vercel/Supabase 계정·MFA와 기존 프로젝트 접근이 별도로 필요 |
 | 고장난 PC의 미동기화 입력·미저장 초안 | 다른 사본이나 서버 저장 성공이 없으면 GitHub에서 복구할 수 없음 |
@@ -17,7 +17,7 @@
 
 ## 2. 코드와 개발 검증 재현
 
-Git와 Node/npm을 설치한다. 현재 Vercel 프로젝트는 Node24.x, GitHub Quality CI는22이다. 새 PC의 기준은 Node24.x로 삼고, 2026-10-02 실측은 Node24.19.0/npm11.17.0이었다. 설치된 Next16.3.8의 최소 Node 버전은20.9.0이다. 잠금 파일을 유지하며 임의의 의존성 업데이트로 복구하지 않는다.
+Git와 Node/npm을 설치한다. GitHub Quality CI는 Node22, Vercel 프로젝트는 Node24.x이다. 로컬 검증 기준은 CI와 같은 Node22 계열로 삼고, 2026-10-19 이 PC 실측은 Node22.22.2/npm10.9.7이었다. 설치된 Next16.3.8의 최소 Node 버전은20.9.0이다. 잠금 파일을 유지하며 임의의 의존성 업데이트로 복구하지 않는다.
 
 private 저장소에 접근할 수 있는 계정으로 아래 명령을 실행한다. 초기 검증에는 .env.local이나 운영 비밀값이 필요하지 않다.
 
@@ -88,7 +88,7 @@ PC 소실만으로 기존 운영 DB를 빈 프로젝트로 교체하거나 초�
 
 ## 6. 사용자 데이터와 백업 경계
 
-저장 완료된 소비는 Supabase transactions, 전기 기록은 electric_meter_readings, 환율 로그는 exchange_rate_logs에 있다. PC 파일 소실 자체로 이 클라우드 데이터를 삭제하지 않는다. SQL8개는 스키마와 RPC/RLS의 정의이며 행 데이터 복원본이 아니다.
+저장 완료된 소비는 Supabase transactions, 전기 기록은 electric_meter_readings, 환율 로그는 exchange_rate_logs에 있다. PC 파일 소실 자체로 이 클라우드 데이터를 삭제하지 않는다. SQL9개는 스키마와 RPC/RLS의 정의이며 행 데이터 복원본이 아니다.
 
 오프라인 소비는 각 브라우저 IndexedDB의 rhojoonviet-pwa/transaction-outbox에만 대기할 수 있다. 서버가 saved/already_saved를 확인해야 해당 기기에서 제거된다. PC 폐기 전에 온라인 동기화 상태를 확인하며, 대기열을 임의로 삭제·초기화하지 않는다. 이미 PC 브라우저 자료가 소실됐고 서버에 저장되지 않은 항목은 GitHub에서 복구할 수 없다. 살아 있는 다른 기기의 대기열은 그 기기에 따로 남는다. 입력 중인 React 초안도 서버 백업이 아니다.
 

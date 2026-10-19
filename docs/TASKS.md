@@ -272,7 +272,6 @@
 - 사용자가 Rhojoonviet QA 통과를 확인하고 U01의 커밋·푸시·배포를 명시 승인했다. U01 앱4개+회귀스크립트1개와 해당 작업기록만 반영하며, 기존 준비문서/로컬설정/원래차트/DB/권한/비밀값/다른 개선은 보존한다.
 - 최종 npm run verify:isolated exit0: domain36/API11/SW문법/build·TypeScript/인증경계/lint 통과. 200%확대의 기존 설치안내 미닫힘 검사 가정을 정상 나중에 UI 처리로 해결했고 후속 재실행80건(확대9 포함)·관련 전체근거129건과 독립검토를 통과한 상태를 유지한다.
 - main push의 Git 자동배포만 사용하며 같은SHA를 CLI로 중복 배포하지 않는다. 정확한 커밋·CI·Vercel 운영 별칭 일치와 운영 읽기전용 검증 결과는 artifacts/release-u01-20261001/에 기록한다. 실제 로그인 후 운영자료 쓰기·실제iPhone/VoiceOver 미검증을 완료로 주장하지 않는다.
-
 ### S10 1단계: API 변경 요청의 Origin 경계 (2026-10-02, 로컬 검증·미배포)
 
 - 사용자 재개 요청에 따라 중단 인계·HEAD·작업 트리·실행 프로세스를 먼저 대조했다. U01 완료 HEAD 556a8b236adbb366f320736d0e162a8c39633b9d 및 기존 변경을 보존하며 S10 로컬 수정·검증 범위만 진행한다. 어제의 기준 파일은 보존하고 잘못 복사된 approvedFiles 메타데이터를 정정한 새 resume-baseline을 만들었다.
@@ -326,3 +325,20 @@
 - package.json에는 verify:isolated만 공유하고 기존 로컬 dev 바인딩 변경은 보존한다. 앱 런타임 소스/lockfile/runtime 명령/운영 설정은 기존35fdc7f와 동일하게 유지한다. Supabase CLI 캐시는 gitignore로 제외한다.
 - 실제 비밀값/사용자 데이터/로그/artifacts/로컬 백업은 커밋 대상이 아니다. 선택 범위 비밀 검사, 격리 명령의 자식 환경 검사와 깨끗한 checkout에서 문서 명령 재현을 필수 조건으로 삼는다. main push로 자동 배포되면 같은 런타임 소스/CI/운영 SHA/읽기 전용 smoke를 확인하고 별도 CLI 중복 배포는 하지 않는다.
 - 앞선 GitHub-only 조사: 새 clone/빈 npm cache/Node24.19/npm11.17에서 lint0경고/domain45/SW/build·TypeScript/auth/Origin47/API11/audit 취약점0. 실제 새OS/MFA 복구/DB migration 적용·백업 복원/실제 iPhone은 미실행이었다. 새 문서·도구 커밋의 검증은 해당 Quality CI 기록으로 구분한다.
+
+### Task 19: 분석의 표시 통화를 설정 통화로 통일 (2026-10-14, 로컬 구현·검증)
+
+- 분석 월의 우세 입력 통화 선택을 제거하고 설정에서 선택한 통화를 표시 기준으로 사용한다. 기존 거래를 포함해 모든 거래를 합산하며, 다른 입력 통화는 저장 KRW 금액에서 현재 환율로 화면 환산한다.
+- 분석 API, 차트·카테고리·상세 금액의 UI/UX는 유지한다. 기존 거래의 원본 통화·금액·저장 환율·KRW 금액과 운영 DB는 변경하지 않는다.
+- 혼합 VND/PHP 합성 거래로 PHP 환산 합계와 원본 VND 보존을 domain test로 검증하고 `npm run verify:isolated`를 실행한다. commit/push·배포·운영 DB 변경은 이 작업 범위에 포함하지 않는다.
+- 결과: lint 오류 0(기존 `artifacts/` 경고 3개), domain 50개, PWA 구문 검사가 통과했다. 기본 Turbopack build는 첫 실행에서 Google Fonts 네트워크 제한, 네트워크 허용 재실행에서 runner 하위 프로세스 오류로 실패했다. 같은 격리 환경의 `next build --webpack`은 컴파일·TypeScript·정적 페이지 생성까지 통과했고, 인증 smoke, Origin 47개, API route 11개 검사도 통과했다. commit/push·배포·DB 쓰기는 하지 않았다.
+
+### Task 20: 저장소 위생과 문서 정합성 정리 (2026-10-19, 로컬 검증)
+
+- 사용자가 재개 전 정리 목록(`CLEANUP.md`)과 권장 실행 순서를 승인해 저장소 위생·문서 드리프트만 수정했다. 앱 런타임 코드·DB 스키마·권한·의존성·환경변수는 변경하지 않는다.
+- `.gitignore`에 `/artifacts/`를 추가해 QA 증거 폴더가 `git add -A`로 커밋되는 경로를 막았다. 기존 파일은 삭제·이동하지 않았고 추적 상태도 그대로다.
+- `eslint.config.mjs`의 `globalIgnores`에 `artifacts/**`를 추가해 lint 경고 3건의 발생원을 분리했다. 제품 소스 검사 범위는 바꾸지 않았다.
+- 문서 정합성: `docs/RECOVERY.md`·`docs/OPERATIONS.md`의 migration 수를 8개에서 9개로 맞추고(2026-10-14 `20261014000000_multi_currency_settings.sql`), README·RECOVERY의 Node/npm 실측값을 Node22.22.2/npm10.9.7로 정정했다. CI Node22, Vercel Node24.x 구분은 유지한다. 날짜가 붙은 조사·인수인계 기록(HANDOFF, OPERATIONS 2026-10-02 문단, TASKS 과거 항목)은 당시 상태이므로 수정하지 않았다.
+- `AGENTS.md`와 `docs/OPERATIONS.md`의 "Codex" 단일 도구 표현을 저장소에서 작업하는 에이전트 기준으로 중립화했다. 규칙 내용 자체는 변경하지 않았다.
+- 검증: `npm run lint` 0문제(경고 포함 0), `npm run test:domain` 52개 통과, `npm run test:pwa` 통과, `npx tsc --noEmit` 통과. `npm run verify:isolated`의 build 단계는 이 작업 환경의 파일 삭제 가드(50건 승인 요구)로 실행할 수 없어 lint·도메인·PWA·TypeScript로 대체했고, 빌드 확인은 사용자 터미널 또는 GitHub Quality CI에 맡긴다.
+- `package.json`의 `dev --hostname 127.0.0.1`은 별도 커밋으로 분리한다. 운영 DB 접근 방식은 사용자 결정에 따라 현행(운영 프로젝트 + service role)을 유지하며, 작업 전 최신 덤프를 별도로 생성한다.
