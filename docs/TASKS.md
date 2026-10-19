@@ -359,3 +359,10 @@
 - 계산 탭(`use-exchange-calculator`)은 이미 `ratesToKrw` 변경 시 입력값을 다시 계산하고 있어 같은 결함이 없음을 확인했고, 이번에 변경하지 않았다.
 - 검증: `npm run lint` 0문제, `npm run test:domain` 52개 통과, `npm run test:pwa` 통과, `npx tsc --noEmit` 통과. Edge CDP로 `/api/settings` 응답을 붙잡아 재현·확인했다. 수정 전: 수신 전 `이상`/KRW 빈 값 → 수신 후에도 KRW 빈 값, 저장 버튼 활성. 수정 후: 수신 전 `조회 중`/KRW 빈 값/저장 비활성 → 수신 후 KRW `2,578`(50,000 VND × 0.05155121), 저장 활성. 수정 팝업은 98,000→5,133, 123,456→6,466으로 저장 환율 기준 계산이 유지됨을 확인했다.
 - 미실행: 실제 iPhone/Safari·설치형 PWA 확인, `next build`(이 환경의 파일 삭제 가드), commit/push·운영 배포. 운영 DB·스키마·권한·의존성은 변경하지 않았다.
+
+### Task 22 QA 환경과 운영 반영 (2026-10-19)
+
+- 커밋·배포 전 확인을 위해 저장소 밖(`C:/Users/ryune/Rhojoonviet/qa/`, Git 미포함)에 QA 도구를 두었다. `/api/settings` 응답을 6초 지연시키는 로컬 프록시(3100 → 3000)로 "환율 수신 전" 구간을 결정적으로 재현하고, Edge CDP로 입력→환율 도착→KRW 갱신을 자동 확인한다. 앱 런타임 코드는 추가로 변경하지 않았다.
+- 자동 확인 결과: 지연 구간에서 `조회 중`/KRW 빈 값/저장 비활성 → 지연 해제 후 KRW `2,578`(50,000 VND × 0.05155121)/`5.15 · 정상`/저장 활성. 사용자가 로컬 QA를 통과 확인하고 커밋·푸시·배포를 명시 승인했다.
+- 커밋 `9c27bb4`(앱 3파일 + 이 작업 기록)를 `main`에 push했다. Quality CI run `39202208592` success(verify), Vercel production `rhojoonviet-fm1igcbrp` Ready·SHA 일치·별칭 `rhojoonviet.vercel.app`. 운영 읽기 전용 smoke: `/login` 200, 비인증 `/` → 307 `/login?next=%2F`, `/api/transactions` 401, `manifest.webmanifest` 200, `sw.js` 200.
+- 운영 DB·스키마·권한·의존성·환경변수는 변경하지 않았다. 실제 iPhone/Safari·설치형 PWA 확인은 여전히 미실행이다.
