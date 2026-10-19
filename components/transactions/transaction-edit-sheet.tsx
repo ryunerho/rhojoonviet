@@ -1,8 +1,9 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useAppSettings } from "@/components/settings/app-settings-provider";
 import type { EditTransactionState } from "@/components/transactions/transaction-edit-types";
 import { ActionButton } from "@/components/ui/action-button";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
@@ -22,6 +23,14 @@ type TransactionEditSheetProps = {
   onSave: (next: EditTransactionState) => void;
   onDelete: () => void;
 };
+
+type EditFormState = Omit<EditTransactionState, "amountVnd" | "amountKrw">;
+
+function isUsableRate(rate: string | null | undefined): rate is string {
+  if (typeof rate !== "string") return false;
+  const trimmed = rate.trim();
+  return /^\d+(\.\d+)?$/.test(trimmed) && Number(trimmed) > 0;
+}
 
 function keepFocusedFieldVisible(body: HTMLDivElement, field: HTMLElement) {
   if (!body.contains(field)) {
@@ -48,15 +57,45 @@ export function TransactionEditSheet({
 }: TransactionEditSheetProps) {
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const memoRef = useRef<HTMLTextAreaElement>(null);
-  const [form, setForm] = useState<EditTransactionState>({
+  const { ratesToKrw } = useAppSettings();
+  const initialInputAmount = transaction.inputAmount
+    ?? (transaction.inputCurrency === "VND" ? transaction.amountVnd : transaction.amountKrw);
+  const [form, setForm] = useState<EditFormState>({
     spentDate: transaction.spentDate,
     category: transaction.category,
-    amountVnd: transaction.amountVnd,
-    amountKrw: transaction.amountKrw,
-    inputAmount: transaction.inputAmount ?? (transaction.inputCurrency === "VND" ? transaction.amountVnd : transaction.amountKrw),
+    inputAmount: initialInputAmount,
     activeCurrency: transaction.inputCurrency,
     memo: transaction.memo ?? "",
   });
+  const storedInputToKrw = transaction.inputToKrw
+    ?? (transaction.inputCurrency === "VND" ? transaction.vndToKrw : transaction.inputCurrency === "KRW" ? "1" : null);
+  const inputToKrw = isUsableRate(storedInputToKrw) ? storedInputToKrw : ratesToKrw[transaction.inputCurrency];
+  const vndToKrw = isUsableRate(transaction.vndToKrw) ? transaction.vndToKrw : ratesToKrw.VND;
+  // 금액은 저장 시점 환율(D-014)을 우선 쓰고, 저장 환율이 없을 때만 설정 환율이 도착하는 대로 다시 계산한다.
+  const amounts = useMemo(() => {
+    if (!form.inputAmount) {
+      return { amountVnd: "", amountKrw: "" };
+    }
+
+    if (form.inputAmount === initialInputAmount) {
+      return { amountVnd: transaction.amountVnd, amountKrw: transaction.amountKrw };
+    }
+
+    if (!inputToKrw || !vndToKrw) {
+      return { amountVnd: "", amountKrw: "" };
+    }
+
+    try {
+      const amountKrw = convertCurrencyToKrw(form.inputAmount, transaction.inputCurrency, inputToKrw);
+
+      return {
+        amountVnd: amountKrw ? convertKrwToVnd(amountKrw, vndToKrw) : "",
+        amountKrw,
+      };
+    } catch {
+      return { amountVnd: "", amountKrw: "" };
+    }
+  }, [form.inputAmount, initialInputAmount, inputToKrw, transaction.amountKrw, transaction.amountVnd, transaction.inputCurrency, vndToKrw]);
   const { dialogRef, initialFocusRef } = useModalDialogFocus({
     closeDisabled: saving || deleting,
     onClose,
@@ -81,14 +120,9 @@ export function TransactionEditSheet({
 
   function handleInputChange(value: string) {
     const nextAmount = sanitizeCurrencyAmount(value, transaction.inputCurrency);
-    const inputToKrw = transaction.inputToKrw
-      ?? (transaction.inputCurrency === "VND" ? transaction.vndToKrw : "1");
-    const nextKrw = nextAmount ? convertCurrencyToKrw(nextAmount, transaction.inputCurrency, inputToKrw) : "";
     setForm((prev) => ({
       ...prev,
       inputAmount: nextAmount,
-      amountVnd: nextKrw ? convertKrwToVnd(nextKrw, transaction.vndToKrw) : "",
-      amountKrw: nextKrw,
       activeCurrency: nextAmount ? transaction.inputCurrency : null,
     }));
   }
@@ -96,8 +130,8 @@ export function TransactionEditSheet({
   const submitDisabled = saving
     || deleting
     || !form.activeCurrency
-    || !form.amountVnd
-    || !form.amountKrw
+    || !amounts.amountVnd
+    || !amounts.amountKrw
     || !form.spentDate;
 
   return (
@@ -133,7 +167,7 @@ export function TransactionEditSheet({
             event.preventDefault();
 
             if (!submitDisabled) {
-              onSave(form);
+              onSave({ ...form, amountVnd: amounts.amountVnd, amountKrw: amounts.amountKrw });
             }
           }}
         >
@@ -180,7 +214,7 @@ export function TransactionEditSheet({
                 <span className="mb-1 block text-xs font-medium text-slate-500">KRW 환산</span>
                 <input
                   inputMode="numeric"
-                  value={formatIntegerAmount(form.amountKrw)}
+                  value={formatIntegerAmount(amounts.amountKrw)}
                   disabled
                   readOnly
                   onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}

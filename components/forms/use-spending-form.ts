@@ -32,6 +32,14 @@ const today = () => {
   return `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, "0")}-${`${date.getDate()}`.padStart(2, "0")}`;
 };
 
+function convertToKrwOrEmpty(amount: string, currency: string, currencyToKrw: string) {
+  try {
+    return convertCurrencyToKrw(amount, currency, currencyToKrw);
+  } catch {
+    return "";
+  }
+}
+
 export function useSpendingForm({
   initialSpentDate = today(),
   onQueued,
@@ -39,11 +47,10 @@ export function useSpendingForm({
   showSavedPopupOnSuccess = true,
 }: UseSpendingFormOptions = {}) {
   const { isOnline, outboxSupported, queueTransaction } = usePwa();
-  const { selectedCurrency, ratesToKrw, rateStatus } = useAppSettings();
+  const { selectedCurrency, ratesToKrw, rateStatus, loadingSettings } = useAppSettings();
   const submitLockedRef = useRef(false);
   const priorCurrencyRef = useRef(selectedCurrency);
   const [amountInput, setAmountInput] = useState("");
-  const [amountKrw, setAmountKrw] = useState("");
   const [category, setCategory] = useState<SpendingCategory>("식비");
   const [spentDate, setSpentDate] = useState(initialSpentDate);
   const [memo, setMemo] = useState("");
@@ -54,19 +61,23 @@ export function useSpendingForm({
   const quote = useMemo(() => ratesToKrw.VND ? { vndToKrw: ratesToKrw.VND, status: rateStatus } : null, [rateStatus, ratesToKrw.VND]);
   const inputToKrw = ratesToKrw[selectedCurrency];
   const activeCurrency = amountInput ? selectedCurrency : null;
+  // 환율은 비동기로 도착한다. 입력 시점이 아니라 현재 환율에서 파생시켜, 늦게 도착한 환율도 KRW에 반영한다.
+  const amountKrw = useMemo(
+    () => (amountInput && inputToKrw ? convertToKrwOrEmpty(amountInput, selectedCurrency, inputToKrw) : ""),
+    [amountInput, inputToKrw, selectedCurrency],
+  );
 
   useEffect(() => {
     if (priorCurrencyRef.current !== selectedCurrency) {
       priorCurrencyRef.current = selectedCurrency;
       setAmountInput("");
-      setAmountKrw("");
       setErrors((previous) => ({ ...previous, amount: undefined }));
     }
   }, [selectedCurrency]);
 
   const canSubmit = !saving
     && Boolean(amountInput && spentDate)
-    && (isOnline ? Boolean(quote && inputToKrw) : outboxSupported);
+    && (isOnline ? Boolean(quote && inputToKrw && amountKrw) : outboxSupported);
   const formattedInput = useMemo(() => formatCurrencyInput(amountInput, selectedCurrency), [amountInput, selectedCurrency]);
   const formattedKrw = useMemo(() => formatIntegerAmount(amountKrw), [amountKrw]);
   const displayRate = useMemo(() => formatCurrencyToKrwRate(inputToKrw), [inputToKrw]);
@@ -76,7 +87,6 @@ export function useSpendingForm({
     setAmountInput(nextAmount);
     setSaveState({ type: "idle", message: "" });
     setErrors((prev) => ({ ...prev, amount: undefined }));
-    setAmountKrw(nextAmount && inputToKrw ? convertCurrencyToKrw(nextAmount, selectedCurrency, inputToKrw) : "");
   }
 
   function handleCategoryChange(nextCategory: SpendingCategory) {
@@ -144,7 +154,7 @@ export function useSpendingForm({
       }
       return;
     }
-    if (!quote || !inputToKrw) {
+    if (!quote || !inputToKrw || !amountKrw) {
       submitLockedRef.current = false;
       setSaveState({ type: "error", message: "환율 상태를 확인해 주세요." });
       return;
@@ -200,7 +210,6 @@ export function useSpendingForm({
 
   function clearDraft() {
     setAmountInput("");
-    setAmountKrw("");
     setMemo("");
     setErrors({});
   }
@@ -219,6 +228,7 @@ export function useSpendingForm({
     handleSubmit,
     memo,
     offlineMode: !isOnline,
+    ratePending: loadingSettings,
     rateStatus,
     saveState,
     saving,

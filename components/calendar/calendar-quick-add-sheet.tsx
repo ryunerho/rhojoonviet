@@ -42,6 +42,7 @@ export function CalendarQuickAddSheet({
     handleSubmit,
     memo,
     offlineMode,
+    ratePending,
     rateStatus,
     saveState,
     selectedCurrency,
@@ -201,7 +202,7 @@ export function CalendarQuickAddSheet({
             <span className="text-xs font-semibold text-[var(--accent-strong)]">환율 상태</span>
             <span className="text-xs font-semibold text-[var(--accent-strong)]">
               {!offlineMode && displayRate ? `${displayRate} · ` : ""}
-              {offlineMode ? "동기화 시 재계산" : rateStatus}
+              {offlineMode ? "동기화 시 재계산" : ratePending ? "조회 중" : rateStatus}
             </span>
           </div>
 
