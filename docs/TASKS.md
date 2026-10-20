@@ -378,3 +378,12 @@
 - 검증: `npm run lint` 0문제, `npx tsc --noEmit` 통과, `npm run test:domain` 54개 통과(캐시 병합·localStorage 재표시·로그아웃 캐시 삭제 테스트 추가), `npm run test:pwa` 통과. Edge CDP 자동 확인(`qa/verify-perf.mjs`): 월 총액 24,946,321 VND 기준선에서 재조회를 붙잡고 새로고침해도 저장소 데이터로 먼저 표시(806ms), 저장 시 재조회 2건이 보류된 상태에서 시트가 78ms에 닫히고 목록이 4→5행으로 즉시 갱신. 저장 API 왕복(`qa/verify-save-api.mjs`): 201 생성 → 같은 식별자 재전송 200·동일 id → 조회 1행 → 수정 200·반영 → 삭제 200·잔여 0행. Task 22의 늦은 환율 QA도 재통과(`조회 중` → KRW 2,573).
 - 환율 최신성 확인(최종 동작): dev 서버에서 `/api/settings`를 3회 호출하자 `exchange_rate_logs`에 3행이 추가됐다(캐시 재사용 없이 매번 조회). `EXCHANGE_RATE_HEDGE_MS=1`로 지연 상한을 강제하면 즉시 응답하면서도 백그라운드 갱신이 계속 행을 기록했다. 실측 환율 로그 7일치: 43행, 하루 3~5개의 서로 다른 값, 변동 폭 약 0.4%/일. 외부 API 정상 응답은 0.3~0.8초.
 - 미실행: `next build`(이 환경의 파일 삭제 가드), commit/push·운영 배포, 실제 iPhone/Safari·설치형 PWA 확인. 운영 DB 스키마·권한·의존성·환경변수는 변경하지 않았고, QA에서 만든 항목은 모두 삭제했다.
+
+### Task 23 운영 반영 (2026-10-20)
+
+- 사용자가 QA 체크리스트 A~F를 통과 확인하고 커밋·푸시·배포를 명시 승인했다.
+- 커밋 `6b5a4de`(17파일)를 `main`에 push했다(`22773bb..6b5a4de`). Quality CI run `39377357460` success — Lint / Test and build / Audit 모두 통과해, 이 환경에서 실행할 수 없던 `next build`도 확인됐다.
+- Vercel production `rhojoonviet-jfax5y33j` Ready(23초), 별칭 `rhojoonviet.vercel.app`. 빌드 출력에서 함수가 `[sin1]`로 표시돼 리전 변경이 반영됐음을 확인했다. GitHub deployment SHA도 `6b5a4de`와 일치한다.
+- 운영 읽기 전용 smoke: `/login` 200, 비인증 `/` → 307, `/api/transactions` 401, `manifest.webmanifest` 200, `sw.js` 200. `/login` TTFB 0.72~1.36초(직전 기록 1.1~3.9초).
+- 운영 DB·스키마·권한·의존성은 변경하지 않았다. `EXCHANGE_RATE_REFRESH_MIN_AGE_MINUTES`는 코드에서 제거했고, 운영 Vercel 환경변수에는 원래 설정돼 있지 않아 정리할 값이 없다. 새 `EXCHANGE_RATE_HEDGE_MS`는 코드 기본값(2,500ms)으로 동작한다.
+- 남은 미검증: 실제 iPhone/Safari·설치형 PWA 확인.
