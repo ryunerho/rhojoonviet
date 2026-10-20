@@ -15,17 +15,24 @@ type SettingsRow = {
 
 export async function GET() {
   try {
-    const rates = await getCurrentExchangeRates();
     const supabase = getSupabaseAdminClient();
-    if (!supabase) {
+    // 환율과 설정은 서로 독립이므로 두 조회를 동시에 보낸다(직렬 2회 왕복 제거).
+    const [rates, settingsResult] = await Promise.all([
+      getCurrentExchangeRates(),
+      supabase
+        ? supabase
+          .from("app_settings")
+          .select("selected_currency, electricity_rate_amount, electricity_rate_currency, electricity_rate_to_krw")
+          .eq("id", true)
+          .maybeSingle()
+        : Promise.resolve(null),
+    ]);
+
+    if (!supabase || !settingsResult) {
       return jsonOk({ selectedCurrency: "VND", supabaseConfigured: false, ...rates }, { headers: { "Cache-Control": "no-store" } });
     }
 
-    const { data, error } = await supabase
-      .from("app_settings")
-      .select("selected_currency, electricity_rate_amount, electricity_rate_currency, electricity_rate_to_krw")
-      .eq("id", true)
-      .maybeSingle();
+    const { data, error } = settingsResult;
     if (error) return internalServerError("설정 정보를 불러오지 못했습니다.", error);
 
     const selectedCurrency = (data as SettingsRow | null)?.selected_currency ?? "VND";

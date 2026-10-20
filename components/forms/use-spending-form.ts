@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
-import { invalidateMonthlyTransactionsCache } from "@/components/transactions/use-monthly-transactions";
+import { invalidateMonthlyTransactionsCache, applyTransactionToCache } from "@/lib/client/transaction-cache";
 import { usePwa } from "@/components/pwa/pwa-provider";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { formatCurrencyToKrwRate } from "@/lib/fx/exchange-rate-display";
@@ -186,7 +186,25 @@ export function useSpendingForm({
         const payload = await response.json() as { error?: string };
         throw new Error(payload.error ?? "저장에 실패했습니다.");
       }
-      invalidateMonthlyTransactionsCache();
+      const payload = await response.json() as { transaction?: { id?: string } };
+      const createdId = payload.transaction?.id ?? clientTransactionId;
+
+      if (createdId) {
+        applyTransactionToCache({
+          id: createdId,
+          spentDate,
+          category,
+          amountVnd: draft.amountVnd,
+          amountKrw: draft.amountKrw,
+          inputCurrency: draft.inputCurrency,
+          inputAmount: draft.inputAmount,
+          inputToKrw: draft.inputToKrw,
+          vndToKrw: draft.vndToKrw,
+          memo: draft.memo ?? null,
+        });
+      } else {
+        invalidateMonthlyTransactionsCache();
+      }
       if (showSavedPopupOnSuccess) setShowSavedPopup(true);
       setSaveState({ type: "idle", message: "" });
       clearDraft();

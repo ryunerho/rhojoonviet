@@ -22,22 +22,6 @@ export async function POST(request: Request) {
     return serviceUnavailable();
   }
 
-  if (body.clientTransactionId) {
-    const existing = await supabase
-      .from("transactions")
-      .select(TRANSACTION_SELECT)
-      .eq("id", body.clientTransactionId)
-      .maybeSingle();
-
-    if (existing.error) {
-      return internalServerError("소비 내역 중복 확인 중 오류가 발생했습니다.", existing.error);
-    }
-
-    if (existing.data) {
-      return Response.json({ transaction: existing.data });
-    }
-  }
-
   const { data, error } = await supabase
     .from("transactions")
     .insert({
@@ -59,6 +43,17 @@ export async function POST(request: Request) {
 
   if (error) {
     if (error.code === "23505" && body.clientTransactionId) {
+      // 같은 요청 ID의 재전송(오프라인 재시도 등)은 unique 제약으로 감지해 기존 행을 돌려준다.
+      const existing = await supabase
+        .from("transactions")
+        .select(TRANSACTION_SELECT)
+        .eq("id", body.clientTransactionId)
+        .maybeSingle();
+
+      if (!existing.error && existing.data) {
+        return Response.json({ transaction: existing.data });
+      }
+
       return Response.json({ transaction: { id: body.clientTransactionId } });
     }
 

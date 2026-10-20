@@ -68,8 +68,10 @@ PC 소실만으로 기존 운영 DB를 빈 프로젝트로 교체하거나 초�
 | APP_ACCESS_MAX_AGE_DAYS | 세션 유지 정책, 코드 기본값 있음 | 정책 기록, Vercel |
 | OPEN_EXCHANGE_APP_ID | 해당 환율 제공자 사용 시 필요 | 제공자 계정/안전 보관소, Vercel |
 | OPEN_EXCHANGE_BASE_URL, ERAPI_EXCHANGE_RATE_URL | 환율 endpoint, 공개 기본값 있음 | .env.example/코드, Vercel |
-| EXCHANGE_RATE_TIMEOUT_MS, EXCHANGE_RATE_CACHE_MAX_AGE_HOURS, EXCHANGE_RATE_PROVIDER_PRIORITY | 선택 정책, 코드 기본값 있음 | .env.example/코드, Vercel |
-| EXCHANGE_RATE_REFRESH_MIN_AGE_MINUTES, EXCHANGE_RATE_LOG_RETENTION_DAYS | 선택 정책, 코드 기본값 있음 | .env.example/코드. 2026-10-02 Production 목록에서는 미설정 |
+| EXCHANGE_RATE_TIMEOUT_MS, EXCHANGE_RATE_CACHE_MAX_AGE_HOURS, EXCHANGE_RATE_HEDGE_MS, EXCHANGE_RATE_PROVIDER_PRIORITY | 선택 정책, 코드 기본값 있음 | .env.example/코드, Vercel |
+| EXCHANGE_RATE_LOG_RETENTION_DAYS | 선택 정책, 코드 기본값 있음 | .env.example/코드. 2026-10-02 Production 목록에서는 미설정 |
+
+`EXCHANGE_RATE_REFRESH_MIN_AGE_MINUTES`(캐시 재사용 시간)는 2026-10-20에 제거했다. 이 앱은 화면을 열 때마다 최신 환율을 조회하고, 저장된 값은 조회 실패·`EXCHANGE_RATE_HEDGE_MS` 초과 시의 폴백으로만 사용한다.
 
 2026-10-02 Production에는 앞의12개가 모두 Sensitive로 보관돼 있었다. 저장된 Secret의 원값을 관리자 화면/CLI에서 다시 열람할 수 없으므로 Vercel에서 같은 .env 파일을 다운로드할 수 있다고 가정하지 않는다. 기존 배포와 기존 프로젝트의 새 Git 배포는 저장된 값을 계속 사용할 수 있다. [Vercel Sensitive 공식 안내](https://vercel.com/docs/environment-variables/sensitive-environment-variables)
 

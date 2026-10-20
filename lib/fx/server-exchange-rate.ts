@@ -1,5 +1,7 @@
 import "server-only";
 
+import { after } from "next/server";
+
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type {
   ExchangeRateQuote,
@@ -37,10 +39,14 @@ type ExchangeRateLogRow = {
 const DEFAULT_OPEN_EXCHANGE_BASE_URL = "https://openexchangerates.org/api/latest.json";
 const DEFAULT_ERAPI_EXCHANGE_RATE_URL = "https://open.er-api.com/v6/latest/USD";
 const DEFAULT_PROVIDER_PRIORITY: ProviderName[] = ["OPENEXCHANGE", "ERAPI"];
-const DEFAULT_REFRESH_MIN_AGE_MINUTES = 15;
 const DEFAULT_CACHE_MAX_AGE_HOURS = 72;
 const DEFAULT_LOG_RETENTION_DAYS = 365;
+// 외부 환율 API가 이 시간 안에 응답하지 않으면 직전 환율로 먼저 응답한다.
+// 정상 응답은 0.3~0.8초이므로, 이 값은 "장애·지연" 구간에서만 동작하는 상한이다.
+const DEFAULT_HEDGE_MS = 2500;
 let inFlightExchangeRateRequest: Promise<ExchangeRateSnapshot> | null = null;
+let pendingRefresh: Promise<ExchangeRateSnapshot> | null = null;
+let lastPrunedDate = "";
 
 export async function getCurrentVndKrwRate(): Promise<ExchangeRateQuote> {
   const snapshot = await getCurrentExchangeRates();
@@ -69,16 +75,78 @@ export async function getCurrentExchangeRates(): Promise<ExchangeRateSnapshot> {
 }
 
 async function loadCurrentExchangeRates(): Promise<ExchangeRateSnapshot> {
-  const freshCacheMinutes = readPositiveNumber(
-    process.env.EXCHANGE_RATE_REFRESH_MIN_AGE_MINUTES,
-    DEFAULT_REFRESH_MIN_AGE_MINUTES,
-  );
-  const freshCachedQuote = await getCachedExchangeRate(freshCacheMinutes / 60, false);
+  // 이 앱은 화면을 열 때마다 최신 환율을 쓴다. 저장된 환율은 조회 실패·지연 시의 폴백으로만 쓴다.
+  const refresh = startRefresh();
+  const hedgeMs = readPositiveNumber(process.env.EXCHANGE_RATE_HEDGE_MS, DEFAULT_HEDGE_MS);
+  const outcome = await raceWithDeadline(refresh, hedgeMs);
 
-  if (freshCachedQuote) {
-    return freshCachedQuote;
+  // 정상 응답: 저장된 값을 보지 않고 새 환율을 그대로 쓴다.
+  if (outcome.kind === "settled") {
+    return outcome.snapshot;
   }
 
+  const maxCacheAgeHours = readPositiveNumber(
+    process.env.EXCHANGE_RATE_CACHE_MAX_AGE_HOURS,
+    DEFAULT_CACHE_MAX_AGE_HOURS,
+  );
+  const fallbackQuote = await getCachedExchangeRate(maxCacheAgeHours, outcome.kind === "failed");
+
+  if (fallbackQuote) {
+    if (outcome.kind === "slow") {
+      // 아직 진행 중인 조회를 응답 후에도 마무리해 다음 요청이 새 환율을 쓰게 한다.
+      keepAlive(refresh);
+    }
+
+    return fallbackQuote;
+  }
+
+  // 폴백으로 쓸 값조차 없으면 끝까지 기다린다.
+  return refresh;
+}
+
+// 동시 요청이 같은 갱신을 공유하도록 진행 중인 갱신을 재사용한다.
+function startRefresh() {
+  if (!pendingRefresh) {
+    pendingRefresh = fetchAndStoreExchangeRates().finally(() => {
+      pendingRefresh = null;
+    });
+  }
+
+  return pendingRefresh;
+}
+
+async function raceWithDeadline(
+  refresh: Promise<ExchangeRateSnapshot>,
+  hedgeMs: number,
+): Promise<{ kind: "settled"; snapshot: ExchangeRateSnapshot } | { kind: "slow" } | { kind: "failed" }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    return await Promise.race([
+      refresh.then((snapshot) => ({ kind: "settled" as const, snapshot })),
+      new Promise<{ kind: "slow" }>((resolve) => {
+        timer = setTimeout(() => resolve({ kind: "slow" }), hedgeMs);
+      }),
+    ]);
+  } catch {
+    return { kind: "failed" };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function keepAlive(promise: Promise<unknown>) {
+  try {
+    // 응답 후에도 함수가 살아 있도록 Vercel 실행 컨텍스트에 작업을 등록한다.
+    after(() => promise.then(() => undefined, () => undefined));
+  } catch {
+    // 요청 범위 밖(스크립트·테스트)에서는 백그라운드 완료를 보장하지 않는다.
+  }
+
+  void promise.catch(() => undefined);
+}
+
+async function fetchAndStoreExchangeRates(): Promise<ExchangeRateSnapshot> {
   const failures: string[] = [];
 
   for (const provider of getProviderPriority()) {
@@ -260,6 +328,19 @@ async function saveExchangeRateLog(quote: ProviderQuote) {
     return;
   }
 
+  await pruneOldExchangeRateLogsOncePerDay(supabase);
+}
+
+// 보존 기간 정리는 하루 한 번만 수행한다(요청 경로에서 매번 삭제 쿼리를 보내지 않는다).
+async function pruneOldExchangeRateLogsOncePerDay(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
+) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (lastPrunedDate === today) {
+    return;
+  }
+
+  lastPrunedDate = today;
   await pruneOldExchangeRateLogs(supabase);
 }
 

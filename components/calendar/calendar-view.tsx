@@ -71,14 +71,15 @@ export function CalendarView() {
   });
   const transactionEdit = useTransactionEdit({
     onMessage: setEditMessage,
-    onSaved: async ({ next }) => {
+    onSaved: ({ next }) => {
       setSelectedDate(next.spentDate);
       const nextMonth = next.spentDate.slice(0, 7);
 
       if (nextMonth !== month) {
         setMonth(nextMonth);
       } else {
-        await query.reload();
+        // 낙관적 캐시에 이미 반영되어 있으므로 재조회 응답을 기다리지 않는다.
+        void query.reload();
       }
 
       setSaveCompleteAction("updated");
@@ -236,14 +237,15 @@ export function CalendarView() {
     clearLongPressTimer();
   }
 
-  async function handleQuickAddSaved(date: string) {
+  function handleQuickAddSaved(date: string) {
     setSelectedDate(date);
     const nextMonth = date.slice(0, 7);
 
     if (nextMonth !== month) {
       setMonth(nextMonth);
     } else {
-      await query.reload();
+      // 낙관적 캐시에 이미 반영되어 있으므로 재조회 응답을 기다리지 않는다.
+      void query.reload();
     }
 
     setQuickAddDate(null);

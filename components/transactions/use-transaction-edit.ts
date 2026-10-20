@@ -7,7 +7,7 @@ import type {
   EditTransactionState,
   SavedTransactionEdit,
 } from "@/components/transactions/transaction-edit-types";
-import { invalidateMonthlyTransactionsCache } from "@/components/transactions/use-monthly-transactions";
+import { applyTransactionToCache, invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 import { sanitizeCurrencyAmount } from "@/lib/fx/currency";
 import type { CalendarTransaction } from "@/types/calendar";
 
@@ -49,7 +49,8 @@ export function useTransactionEdit({
       return;
     }
 
-    const inputAmount = sanitizeCurrencyAmount(next.inputAmount, next.activeCurrency);
+    const activeCurrency = next.activeCurrency;
+    const inputAmount = sanitizeCurrencyAmount(next.inputAmount, activeCurrency);
     const amountVnd = next.amountVnd;
     const amountKrw = next.amountKrw;
 
@@ -84,7 +85,26 @@ export function useTransactionEdit({
         throw new Error(payload.error ?? "수정에 실패했습니다.");
       }
 
-      invalidateMonthlyTransactionsCache();
+      const payload = (await response.json()) as { transaction?: { id?: string } };
+
+      if (next.spentDate.slice(0, 7) !== transaction.spentDate.slice(0, 7)) {
+        // 월이 바뀌면 이전 월 캐시에서 지워야 하므로 통째로 무효화한다.
+        invalidateMonthlyTransactionsCache();
+      } else {
+        applyTransactionToCache({
+          id: payload.transaction?.id ?? transaction.id,
+          spentDate: next.spentDate,
+          category: next.category,
+          amountVnd,
+          amountKrw,
+          inputCurrency: activeCurrency,
+          inputAmount,
+          inputToKrw: transaction.inputToKrw ?? null,
+          vndToKrw: transaction.vndToKrw,
+          memo: next.memo.trim() || null,
+        });
+      }
+
       setEditingTransaction(null);
       await onSaved({
         transaction,

@@ -1131,6 +1131,9 @@ function createLogoutHarness(fetchLogout, { cacheFailure = false, clearGate = nu
   const cacheNames = new Set(["rhojoonviet-shell-test", "unrelated-cache"]);
   const events = [];
   const outbox = [{ clientTransactionId: "synthetic-pending", inputAmount: "10000" }];
+  const storage = createFakeStorage();
+  storage.setItem("rhojoonviet.cache.v1:/api/transactions/calendar?month=2026-10", JSON.stringify({ data: { transactions: [] }, updatedAt: Date.now() }));
+  storage.setItem("unrelated-app-key", "keep-me");
   const context = vm.createContext({
     exports: {},
     fetch: async (url, options) => {
@@ -1150,6 +1153,7 @@ function createLogoutHarness(fetchLogout, { cacheFailure = false, clearGate = nu
     },
     window: {
       caches: {},
+      localStorage: storage,
       location: { replace: (url) => events.push(`navigate:${url}`) },
       get indexedDB() { throw new Error("Logout must never access the outbox"); },
     },
@@ -1160,6 +1164,9 @@ function createLogoutHarness(fetchLogout, { cacheFailure = false, clearGate = nu
   }).outputText;
   vm.runInContext(compile("lib/pwa/app-cache.ts"), context);
   const cacheExports = context.exports;
+  context.exports = {};
+  vm.runInContext(`(function () { ${compile("lib/client/persistent-cache.ts")} })()`, context);
+  const persistentCache = context.exports;
   context.exports = {};
   context.require = (request) => {
     if (request === "react") return {
@@ -1180,6 +1187,7 @@ function createLogoutHarness(fetchLogout, { cacheFailure = false, clearGate = nu
     if (request === "lucide-react") return { LogOut: "svg" };
     if (request === "@/components/ui/action-button") return { ActionButton: "button" };
     if (request === "@/lib/pwa/app-cache") return cacheExports;
+    if (request === "@/lib/client/persistent-cache") return persistentCache;
     throw new Error(`Unexpected logout component import: ${request}`);
   };
   vm.runInContext(compile("components/auth/logout-button.tsx"), context);
@@ -1192,12 +1200,12 @@ function createLogoutHarness(fetchLogout, { cacheFailure = false, clearGate = nu
       alert: children.find((child) => child?.props.role === "alert") || null,
     };
   };
-  return { render, events, cacheNames, outbox };
+  return { render, events, cacheNames, outbox, storage };
 }
 
 const flushLogout = () => new Promise((resolve) => setImmediate(resolve));
 
-test("logout UI success clears only shell caches before navigation and preserves outbox", async () => {
+test("logout UI success clears shell and ledger caches before navigation and preserves outbox", async () => {
   const harness = createLogoutHarness(async () => ({ ok: true }));
   harness.render().button.props.onClick();
   assert.equal(harness.render().button.props.disabled, true);
@@ -1205,6 +1213,12 @@ test("logout UI success clears only shell caches before navigation and preserves
   assert.deepEqual(harness.events, ["fetch", "CLEAR_APP_CACHE", "delete:rhojoonviet-shell-test", "navigate:/login"]);
   assert.deepEqual([...harness.cacheNames], ["unrelated-cache"]);
   assert.deepEqual(harness.outbox, [{ clientTransactionId: "synthetic-pending", inputAmount: "10000" }]);
+  assert.deepEqual(
+    Object.keys(harness.storage.snapshot()).filter((key) => key.startsWith("rhojoonviet.cache.v1:")),
+    [],
+    "로그아웃하면 이 기기에 남은 가계부 조회 캐시도 지운다",
+  );
+  assert.equal(harness.storage.getItem("unrelated-app-key"), "keep-me");
   assert.equal(harness.render().button.props.disabled, true, "keep locked until the document navigates");
 });
 
@@ -1269,7 +1283,20 @@ test("logout UI still navigates after successful server logout if cache storage 
   assert.equal(harness.outbox.length, 1);
 });
 
-function createMonthlyQueryHarness(fetchResponse) {
+function createFakeStorage() {
+  const entries = new Map();
+  return {
+    get length() { return entries.size; },
+    key: (index) => [...entries.keys()][index] ?? null,
+    getItem: (key) => (entries.has(key) ? entries.get(key) : null),
+    setItem: (key, value) => { entries.set(key, String(value)); },
+    removeItem: (key) => { entries.delete(key); },
+    clear: () => entries.clear(),
+    snapshot: () => Object.fromEntries(entries),
+  };
+}
+
+function createMonthlyQueryHarness(fetchResponse, sharedStorage = createFakeStorage()) {
   const hooks = [];
   let index = 0;
   let options;
@@ -1284,7 +1311,7 @@ function createMonthlyQueryHarness(fetchResponse) {
     setTimeout: (callback) => { const id = ++nextTimer; timers.set(id, callback); return id; },
     clearTimeout: (id) => timers.delete(id),
     fetch: (url, settings) => { requests.push({ url, signal: settings.signal }); return fetchResponse(url, settings, requests.length); },
-    window: { addEventListener: (name, handler) => events.set(name, handler), removeEventListener: (name, handler) => { if (events.get(name) === handler) events.delete(name); } },
+    window: { addEventListener: (name, handler) => events.set(name, handler), removeEventListener: (name, handler) => { if (events.get(name) === handler) events.delete(name); }, localStorage: sharedStorage },
   });
   const react = {
     useState: (initial) => {
@@ -1309,10 +1336,14 @@ function createMonthlyQueryHarness(fetchResponse) {
   vm.runInContext(`(function () { ${compile("lib/client/response-cache.ts")} })()`, context);
   const cache = context.exports;
   context.exports = {};
+  vm.runInContext(`(function () { ${compile("lib/client/persistent-cache.ts")} })()`, context);
+  const persistentCache = context.exports;
+  context.exports = {};
   context.require = (request) => {
     if (request === "react") return react;
     if (request === "@/components/pwa/pwa-provider") return { TRANSACTIONS_SYNCED_EVENT: "synthetic-transactions-synced" };
     if (request === "@/lib/client/response-cache") return cache;
+    if (request === "@/lib/client/persistent-cache") return persistentCache;
     if (request === "@/lib/client/transaction-cache") return transactionCache;
     throw new Error(`Unexpected monthly query import: ${request}`);
   };
@@ -1327,7 +1358,7 @@ function createMonthlyQueryHarness(fetchResponse) {
     effects.splice(0).forEach((effect) => effect());
     return query;
   };
-  return { render, requests, cache, timers, expire: () => [...timers.values()].forEach((callback) => callback()),
+  return { render, requests, cache, persistentCache, transactionCache, storage: sharedStorage, timers, expire: () => [...timers.values()].forEach((callback) => callback()),
     sync: () => events.get("synthetic-transactions-synced")?.(),
     hide: () => hooks.forEach((hook) => {
       if (hook && Object.hasOwn(hook, "cleanup")) {
@@ -1462,13 +1493,88 @@ test("monthly legacy calendar defaults and nonconfigured responses remain distin
   assert.equal(query.supabaseConfigured, false);
   assert.equal(query.errorKind, null);
   fail = true;
-  harness.cache.deleteCachedResponses(() => true);
+  harness.transactionCache.invalidateMonthlyTransactionsCache();
   await query.reload();
   query = harness.render();
   assert.equal(query.hasData, false);
   assert.equal(query.errorKind, "unavailable");
   assert.equal(harness.timers.size, 0, "calendar does not opt into the analytics timeout");
   harness.unmount();
+});
+
+test("saving a transaction updates only that month cache entry and drops stale analytics", () => {
+  const harness = createMonthlyQueryHarness(async () => monthlyResponse(monthlyPayload()));
+  const octoberUrl = "/api/transactions/calendar?month=2026-10";
+  const septemberUrl = "/api/transactions/calendar?month=2026-09";
+  const analyticsUrl = "/api/transactions/analytics?from=2026-10-01&to=2026-10-31";
+  const septemberTransaction = { ...monthlyTransaction, id: "synthetic-u09", spentDate: "2026-09-20" };
+  const octoberPayload = monthlyPayload([monthlyTransaction]);
+  const septemberPayload = monthlyPayload([septemberTransaction]);
+
+  for (const seed of [octoberUrl, septemberUrl, analyticsUrl]) {
+    harness.cache.setCachedResponse(seed, seed === analyticsUrl ? { totals: { krw: "999" } } : seed === septemberUrl ? septemberPayload : octoberPayload);
+    harness.persistentCache.writePersistedEntry(seed, seed === analyticsUrl ? { totals: { krw: "999" } } : seed === septemberUrl ? septemberPayload : octoberPayload);
+  }
+
+  const saved = { ...monthlyTransaction, id: "synthetic-u10", spentDate: "2026-10-05", amountVnd: "50000", amountKrw: "2750" };
+  harness.transactionCache.applyTransactionToCache(saved);
+
+  const readOctober = (payload) => payload.data.transactions;
+  // vm 안에서 만들어진 배열은 프로토타입이 달라 deepStrictEqual로 비교할 수 없어 현재 렐름의 배열로 옮긴다.
+  const ids = (transactions) => Array.from(transactions, (item) => item.id);
+  const memoryOctober = readOctober(harness.cache.getCachedResponse(octoberUrl));
+  const storedOctober = readOctober(harness.persistentCache.readPersistedEntry(octoberUrl));
+  assert.deepEqual(ids(memoryOctober), [monthlyTransaction.id, saved.id], "saved row is appended in date order");
+  assert.deepEqual(ids(storedOctober), [monthlyTransaction.id, saved.id], "persisted cache stays in sync with the screen");
+  assert.equal(memoryOctober[1].amountKrw, "2750");
+  assert.deepEqual(ids(readOctober(harness.cache.getCachedResponse(septemberUrl))), [septemberTransaction.id]);
+  assert.deepEqual(ids(readOctober(harness.persistentCache.readPersistedEntry(septemberUrl))), [septemberTransaction.id]);
+  assert.equal(harness.cache.getCachedResponse(analyticsUrl), undefined);
+  assert.equal(harness.persistentCache.readPersistedEntry(analyticsUrl), null);
+
+  harness.transactionCache.applyTransactionToCache({ ...saved, spentDate: "2026-10-01", amountKrw: "3000" });
+  const replaced = readOctober(harness.cache.getCachedResponse(octoberUrl));
+  assert.equal(replaced.length, 2, "editing an existing row replaces it instead of duplicating");
+  assert.equal(replaced.find((item) => item.id === saved.id).amountKrw, "3000");
+  assert.equal(readOctober(harness.persistentCache.readPersistedEntry(octoberUrl)).length, 2);
+
+  harness.cache.setCachedResponse("/api/transactions/calendar?month=2026-10", { error: "synthetic failure" });
+  harness.transactionCache.applyTransactionToCache(saved);
+  assert.equal(harness.cache.getCachedResponse("/api/transactions/calendar?month=2026-10").data.error, "synthetic failure", "a non-month payload is never rewritten");
+});
+
+test("the last confirmed month survives a reload and is revalidated in the background", async () => {
+  const storage = createFakeStorage();
+  const url = "/api/transactions/calendar?month=2026-10";
+  const options = { url, errorMessage: "calendar failure" };
+  const first = createMonthlyQueryHarness(async () => monthlyResponse(monthlyPayload([monthlyTransaction])), storage);
+  first.render(options);
+  await flushLogout();
+  first.unmount();
+  assert.equal(first.render().transactions.length, 1);
+
+  const storedKey = Object.keys(storage.snapshot()).find((key) => key.endsWith(url));
+  assert.ok(storedKey, "a successful response is written to storage");
+  const stored = JSON.parse(storage.getItem(storedKey));
+  storage.setItem(storedKey, JSON.stringify({ ...stored, updatedAt: Date.now() - 5 * 60 * 1000 }));
+
+  let resolveSecond;
+  const second = createMonthlyQueryHarness(() => new Promise((resolve) => { resolveSecond = resolve; }), storage);
+  second.render(options);
+  await flushLogout();
+  let query = second.render();
+  assert.equal(query.loading, false, "stored data is painted without waiting for the network");
+  assert.equal(query.hasData, true);
+  assert.equal(query.transactions[0].id, monthlyTransaction.id);
+  assert.equal(second.requests.length, 1, "stale stored data is still revalidated");
+
+  resolveSecond(monthlyResponse(monthlyPayload([monthlyTransaction, { ...monthlyTransaction, id: "synthetic-u11", spentDate: "2026-10-07" }])));
+  await flushLogout();
+  assert.equal(second.render().transactions.length, 2);
+
+  second.transactionCache.invalidateMonthlyTransactionsCache();
+  assert.deepEqual(Object.keys(storage.snapshot()).filter((key) => key.includes("/api/transactions/")), []);
+  second.unmount();
 });
 
 function renderAnalyticsForQuery(query, editingTransaction = null) {

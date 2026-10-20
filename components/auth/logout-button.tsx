@@ -4,6 +4,7 @@ import { LogOut } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { ActionButton } from "@/components/ui/action-button";
+import { deletePersistedEntries } from "@/lib/client/persistent-cache";
 import { clearPwaAppShellCache } from "@/lib/pwa/app-cache";
 
 export function LogoutButton() {
@@ -45,6 +46,8 @@ export function LogoutButton() {
     }
 
     await clearPwaAppShellCache().catch(() => undefined);
+    // 로그아웃한 기기에 가계부 조회 결과가 남지 않도록 저장된 캐시도 함께 지운다.
+    deletePersistedEntries(() => true);
     window.location.replace("/login");
   }
 

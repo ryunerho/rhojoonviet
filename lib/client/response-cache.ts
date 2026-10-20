@@ -27,3 +27,19 @@ export function deleteCachedResponses(matches: (key: string) => boolean) {
     }
   }
 }
+
+export function updateCachedResponses<T>(
+  matches: (key: string) => boolean,
+  update: (data: T) => T | undefined,
+) {
+  for (const [key, entry] of responseCache.entries()) {
+    if (!matches(key)) {
+      continue;
+    }
+
+    const next = update(entry.data as T);
+    if (next !== undefined) {
+      responseCache.set(key, { data: next, updatedAt: Date.now() });
+    }
+  }
+}

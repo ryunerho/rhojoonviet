@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
+import { readPersistedEntry, writePersistedEntry } from "@/lib/client/persistent-cache";
 import {
   getCachedResponse,
   isCachedResponseFresh,
@@ -56,7 +57,10 @@ export function useMonthlyTransactions({ errorMessage, url, requestTimeoutMs, re
 
     const requestId = requestIdRef.current + 1;
     requestIdRef.current = requestId;
-    const cached = getCachedResponse<MonthlyTransactionsResponse>(url);
+    // 세션 내 캐시가 없으면 마지막으로 성공한 월 데이터를 먼저 보여주고 네트워크로 갱신한다.
+    const cached = getCachedResponse<MonthlyTransactionsResponse>(url)
+      ?? readPersistedEntry<MonthlyTransactionsResponse>(url)
+      ?? undefined;
 
     if (cached) {
       setTransactions(cached.data.transactions);
@@ -103,6 +107,7 @@ export function useMonthlyTransactions({ errorMessage, url, requestTimeoutMs, re
 
         if (requestId === requestIdRef.current && "transactions" in payload) {
           setCachedResponse(url, payload);
+          writePersistedEntry(url, payload);
           setTransactions(payload.transactions);
           setSupabaseConfigured(payload.supabaseConfigured);
           setDataUrl(url);
