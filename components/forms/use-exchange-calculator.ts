@@ -27,7 +27,7 @@ type LinkedAmounts = { amountSelected: string; amountKrw: string; amountUsd: str
 const EMPTY_LINKED_AMOUNTS: LinkedAmounts = { amountSelected: "", amountKrw: "", amountUsd: "" };
 
 export function useExchangeCalculator() {
-  const { selectedCurrency, ratesToKrw, rateStatus, loadingSettings } = useAppSettings();
+  const { selectedCurrency, ratesToKrw, rateStatus, loadingSettings, refreshingRates, refreshRates } = useAppSettings();
   const editedRatesRef = useRef({ current: false, expected: false });
   const latestInputRef = useRef<{ activeCurrency: CurrencyCode | "USD" | "KRW" | null; inputAmount: string }>({
     activeCurrency: null,
@@ -119,6 +119,8 @@ export function useExchangeCalculator() {
     handleKrwChange,
     handleSelectedChange,
     loadingRates: loadingSettings,
+    refreshingRates,
+    refreshRates,
     usdRateStatus: rateStatus,
     selectedRateStatus: rateStatus,
     selectedCurrency,

@@ -97,7 +97,8 @@ async function loadCurrentExchangeRates(): Promise<ExchangeRateSnapshot> {
       keepAlive(refresh);
     }
 
-    return fallbackQuote;
+    // 새 환율을 받지 못했으므로 직전 환율로 응답했음을 알린다.
+    return { ...fallbackQuote, stale: true };
   }
 
   // 폴백으로 쓸 값조차 없으면 끝까지 기다린다.
@@ -175,7 +176,7 @@ async function fetchAndStoreExchangeRates(): Promise<ExchangeRateSnapshot> {
   );
   const cachedQuote = await getCachedExchangeRate(maxCacheAgeHours, true);
   if (cachedQuote) {
-    return cachedQuote;
+    return { ...cachedQuote, stale: true };
   }
 
   throw new Error(`VND/USD 환율 조회에 실패했습니다. ${failures.join(" / ")}`.trim());

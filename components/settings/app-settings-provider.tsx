@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { isCurrencyCode, type CurrencyCode } from "@/lib/fx/currency";
 import type { ExchangeRateStatus } from "@/lib/fx/exchange-rate";
@@ -11,6 +11,7 @@ type SettingsPayload = {
   selectedCurrency?: string;
   supabaseConfigured?: boolean;
   status?: ExchangeRateStatus;
+  stale?: boolean;
   ratesToKrw?: Record<string, string>;
   vndToKrw?: string;
   usdToKrw?: string | null;
@@ -24,8 +25,11 @@ type AppSettingsValue = {
   ratesToKrw: Record<string, string>;
   rateStatus: ExchangeRateStatus;
   loadingSettings: boolean;
+  refreshingRates: boolean;
   settingsError: string;
   updateSelectedCurrency: (currency: CurrencyCode) => Promise<void>;
+  // 최신 환율을 다시 받아온다. 최신 환율을 받았으면 true, 직전 환율로 대신 응답했거나 실패하면 false.
+  refreshRates: () => Promise<boolean>;
 };
 
 const AppSettingsContext = createContext<AppSettingsValue | null>(null);
@@ -40,22 +44,16 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   const [qaRatesSnapshot, setQaRatesSnapshot] = useState(false);
   const [rateStatus, setRateStatus] = useState<ExchangeRateStatus>("이상");
   const [loadingSettings, setLoadingSettings] = useState(true);
+  const [refreshingRates, setRefreshingRates] = useState(false);
   const [settingsError, setSettingsError] = useState("");
+  const refreshRequestRef = useRef<Promise<boolean> | null>(null);
 
   useEffect(() => {
     let active = true;
-    void fetch("/api/settings", { cache: "no-store" })
-      .then(async (response) => {
-        const payload = await response.json() as SettingsPayload & { error?: string };
-        if (!response.ok) throw new Error(payload.error ?? "설정을 불러오지 못했습니다.");
-        return payload;
-      })
+    void fetchSettingsPayload()
       .then((payload) => {
         if (!active) return;
-        const rates = { ...(payload.ratesToKrw ?? {}) };
-        if (payload.vndToKrw) rates.VND = payload.vndToKrw;
-        if (payload.usdToKrw) rates.USD = payload.usdToKrw;
-        rates.KRW = "1";
+        const rates = toRatesToKrw(payload);
         const isLocalQaMode = process.env.NODE_ENV !== "production" && payload.supabaseConfigured === false;
         const savedCurrency = isLocalQaMode ? readLocalQaCurrency() : null;
         const selected = savedCurrency && rates[savedCurrency]
@@ -87,6 +85,27 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
         if (active) setLoadingSettings(false);
       });
     return () => { active = false; };
+  }, []);
+
+  const refreshRates = useCallback(() => {
+    // 갱신 중에 다시 눌러도 같은 요청을 공유한다(중복 탭이 실패로 표시되지 않게).
+    if (refreshRequestRef.current) return refreshRequestRef.current;
+    setRefreshingRates(true);
+    const request = fetchSettingsPayload()
+      .then((payload) => {
+        setRatesToKrw(toRatesToKrw(payload));
+        setRateStatus(payload.status ?? "이상");
+        setSettingsError("");
+        // 외부 API 실패·지연으로 직전 환율을 받은 경우는 "갱신 완료"가 아니다.
+        return payload.stale !== true;
+      })
+      .catch(() => false)
+      .finally(() => {
+        refreshRequestRef.current = null;
+        setRefreshingRates(false);
+      });
+    refreshRequestRef.current = request;
+    return request;
   }, []);
 
   const currencyOptions = useMemo(() => {
@@ -136,9 +155,11 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     ratesToKrw,
     rateStatus,
     loadingSettings,
+    refreshingRates,
     settingsError,
     updateSelectedCurrency,
-  }), [currencyOptions, loadingSettings, localQaMode, qaRatesSnapshot, rateStatus, ratesToKrw, selectedCurrency, selectedCurrencyVersion, settingsError, updateSelectedCurrency]);
+    refreshRates,
+  }), [currencyOptions, loadingSettings, localQaMode, qaRatesSnapshot, rateStatus, ratesToKrw, refreshingRates, refreshRates, selectedCurrency, selectedCurrencyVersion, settingsError, updateSelectedCurrency]);
 
   return <AppSettingsContext.Provider value={value}>{children}</AppSettingsContext.Provider>;
 }
@@ -150,6 +171,21 @@ function readLocalQaCurrency() {
   } catch {
     return null;
   }
+}
+
+async function fetchSettingsPayload() {
+  const response = await fetch("/api/settings", { cache: "no-store" });
+  const payload = await response.json() as SettingsPayload & { error?: string };
+  if (!response.ok) throw new Error(payload.error ?? "설정을 불러오지 못했습니다.");
+  return payload;
+}
+
+function toRatesToKrw(payload: SettingsPayload) {
+  const rates = { ...(payload.ratesToKrw ?? {}) };
+  if (payload.vndToKrw) rates.VND = payload.vndToKrw;
+  if (payload.usdToKrw) rates.USD = payload.usdToKrw;
+  rates.KRW = "1";
+  return rates;
 }
 
 export function useAppSettings() {

@@ -387,3 +387,13 @@
 - 운영 읽기 전용 smoke: `/login` 200, 비인증 `/` → 307, `/api/transactions` 401, `manifest.webmanifest` 200, `sw.js` 200. `/login` TTFB 0.72~1.36초(직전 기록 1.1~3.9초).
 - 운영 DB·스키마·권한·의존성은 변경하지 않았다. `EXCHANGE_RATE_REFRESH_MIN_AGE_MINUTES`는 코드에서 제거했고, 운영 Vercel 환경변수에는 원래 설정돼 있지 않아 정리할 값이 없다. 새 `EXCHANGE_RATE_HEDGE_MS`는 코드 기본값(2,500ms)으로 동작한다.
 - 남은 미검증: 실제 iPhone/Safari·설치형 PWA 확인.
+
+### Task 24: 계산 탭 환율 새로고침 아이콘 (2026-10-20, 로컬 구현·검증)
+
+- 사용자 요청: 계산 탭 `환율 상태` 아래에 새로고침 아이콘을 두고, 누르면 선택 통화와 USD 환율을 최신 값으로 갱신한다. 성공하면 아이콘 옆에 녹색 `갱신 완료`, 실패하면 적색 `갱신 실패`를 작게 표시했다가 1초 뒤 사라지게 한다.
+- 구현: `AppSettingsProvider`에 `refreshRates()`를 추가했다. `/api/settings`를 `cache: "no-store"`로 다시 호출해 `ratesToKrw`·`rateStatus`를 갱신하며, 최초 로드와 같은 조회·변환 로직을 `fetchSettingsPayload()`·`toRatesToKrw()`로 분리해 두 경로가 같은 규칙을 쓰게 했다. 갱신 중에 다시 눌러도 진행 중인 요청을 공유하므로 중복 탭이 `갱신 실패`로 표시되지 않는다. 최초 조회(`loadingSettings`)와 수동 갱신(`refreshingRates`)을 분리해, 갱신 중에도 화면의 기존 환율 표시는 `조회 중`으로 바뀌지 않는다.
+- 결과 판정: 외부 API 실패·지연으로 직전 환율을 대신 받은 경우까지 `갱신 완료`로 표시하면 "최신 환율"이라는 요구와 어긋난다. 그래서 폴백 응답에만 `stale: true`를 붙이고(`lib/fx/exchange-rate.ts`, `lib/fx/server-exchange-rate.ts`), 클라이언트는 `stale`이면 실패로 처리한다. 이 플래그는 표시용이며 거래에 저장하지 않는다.
+- UI: `환율 상태` 박스 안, 라벨 아래 왼쪽에 아이콘 버튼을 두었다(사용자가 1차 구현의 박스 바깥 오른쪽 배치를 보고 박스 안 왼쪽으로 옮기도록 요청). 크기는 사용자 요청에 따라 1차 36×36px에서 80%인 29×29px(글리프 16→13px)로 줄였다. 갱신 중에는 `RefreshCw`가 회전하고(`motion-reduce`에서는 정지) 버튼이 비활성화된다. 아이콘은 왼쪽에 고정되고 상태 문구만 오른쪽에 나타났다 사라지므로 아이콘이 움직이지 않는다. 색은 12px 작은 글씨의 대비를 위해 기존 환차익/환손과 같은 `emerald-700`·`red-700`을 쓴다. 화면 낭독기를 위해 `role="status"` 영역을 항상 두고 문구만 바꾼다.
+- 검증: `npm run lint` 0문제, `npx tsc --noEmit` 통과, `npm run test:domain` 54개 통과. Edge CDP 자동 확인(`qa/verify-rate-refresh.mjs`) 10개 항목 전부 통과 — 아이콘이 `환율 상태` 박스 안에 있음(`insideBox=true`), 클릭 시 `/api/settings` 1회 재요청, 응답 `stale=false`·`정상`일 때 `갱신 완료`(emerald-700) 948ms 표시 후 사라짐, 요청을 강제 실패시키면 `갱신 실패`(red-700) 950ms 표시 후 사라짐, 두 경우 모두 기존 환율 표시 유지. 스크린샷은 `qa/rate-refresh-success.png`, `qa/rate-refresh-fail.png`.
+- 참고: 헤드리스 브라우저에서는 PWA 설치 안내가 화면을 덮어 아이콘 클릭이 막히므로 QA 스크립트가 먼저 `나중에`를 눌러 닫는다. 실제 사용에서도 설치 안내가 떠 있으면 먼저 닫아야 한다.
+- 미실행: `next build`(이 환경의 파일 삭제 가드), 실제 iPhone/Safari·설치형 PWA 확인, commit/push·운영 배포. 운영 DB·스키마·권한·의존성·환경변수는 변경하지 않았다.

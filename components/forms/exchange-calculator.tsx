@@ -1,5 +1,6 @@
 "use client";
 
+import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { CalculatorAmountInput } from "@/components/forms/calculator-amount-input";
@@ -11,12 +12,19 @@ import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/c
 
 export function ExchangeCalculator() {
   const [copyNotice, setCopyNotice] = useState<{ message: string } | null>(null);
+  const [rateNotice, setRateNotice] = useState<{ ok: boolean } | null>(null);
 
   useEffect(() => {
     if (!copyNotice) return;
     const timeout = setTimeout(() => setCopyNotice(null), 2500);
     return () => clearTimeout(timeout);
   }, [copyNotice]);
+
+  useEffect(() => {
+    if (!rateNotice) return;
+    const timeout = setTimeout(() => setRateNotice(null), 1000);
+    return () => clearTimeout(timeout);
+  }, [rateNotice]);
 
   async function copyAmount(value: string, currency: string) {
     try {
@@ -46,10 +54,19 @@ export function ExchangeCalculator() {
     handleKrwChange,
     handleSelectedChange,
     loadingRates,
+    refreshingRates,
+    refreshRates,
     usdRateStatus,
     selectedRateStatus,
     selectedCurrency,
   } = useExchangeCalculator();
+
+  async function refreshLatestRates() {
+    if (refreshingRates) return;
+    const ok = await refreshRates();
+    setRateNotice({ ok });
+  }
+
   const exchangeSectionTitle = exchangeGainLoss.type === "gain"
     ? "환차익 계산"
     : exchangeGainLoss.type === "loss"
@@ -97,7 +114,29 @@ export function ExchangeCalculator() {
       </div>
 
       <div className="flex items-start justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-3">
-        <span className="pt-1 text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
+        <div className="flex min-w-0 flex-col items-start gap-1.5 pt-1">
+          <span className="text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void refreshLatestRates()}
+              disabled={refreshingRates || loadingRates}
+              aria-label="환율 새로고침"
+              className="grid h-[29px] w-[29px] shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-[var(--accent-strong)] shadow-sm transition active:scale-95 disabled:opacity-60"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={refreshingRates ? "h-[13px] w-[13px] animate-spin motion-reduce:animate-none" : "h-[13px] w-[13px]"}
+              />
+            </button>
+            <span role="status" aria-live="polite" className="whitespace-nowrap text-xs font-semibold">
+              {rateNotice &&
+                <span className={rateNotice.ok ? "text-emerald-700" : "text-red-700"}>
+                  {rateNotice.ok ? "갱신 완료" : "갱신 실패"}
+                </span>}
+            </span>
+          </div>
+        </div>
         <div className="grid w-48 grid-cols-[3rem_1fr_3.25rem] items-center gap-x-2 gap-y-1.5 text-sm font-semibold text-[var(--accent-strong)]">
           <RateStatusCells
             currency={selectedCurrency}
