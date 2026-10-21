@@ -397,3 +397,11 @@
 - 검증: `npm run lint` 0문제, `npx tsc --noEmit` 통과, `npm run test:domain` 54개 통과. Edge CDP 자동 확인(`qa/verify-rate-refresh.mjs`) 10개 항목 전부 통과 — 아이콘이 `환율 상태` 박스 안에 있음(`insideBox=true`), 클릭 시 `/api/settings` 1회 재요청, 응답 `stale=false`·`정상`일 때 `갱신 완료`(emerald-700) 948ms 표시 후 사라짐, 요청을 강제 실패시키면 `갱신 실패`(red-700) 950ms 표시 후 사라짐, 두 경우 모두 기존 환율 표시 유지. 스크린샷은 `qa/rate-refresh-success.png`, `qa/rate-refresh-fail.png`.
 - 참고: 헤드리스 브라우저에서는 PWA 설치 안내가 화면을 덮어 아이콘 클릭이 막히므로 QA 스크립트가 먼저 `나중에`를 눌러 닫는다. 실제 사용에서도 설치 안내가 떠 있으면 먼저 닫아야 한다.
 - 미실행: `next build`(이 환경의 파일 삭제 가드), 실제 iPhone/Safari·설치형 PWA 확인, commit/push·운영 배포. 운영 DB·스키마·권한·의존성·환경변수는 변경하지 않았다.
+
+### Task 24 운영 반영 (2026-10-21)
+
+- 사용자가 로컬 확인 후 아이콘 크기를 1차 36×36px에서 80%(29×29px, 글리프 13px)로 줄이도록 요청했고, 그 상태로 커밋·푸시·배포를 명시 승인했다.
+- 커밋 `8494c70`(8파일: 앱 5, 문서 3)을 `main`에 push했다(`cd28fe2..8494c70`). Quality CI run `39555629299` success — Lint / Test and build / Audit 모두 통과해, 이 환경에서 실행할 수 없던 `next build`도 확인됐다.
+- Vercel production `rhojoonviet-8latys1yw` Ready(30초). GitHub deployment SHA도 `8494c70`과 일치한다. `vercel.json`은 변경하지 않아 함수 리전은 `sin1` 그대로다.
+- 운영 읽기 전용 smoke: `/login` 200, 비인증 `/` → 307, `/api/transactions` 401, `manifest.webmanifest` 200, `sw.js` 200. `/login` TTFB 0.60초.
+- 운영 DB·스키마·권한·의존성·환경변수는 변경하지 않았다. 남은 미검증: 실제 iPhone/Safari·설치형 PWA에서의 터치 크기(29px) 체감.
