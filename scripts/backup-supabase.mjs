@@ -10,6 +10,7 @@ const TABLES = [
   "transactions",
   "electric_meter_readings",
   "exchange_rate_logs",
+  "app_settings",
 ];
 const PAGE_SIZE = 1_000;
 
@@ -84,6 +85,8 @@ async function fetchAllRows(table) {
     const { data, error } = await supabase
       .from(table)
       .select("*")
+      // 페이지 사이에 행이 빠지거나 겹치지 않도록 기본키 순서로 읽는다.
+      .order("id", { ascending: true })
       .range(from, from + PAGE_SIZE - 1);
 
     if (error) {
