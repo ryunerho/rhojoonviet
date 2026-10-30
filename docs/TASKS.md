@@ -525,3 +525,28 @@
   - `npm run verify:isolated` exit 0: lint, 도메인 56개, PWA 문법, build, 인증 설정, Origin 47개, route 25개.
   - 헤드리스 Edge 터치 재현 14/14. touchend 안에서 시트 열림·금액 칸 포커스·기본 동작 차단, 400ms 뒤 포커스 유지, 길게 누르기 뒤 click 0회, 한 번 탭은 시트를 열지 않고 기본 동작도 막지 않음을 확인했다. GET이 아닌 `/api` 요청은 0건이었다.
 - 미실행: iPhone Safari·PWA 키보드 표시(사용자 QA), commit/push·운영 배포.
+- 2차 배포(`6ca121c`, `d2f4eac`): Quality CI success, Vercel Production success·SHA 일치, 운영 smoke 5개 통과.
+- 2차 사용자 QA(iPhone·PC):
+  - Safari 두 번 탭: 키보드가 뜨지 않음. 길게 누르기: 키보드는 뜨지만 커서 없음(1차와 같음).
+  - PWA 두 번 탭: 키보드가 뜨지 않음(1차보다 회귀). 길게 누르기: 키보드는 뜨지만 커서 없음.
+  - Windows Chrome PWA 두 번 클릭: 커서 있음.
+- 2차 판단: 헤드리스 터치 재현(14/14)은 iOS 키보드 동작을 증명하지 못한다. 실기기 근거 없이 2차 가설을 배포한 것이 잘못이었다.
+
+### Task 32 3차: 1차 터치 처리 복원·임시 키보드 진단 패널 (2026-10-30, 로컬 구현·검증)
+
+- 배경: 2차는 1차보다 나쁘다(PWA 두 번 탭 회귀). 원인을 추측으로 고치지 않고 iPhone에서 이벤트 기록을 받아 근거를 만든다.
+- 범위:
+  - 1차(`dbd57fa`) 터치 처리 복원: `calendar-view.tsx`, `use-modal-dialog-focus.ts`, `lib/client/keyboard-proxy.ts`와 그 도메인 테스트.
+  - 임시 진단 도구 `lib/client/keyboard-debug.ts`, `components/ui/keyboard-debug-panel.tsx`:
+    - 켤 때만 window에 수동(passive) 리스너를 달아 `pointerdown/up/cancel`, `touchstart/end/cancel`, `click`, `dblclick`, `contextmenu`, `focusin/out`의 순서·시각, 앱 처리 전후 포커스, 기본 동작 차단 여부를 기록한다.
+    - `visualViewport` 높이 변화(키보드 표시 신호)를 기록한다.
+    - 앱이 포커스를 주는 지점(`focus proxy`, `open sheet`, `focus amount`, `dialog focus`)에 어느 이벤트 처리 안이었는지(`window.event`)와 `userActivation`을 남긴다.
+    - 켜기: 주소 `?kbdebug=1` 또는 설정 탭 "키보드 진단 (임시)" 버튼(홈 화면 앱은 주소창이 없음). 기기 localStorage `rhojoonviet.kbdebug`에 저장, `?kbdebug=0`·끄기 버튼으로 해제.
+    - 패널: 화면 위쪽, 접기·복사·지우기·끄기. 날짜 칸은 날짜만 기록하고 금액·메모·입력값은 기록하지 않는다.
+  - 원인을 고친 뒤 진단 도구와 설정 탭 버튼은 지운다.
+- 완료 기준: `npm run verify:isolated` 통과, 진단 패널 헤드리스 확인 통과, 배포 후 사용자가 iPhone Safari·PWA 기록을 복사해 전달.
+- 검증:
+  - `npm run verify:isolated` exit 0: lint, 도메인 58개(진단 플래그·대상 설명·기록 형식·꺼짐 상태 테스트 추가), PWA 문법, build, 인증 설정, Origin 47개, route 25개.
+  - 헤드리스 Edge(`qa/verify-keyboard-debug-panel.mjs`, 저장소 밖) 20/20: `?kbdebug=1`로 켜짐·저장, 두 번 탭·길게 누르기 기록, 시트 정상 열림, 금액·라벨 문구 미기록, 플래그 없이 재방문 시 유지, 끄기 시 사라짐·저장값 삭제, GET이 아닌 `/api` 요청 0건.
+  - 참고(Chromium 헤드리스, iOS 아님): 길게 누르기 뒤 `click`이 시트(`div`)로 가고 금액 칸 포커스가 `body`로 빠졌다. 두 번 탭은 `touchend` 뒤 날짜 버튼이 포커스를 가져가 임시 입력칸이 포커스를 잃고, `dblclick`에서 시트가 열렸다. iOS에서도 같은지는 실기기 기록으로 확인한다.
+- 미실행: iPhone Safari·PWA 기록 수집(사용자), 길게 누르기 커서 수정(기록 확보 후).
