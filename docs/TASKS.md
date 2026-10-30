@@ -456,3 +456,12 @@
 - 완료 기준: `npm run verify:isolated` 통과, 새 도메인·route 테스트 통과.
 - 검증: `npm run verify:isolated` 통과 — lint, 도메인 56개(공통 검증 함수·오프라인 메모 상한 테스트 추가), PWA 문법, build, 인증 설정, Origin 47개, route 24개(기존 11개 → 깨진 JSON·배열/null 본문·잘못된 ID·메모 201자·숫자 계량기 값 등 13개 추가). `npx tsc --noEmit`·eslint 0문제.
 - 미실행: 전기 탭 `—` 표시의 브라우저 확인(코드·타입 검증만), 실제 iPhone/Safari·설치형 PWA 확인, commit/push·운영 배포.
+
+### Task 29: 분석 조회 기간 제한·페이지 읽기 (2026-10-30, 로컬 구현·검증)
+
+- 배경: `app/api/transactions/analytics/route.ts`가 한 번에 읽어 Supabase 기본 최대 1,000행에서 잘릴 수 있었다. 2026-10-30 백업 기준 거래 1,221건(2026-03~10), 월 최대 250건이다. 분석 화면은 한 달(최대 31일)만 요청하므로 현재 화면 결과는 잘리지 않았지만, API는 기간 제한이 없어 넓은 범위를 요청하면 조용히 잘린 결과를 돌려줬다.
+- 범위: 조회 기간을 최대 31일로 제한(초과 시 400)하고, 1,000행 단위 페이지 읽기(정렬 `spent_date`·`created_at`·`id`, 전체 건수·중복 ID 확인)로 바꾼다. 화면 코드·응답 형식은 바꾸지 않는다.
+- 완료 기준: `npm run verify:isolated` 통과, 31일 초과 요청 400 route 테스트 추가.
+- 검증: `npm run verify:isolated` 통과(exit 0) — lint, 도메인 56개, PWA 문법, build, 인증 설정, Origin 47개, route 25개(31일 초과 400 테스트 1개 추가).
+- 참고: `app/api/transactions/calendar/route.ts`도 한 달 범위를 한 번에 읽는다. 월 최대 250건이라 지금은 잘리지 않지만, 한 달 1,000건을 넘으면 같은 문제가 생긴다. 이번 범위에서 제외했다.
+- 미실행: 1,000행을 넘는 실제 페이지 읽기 확인(테스트 서버에 DB가 없어 코드 검증만 함), commit/push·운영 배포. 운영 DB·스키마·권한·의존성·환경변수는 변경하지 않았다.
