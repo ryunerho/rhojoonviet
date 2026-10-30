@@ -465,3 +465,21 @@
 - 검증: `npm run verify:isolated` 통과(exit 0) — lint, 도메인 56개, PWA 문법, build, 인증 설정, Origin 47개, route 25개(31일 초과 400 테스트 1개 추가).
 - 참고: `app/api/transactions/calendar/route.ts`도 한 달 범위를 한 번에 읽는다. 월 최대 250건이라 지금은 잘리지 않지만, 한 달 1,000건을 넘으면 같은 문제가 생긴다. 이번 범위에서 제외했다.
 - 미실행: 1,000행을 넘는 실제 페이지 읽기 확인(테스트 서버에 DB가 없어 코드 검증만 함), commit/push·운영 배포. 운영 DB·스키마·권한·의존성·환경변수는 변경하지 않았다.
+
+### Task 30: GitHub Actions v7 업데이트·Dependabot 설정 (2026-10-30, 로컬 구현)
+
+- 배경: CI 로그에 `actions/checkout@v4`·`actions/setup-node@v4`의 Node 20 지원 종료 경고가 떴다. 2026-10-30 기준 두 액션의 최신 메이저는 v7(checkout v7.0.1, setup-node v7.1.0)이다.
+- 범위: `.github/workflows/quality.yml`의 두 액션을 v7로 올리고, `.github/dependabot.yml`로 GitHub Actions 버전만 매월 자동 PR(최대 2개)을 받게 한다. npm 의존성 변경은 승인 대상이라 Dependabot에서 제외했다.
+- 판단: v5~v7의 주요 변경(Node 24 런타임, 자격 증명 저장 위치, setup-node 자동 캐시)은 `cache: npm`을 명시한 이 워크플로에 영향이 없다. `ubuntu-latest`는 Ubuntu 26 전환(2026-10-19) 이후 CI가 계속 성공해 그대로 둔다.
+- 완료 기준: push 후 Quality CI 성공, Node 20 경고 사라짐.
+- 미실행: CI 실행(push 필요). 앱 코드·운영 DB·의존성·환경변수는 변경하지 않았다.
+
+### Task 31: `set_updated_at` search_path 고정 (2026-10-30, migration 작성)
+
+- 배경: Supabase advisor `function_search_path_mutable`(WARN) — `public.set_updated_at`에 search_path가 없다. advisor 결과는 이 1건뿐이다.
+- 범위: `supabase/migrations/20261030000000_pin_set_updated_at_search_path.sql`에서 `alter function ... set search_path = ''`. 본문은 `now()`(pg_catalog)만 호출해 동작이 바뀌지 않고, `ALTER FUNCTION`이라 기존 실행 권한(service_role)은 유지된다.
+- 백업: `../Backups/20261030T063753.760Z`(거래 1,221, 전기 85, 환율 1,418, 설정 1).
+- 확인: `supabase db push --linked --dry-run`에서 이 migration 1건만 적용 대상.
+- 완료 기준: 운영 적용 후 advisor 경고 0건, `node scripts/supabase-access-smoke-test.mjs` 통과.
+- 운영 적용(2026-10-30): 자동 권한 검사가 차단해 사용자가 직접 `supabase db push --linked`를 실행했다. 적용 후 `migration list`에서 local·remote 일치, `db advisors --linked` 결과 0건, `node scripts/supabase-access-smoke-test.mjs` 통과(익명 접근 거부 42501, service_role 조회·RPC 정상).
+- 미실행: `updated_at` 트리거 동작 확인(운영 DB 쓰기가 필요해 하지 않음, 함수 본문은 변경 없음), commit/push.
