@@ -438,3 +438,21 @@
 - 검증: 로컬 dev + 헤드리스 Edge(390×844)로 달력·입력 시트·분석·계산·전기·설정 6개 화면 수정 전후 스크린샷을 비교했다(사용자 확인). 하단 탭 이름 계산값 16px → 10px(이후 11px로 변경). GET이 아닌 `/api` 요청 차단 0건. `npm run verify:isolated` 통과.
 - 발견 사항(미수정): 전기 탭은 환율 도착 전 `ratesToKrw[currency] ?? "1"`(`components/electric/electric-view.tsx`)로 계산해 잠깐 KRW 금액을 VND로 표시한다(스크린샷에서 1,436,908 VND 대신 74,543 VND). 저장 데이터는 영향 없음. 다음 작업 후보.
 - 미실행: 실제 iPhone/Safari·설치형 PWA 확인.
+
+### Task 27 운영 반영 (2026-10-30)
+
+- 사용자 승인으로 커밋 5개(`c49e474`, `14b3af9`, `6d6a876`, `ee33fd2`, `0081af6`)를 `main`에 push했다(`f9cf8c3..0081af6`). Quality CI run `41008634383` success(이전 audit 실패 해소).
+- Vercel production Ready(39초), GitHub deployment SHA `0081af6` 일치.
+- 운영 읽기 전용 smoke: `/login` 200, 비인증 `/` 307, `/api/transactions` 401, `manifest.webmanifest` 200, `sw.js` 200.
+- 운영 DB·스키마·권한·환경변수 변경 없음.
+
+### Task 28: 전기 금액 표시·API 입력 검증·서버 메모 상한 (2026-10-30, 로컬 구현·검증)
+
+- 범위(사용자 승인 1~3번 묶음):
+  1. 전기 탭: 환율 도착 전에는 금액을 `—`로 표시한다(`ratesToKrw[currency] ?? "1"` 폴백과 변환 실패 시 KRW 원값 폴백 제거).
+  2. API 입력 검증: 공통 모듈 `lib/validation/input.ts`(`isIsoDate`, `isUuid`, `validateMemo`, `readJsonObject`)를 추가했다. 깨진 JSON·객체가 아닌 본문(`null`, 배열 등)은 500 대신 400으로 응답한다(거래 POST/PATCH, 전기 POST/PATCH, 오프라인 동기화, 로그인, 설정). 거래·전기 PATCH/DELETE는 ID가 UUID 형식이 아니면 400. 전기 POST/PATCH는 문자열이 아닌 계량기 값·환율을 400으로 거른다. 6곳에 복사돼 있던 날짜 검사 함수를 공통 모듈 하나로 모았다(`lib/electric/calculations.ts`는 재수출).
+  3. 서버 메모 상한: 거래 POST/PATCH, 오프라인 동기화, Excel 가져오기에서 메모 200자(`MEMO_MAX_LENGTH`, 입력칸 `maxLength`와 같은 UTF-16 길이) 초과를 거른다. 2026-10-30 백업 기준 메모 1,209건 중 최장 26자라 기존 데이터 수정에 영향이 없다.
+- 함께 반영: `scripts/backup-supabase.mjs`에 `app_settings` 테이블을 추가하고, 1,000행 단위로 나눠 읽을 때 행이 빠지거나 겹치지 않도록 `id` 순서로 읽게 했다. 수정본으로 2026-10-30 백업(거래 1,221, 전기 85, 환율 1,418, 설정 1행, id 중복 0건)을 만들었다(DB 읽기만).
+- 완료 기준: `npm run verify:isolated` 통과, 새 도메인·route 테스트 통과.
+- 검증: `npm run verify:isolated` 통과 — lint, 도메인 56개(공통 검증 함수·오프라인 메모 상한 테스트 추가), PWA 문법, build, 인증 설정, Origin 47개, route 24개(기존 11개 → 깨진 JSON·배열/null 본문·잘못된 ID·메모 201자·숫자 계량기 값 등 13개 추가). `npx tsc --noEmit`·eslint 0문제.
+- 미실행: 전기 탭 `—` 표시의 브라우저 확인(코드·타입 검증만), 실제 iPhone/Safari·설치형 PWA 확인, commit/push·운영 배포.
