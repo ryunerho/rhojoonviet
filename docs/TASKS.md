@@ -619,3 +619,14 @@
   - 헤드리스 Edge(`qa/verify-keyboard-sheets.mjs`) 23/23: 두 번 탭 직후 시트 `pointer-events`가 `auto`이고 금액 칸 포커스, 180ms 안의 클릭은 무시됨, 두 시트 날짜 칸 `tabIndex=-1`, 마지막 카테고리에서 Tab → 메모, Task 33 키보드 위치 검사 유지, GET이 아닌 `/api` 요청 0건.
 - 미실행: iPhone ∨ 버튼 상태·이동 확인(사용자 QA). 헤드리스는 iOS 키보드 보조 막대를 재현하지 못한다.
 - 참고: 데스크톱 키보드로는 Tab으로 날짜 칸에 갈 수 없다(클릭으로는 가능). 모바일 우선 앱이라 수용.
+- 배포(`c0b6861`, `bf8391e`): Quality CI success, Vercel Production success·SHA 일치, 운영 smoke 5개 통과.
+- 1차 사용자 QA(iPhone Safari·PWA, 2026-10-30): 두 번 탭·길게 누르기 모두 ∨가 켜짐(1번 해결). 하지만 ∨를 눌러도 아무 칸으로도 이동하지 않음.
+
+### Task 34 2차: ∨로 날짜 칸 건너뛰기 방식 변경 (2026-10-30)
+
+- 원인(추정): 날짜 칸을 `tabIndex=-1`로 빼자 iPhone은 날짜 칸을 다음 칸으로 보고 ∨를 켰지만, 이동할 때는 순차 이동 대상이 아니라 포커스를 주지 못했다.
+- 범위: `tabIndex=-1`을 되돌리고 `components/ui/use-date-field-skip.ts`(신규)를 두 시트 날짜 칸에 적용. 손가락으로 누르지 않았는데(1초 안에 `pointerdown` 없음) 날짜 칸에 포커스가 오면, 메모에서 왔으면 금액 칸으로, 그 밖에는 메모 칸으로 포커스 처리 안에서 바로 넘긴다. 날짜 칸을 직접 누르면 그대로 열린다.
+- 검증:
+  - `npm run verify:isolated` exit 0: lint, 도메인 57개, PWA 문법, build, 인증 설정, Origin 47개, route 25개.
+  - 헤드리스 Edge(`qa/verify-keyboard-sheets.mjs`, 포커스 에뮬레이션 추가) 28/28: 두 시트 모두 금액 → (손가락 없이) 날짜 포커스 → 메모, 메모 → 날짜 포커스 → 금액, `pointerdown` 후 날짜 포커스는 날짜에 머묾, 날짜 칸 `tabIndex` 0, Task 33·34 1차 검사 유지, GET이 아닌 `/api` 요청 0건.
+- 미실행: iPhone에서 ∨ → 메모 이동, ∧ → 금액 이동, 넘긴 칸에 바로 입력되는지(사용자 QA). iPhone이 날짜 선택기를 잠깐 띄웠다 닫는 깜빡임이 있을 수 있다.
