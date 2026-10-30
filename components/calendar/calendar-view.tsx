@@ -11,7 +11,7 @@ import { useMonthlyTransactions } from "@/components/transactions/use-monthly-tr
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage } from "@/components/ui/status-message";
-import { addMonths, buildCalendarDays, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
+import { addMonths, buildCalendarDays, formatDateLabel, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
 import {
   hasCalendarTouchMoved,
   isCalendarDoubleTap,
@@ -465,7 +465,7 @@ export function CalendarView() {
                 >
                   <span>{day.dayNumber}</span>
                   {day.isToday && (
-                    <span className="inline-flex shrink-0 rounded bg-yellow-200 px-0.5 text-[8px] font-semibold leading-3 text-yellow-900">
+                    <span className="inline-flex shrink-0 rounded bg-yellow-200 px-0.5 text-[10px] font-semibold leading-3 text-yellow-900">
                       오늘
                     </span>
                   )}
@@ -474,7 +474,7 @@ export function CalendarView() {
                   <div className="mt-1 w-full min-w-0">
                     <p
                       className={[
-                        "block w-full max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-px text-center text-[9px] font-semibold leading-4 tracking-[-0.02em]",
+                        "block w-full max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-px text-center text-[10px] font-semibold leading-4 tracking-[-0.02em]",
                         displayAmountToneClass,
                       ].join(" ")}
                       title={formatFullAmount(dailyTotal, currency)}
@@ -492,7 +492,7 @@ export function CalendarView() {
       <section className="rounded-md border border-[var(--border)] bg-white p-3">
         <div className="mb-3 flex items-center justify-between">
           <p className="text-sm font-semibold text-slate-900">
-            {selectedDate ?? "날짜 선택"}
+            {selectedDate ? formatDateLabel(selectedDate) : "날짜 선택"}
           </p>
           {loading && <span className="text-xs text-slate-500">불러오는 중</span>}
         </div>

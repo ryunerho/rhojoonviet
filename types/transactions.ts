@@ -5,6 +5,9 @@ export const SPENDING_CATEGORIES = ["식비", "생활", "유흥", "깨비", "주
 
 export type SpendingCategory = (typeof SPENDING_CATEGORIES)[number];
 
+/** 입력창의 메모 최대 글자 수. 2026-10-19 백업 기준 기존 메모 최장 26자. */
+export const MEMO_MAX_LENGTH = 200;
+
 export type TransactionDraft = {
   clientTransactionId?: string;
   spentDate: string;

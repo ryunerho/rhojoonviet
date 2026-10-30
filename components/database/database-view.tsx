@@ -522,7 +522,91 @@ export function DatabaseView() {
         {currencySaving && <p role="status" className="text-xs text-slate-500">통화 설정을 저장하고 있습니다.</p>}
       </section>
 
-      <section className="space-y-3">
+      <section className="space-y-3 border-t border-slate-100 pt-4">
+        <div>
+          <label htmlFor={`${fieldId}-search`} className="block font-semibold text-slate-950">메모 검색</label>
+          <p className="mt-1 text-xs leading-5 text-slate-500">
+            소비 내역의 메모에 포함된 단어를 기준으로 최대 50건까지 검색합니다.
+          </p>
+        </div>
+
+        <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={handleSearch}>
+          <input
+            type="search"
+            id={`${fieldId}-search`}
+            value={searchQuery}
+            aria-invalid={searchInputError}
+            aria-describedby={searchInputError ? `${fieldId}-search-error` : undefined}
+            onChange={(event) => {
+              setSearchQuery(event.target.value);
+              setSearchInputError(false);
+              setSearchStatus({ type: "idle", message: "" });
+            }}
+            className="h-11 min-w-0 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+            placeholder="메모 검색"
+          />
+          <ActionButton
+            type="submit"
+            disabled={searching}
+            fullWidth={false}
+            size="md"
+            variant="dark"
+          >
+            <Search className="h-4 w-4" />
+            {searching ? "검색 중" : "검색"}
+          </ActionButton>
+        </form>
+
+        {searchStatus.message && (
+          <StatusMessage id={searchInputError ? `${fieldId}-search-error` : undefined} role={searchStatus.type === "error" ? "alert" : "status"} tone={searchStatus.type} size="xs" showIcon>
+            {searchStatus.message}
+          </StatusMessage>
+        )}
+
+        {searching && (
+          <p role="status" aria-atomic="true" className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
+            검색 중입니다.
+          </p>
+        )}
+
+        {searchSubmitted && !searching && searchResults.length === 0 && !searchStatus.message && (
+          <p role="status" aria-atomic="true" className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
+            검색 결과가 없습니다.
+          </p>
+        )}
+
+        {searchResults.length > 0 && (
+          <div className="space-y-2">
+            {searchResults.map((transaction) => (
+              <button
+                key={transaction.id}
+                type="button"
+                onClick={() => {
+                  transactionEdit.openEdit(transaction);
+                  setSearchStatus({ type: "idle", message: "" });
+                }}
+                className="block w-full rounded-md border border-slate-200 bg-white p-3 text-left transition hover:border-[var(--accent)] hover:bg-slate-50 focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+              >
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-950">{transaction.spentDate}</p>
+                    <p className="mt-0.5 text-xs font-medium text-slate-500">{transaction.category}</p>
+                  </div>
+                  <div className="shrink-0 text-right text-xs font-semibold text-slate-700">
+                    <p>{formatCurrencyAmount(transaction.inputAmount ?? transaction.amountVnd, transaction.inputCurrency)}</p>
+                    <p className="mt-0.5">{formatIntegerString(transaction.amountKrw)} KRW</p>
+                  </div>
+                </div>
+                <p className="break-words rounded-md bg-slate-50 px-2 py-2 text-xs leading-5 text-slate-600">
+                  {transaction.memo}
+                </p>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3 border-t border-slate-100 pt-4">
         <div className="flex items-center gap-2 text-slate-950">
           <FileSpreadsheet className="h-4 w-4 text-[var(--accent-strong)]" />
           <h2 className="text-base font-semibold">거래 데이터 관리</h2>
@@ -714,90 +798,6 @@ export function DatabaseView() {
           </ActionButton>
         </section>
       )}
-
-      <section className="space-y-3 border-t border-slate-100 pt-4">
-        <div>
-          <label htmlFor={`${fieldId}-search`} className="block font-semibold text-slate-950">메모 검색</label>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            소비 내역의 메모에 포함된 단어를 기준으로 최대 50건까지 검색합니다.
-          </p>
-        </div>
-
-        <form className="grid grid-cols-[minmax(0,1fr)_auto] gap-2" onSubmit={handleSearch}>
-          <input
-            type="search"
-            id={`${fieldId}-search`}
-            value={searchQuery}
-            aria-invalid={searchInputError}
-            aria-describedby={searchInputError ? `${fieldId}-search-error` : undefined}
-            onChange={(event) => {
-              setSearchQuery(event.target.value);
-              setSearchInputError(false);
-              setSearchStatus({ type: "idle", message: "" });
-            }}
-            className="h-11 min-w-0 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-            placeholder="메모 검색"
-          />
-          <ActionButton
-            type="submit"
-            disabled={searching}
-            fullWidth={false}
-            size="md"
-            variant="dark"
-          >
-            <Search className="h-4 w-4" />
-            {searching ? "검색 중" : "검색"}
-          </ActionButton>
-        </form>
-
-        {searchStatus.message && (
-          <StatusMessage id={searchInputError ? `${fieldId}-search-error` : undefined} role={searchStatus.type === "error" ? "alert" : "status"} tone={searchStatus.type} size="xs" showIcon>
-            {searchStatus.message}
-          </StatusMessage>
-        )}
-
-        {searching && (
-          <p role="status" aria-atomic="true" className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
-            검색 중입니다.
-          </p>
-        )}
-
-        {searchSubmitted && !searching && searchResults.length === 0 && !searchStatus.message && (
-          <p role="status" aria-atomic="true" className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
-            검색 결과가 없습니다.
-          </p>
-        )}
-
-        {searchResults.length > 0 && (
-          <div className="space-y-2">
-            {searchResults.map((transaction) => (
-              <button
-                key={transaction.id}
-                type="button"
-                onClick={() => {
-                  transactionEdit.openEdit(transaction);
-                  setSearchStatus({ type: "idle", message: "" });
-                }}
-                className="block w-full rounded-md border border-slate-200 bg-white p-3 text-left transition hover:border-[var(--accent)] hover:bg-slate-50 focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
-              >
-                <div className="mb-2 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-950">{transaction.spentDate}</p>
-                    <p className="mt-0.5 text-xs font-medium text-slate-500">{transaction.category}</p>
-                  </div>
-                  <div className="shrink-0 text-right text-xs font-semibold text-slate-700">
-                    <p>{formatCurrencyAmount(transaction.inputAmount ?? transaction.amountVnd, transaction.inputCurrency)}</p>
-                    <p className="mt-0.5">{formatIntegerString(transaction.amountKrw)} KRW</p>
-                  </div>
-                </div>
-                <p className="break-words rounded-md bg-slate-50 px-2 py-2 text-xs leading-5 text-slate-600">
-                  {transaction.memo}
-                </p>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
 
       {transactionEdit.editingTransaction && (
         <TransactionEditSheet

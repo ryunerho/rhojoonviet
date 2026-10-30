@@ -16,9 +16,9 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(",");
 
-export function useModalDialogFocus({ closeDisabled = false, onClose }: UseModalDialogFocusOptions) {
+export function useModalDialogFocus<T extends HTMLElement = HTMLButtonElement>({ closeDisabled = false, onClose }: UseModalDialogFocusOptions) {
   const dialogRef = useRef<HTMLDivElement>(null);
-  const initialFocusRef = useRef<HTMLButtonElement>(null);
+  const initialFocusRef = useRef<T>(null);
   const onCloseRef = useRef(onClose);
   const closeDisabledRef = useRef(closeDisabled);
 

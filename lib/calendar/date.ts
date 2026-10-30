@@ -19,6 +19,27 @@ export function getMonthLabel(monthValue: string) {
   return `${year}년 ${Number(month)}월`;
 }
 
+const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
+
+/** "2026-10-30" → "10월 30일 (금)". 올해가 아니면 연도를 앞에 붙인다. 형식이 틀리면 원문을 돌려준다. */
+export function formatDateLabel(dateValue: string, now = new Date()) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue);
+
+  if (!match) {
+    return dateValue;
+  }
+
+  const [year, month, day] = match.slice(1).map(Number);
+  const date = new Date(year, month - 1, day);
+
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return dateValue;
+  }
+
+  const label = `${month}월 ${day}일 (${WEEKDAY_LABELS[date.getDay()]})`;
+  return year === now.getFullYear() ? label : `${year}년 ${label}`;
+}
+
 export function addMonths(monthValue: string, delta: number) {
   const [year, month] = parseMonthValue(monthValue);
   const next = new Date(year, month - 1 + delta, 1);

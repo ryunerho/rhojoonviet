@@ -8,8 +8,10 @@ import { useElectricReadings } from "@/components/electric/use-electric-readings
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { ActionButton } from "@/components/ui/action-button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
+import { formatDateLabel } from "@/lib/calendar/date";
 import { formatCurrencyAmount, sanitizeCurrencyAmount, type CurrencyCode } from "@/lib/fx/currency";
 import type { ExchangeRateQuote } from "@/lib/fx/exchange-rate";
 import { convertCurrencyToKrw, convertKrwToCurrency, formatCurrencyInput, formatIntegerString } from "@/lib/fx/money";
@@ -57,6 +59,7 @@ export function ElectricView() {
   const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
   const [saveCompleteAction, setSaveCompleteAction] = useState<"saved" | "updated" | null>(null);
   const [pendingReplacement, setPendingReplacement] = useState<PendingReplacement | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ElectricMeterReading | null>(null);
   const mutationPendingRef = useRef(false);
   const electricQuery = useElectricReadings();
   const { data, loading } = electricQuery;
@@ -273,12 +276,6 @@ export function ElectricView() {
       return;
     }
 
-    const confirmed = window.confirm("정말 삭제하시겠습니까?");
-
-    if (!confirmed) {
-      return;
-    }
-
     setSaveState({ type: "idle", message: "" });
     mutationPendingRef.current = true;
     setMutatingId(reading.id);
@@ -311,7 +308,7 @@ export function ElectricView() {
   }
 
   return (
-    <div className="space-y-5" data-pull-refresh-draft={Boolean(meterValue || editingReadingId || pendingReplacement || isEditingRate || readingDate !== today())} data-pull-refresh-busy={saving || rateSaving || Boolean(mutatingId)}>
+    <div className="space-y-5" data-pull-refresh-draft={Boolean(meterValue || editingReadingId || pendingReplacement || pendingDelete || isEditingRate || readingDate !== today())} data-pull-refresh-busy={saving || rateSaving || Boolean(mutatingId)}>
       <section className="space-y-2 rounded-md border border-[var(--border)] bg-white p-3">
         <p className="text-sm font-semibold text-slate-900">Electricity Price</p>
         <div className="flex min-w-0 items-center gap-2">
@@ -572,7 +569,7 @@ export function ElectricView() {
                           <ActionButton
                             type="button"
                             disabled={saving || Boolean(mutatingId)}
-                            onClick={() => handleDeleteReading(reading)}
+                            onClick={() => setPendingDelete(reading)}
                             size="md"
                             variant="danger"
                           >
@@ -588,6 +585,24 @@ export function ElectricView() {
           </div>
         )}
       </section>
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title="이 계량기 기록을 삭제할까요?"
+          description="삭제하면 되돌릴 수 없고, 이번 달 사용량 계산이 다시 이루어집니다."
+          details={[
+            ["날짜", formatDateLabel(pendingDelete.readingDate)],
+            ["계량기", formatMeterDisplay(pendingDelete.meterValue)],
+          ]}
+          confirmLabel="삭제"
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => {
+            const reading = pendingDelete;
+            setPendingDelete(null);
+            void handleDeleteReading(reading);
+          }}
+        />
+      )}
 
       {pendingReplacement && (
         <ElectricReplacementDialog

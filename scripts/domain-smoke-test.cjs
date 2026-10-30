@@ -285,6 +285,17 @@ test("calendar month helpers generate stable ranges and grids", () => {
   assert.equal(days.length, 42);
 });
 
+test("calendar date labels read as month, day and weekday", () => {
+  const { formatDateLabel } = requireProject("lib/calendar/date.ts");
+  const now = new Date(2026, 9, 30);
+
+  assert.equal(formatDateLabel("2026-10-30", now), "10월 30일 (금)");
+  assert.equal(formatDateLabel("2026-01-04", now), "1월 4일 (일)");
+  assert.equal(formatDateLabel("2025-12-31", now), "2025년 12월 31일 (수)", "other years keep the year");
+  assert.equal(formatDateLabel("2026-02-30", now), "2026-02-30", "invalid dates fall back to the raw value");
+  assert.equal(formatDateLabel("", now), "");
+});
+
 test("calendar daily color basis excludes housing and other categories", () => {
   const {
     buildDailyColorAverageBasis,

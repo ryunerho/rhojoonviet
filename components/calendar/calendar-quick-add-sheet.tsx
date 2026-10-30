@@ -1,16 +1,17 @@
 "use client";
 
-import { ChevronDown, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { useSpendingForm } from "@/components/forms/use-spending-form";
 import { ActionButton } from "@/components/ui/action-button";
+import { CategoryChips } from "@/components/ui/category-chips";
+import { MemoField } from "@/components/ui/memo-field";
 import { StatusMessage } from "@/components/ui/status-message";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
+import { formatDateLabel } from "@/lib/calendar/date";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 import { focusMemoOnTab } from "@/lib/input/memo-navigation";
-import { shouldSubmitMemoOnEnter } from "@/lib/input/memo-submit";
-import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
 type CalendarQuickAddSheetProps = {
   initialDate: string;
@@ -55,7 +56,8 @@ export function CalendarQuickAddSheet({
     onSaved,
     showSavedPopupOnSuccess: false,
   });
-  const { dialogRef, initialFocusRef } = useModalDialogFocus({
+  // 시트를 열면 바로 금액을 입력할 수 있게 금액 칸에 포커스를 둔다.
+  const { dialogRef, initialFocusRef } = useModalDialogFocus<HTMLInputElement>({
     closeDisabled: saving,
     onClose,
   });
@@ -84,11 +86,10 @@ export function CalendarQuickAddSheet({
           <div>
             <p className="text-xs font-semibold text-[var(--accent-strong)]">소비 입력</p>
             <h2 id="calendar-quick-add-title" className="text-xl font-semibold text-slate-950">
-              {initialDate}
+              {formatDateLabel(initialDate)}
             </h2>
           </div>
           <button
-            ref={initialFocusRef}
             type="button"
             aria-label="닫기"
             disabled={saving}
@@ -106,6 +107,7 @@ export function CalendarQuickAddSheet({
               <label className="block min-w-0">
                 <span className="mb-1 block text-xs font-medium text-slate-500">{selectedCurrency}</span>
                 <input
+                  ref={initialFocusRef}
                   inputMode="decimal"
                   value={formattedInput}
                   aria-invalid={Boolean(errors.amount)}
@@ -138,23 +140,7 @@ export function CalendarQuickAddSheet({
             {errors.amount && <p id={`${fieldId}-amount-error`} className="text-xs font-medium text-red-600">{errors.amount}</p>}
           </fieldset>
 
-          <label className="block min-w-0">
-            <span className="mb-1 block text-xs font-semibold text-slate-600">카테고리</span>
-            <div className="relative">
-              <select
-                value={category}
-                onChange={(event) => handleCategoryChange(event.target.value as SpendingCategory)}
-                className="h-11 w-full appearance-none rounded-md border border-slate-300 bg-white px-3 pr-9 text-sm text-slate-950 outline-none focus:border-[var(--accent)]"
-              >
-                {SPENDING_CATEGORIES.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-            </div>
-          </label>
+          <CategoryChips value={category} disabled={saving} onChange={handleCategoryChange} />
 
           <label className="block min-w-0">
             <span id={`${fieldId}-date-label`} className="mb-1 block text-xs font-semibold text-slate-600">소비일자</span>
@@ -170,33 +156,7 @@ export function CalendarQuickAddSheet({
             {errors.spentDate && <p id={`${fieldId}-date-error`} className="mt-1 text-xs font-medium text-red-600">{errors.spentDate}</p>}
           </label>
 
-          <label className="block min-w-0">
-            <span className="mb-1 block text-xs font-semibold text-slate-600">메모</span>
-            <textarea
-              ref={memoRef}
-              rows={3}
-              value={memo}
-              onChange={(event) => setMemo(event.target.value)}
-              onKeyDown={(event) => {
-                if (!shouldSubmitMemoOnEnter({
-                  key: event.key,
-                  shiftKey: event.shiftKey,
-                  isComposing: event.nativeEvent.isComposing,
-                  keyCode: event.keyCode,
-                })) {
-                  return;
-                }
-
-                event.preventDefault();
-
-                if (!saving) {
-                  event.currentTarget.form?.requestSubmit();
-                }
-              }}
-              className="w-full resize-none appearance-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 outline-none focus:border-[var(--accent)]"
-              placeholder="선택 입력"
-            />
-          </label>
+          <MemoField value={memo} onChange={setMemo} submitBlocked={saving} placeholder="선택 입력" textareaRef={memoRef} />
 
           <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-2">
             <span className="text-xs font-semibold text-[var(--accent-strong)]">환율 상태</span>

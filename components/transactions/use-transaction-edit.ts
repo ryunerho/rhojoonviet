@@ -15,14 +15,12 @@ type UseTransactionEditOptions = {
   onMessage: (message: string) => void;
   onSaved: (result: SavedTransactionEdit) => Promise<void> | void;
   onDeleted: (result: DeletedTransactionEdit) => Promise<void> | void;
-  confirmDelete?: (transaction: CalendarTransaction) => boolean;
 };
 
 export function useTransactionEdit({
   onMessage,
   onSaved,
   onDeleted,
-  confirmDelete = () => window.confirm("정말 삭제하시겠습니까?"),
 }: UseTransactionEditOptions) {
   const [editingTransaction, setEditingTransaction] = useState<CalendarTransaction | null>(null);
   const [saving, setSaving] = useState(false);
@@ -120,8 +118,9 @@ export function useTransactionEdit({
     }
   }
 
+  // 사용자 확인은 TransactionEditSheet의 ConfirmDialog가 받은 뒤 호출된다.
   async function deleteEdit() {
-    if (!editingTransaction || !confirmDelete(editingTransaction)) {
+    if (!editingTransaction) {
       return;
     }
 

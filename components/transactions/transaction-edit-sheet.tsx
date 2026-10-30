@@ -6,14 +6,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import type { EditTransactionState } from "@/components/transactions/transaction-edit-types";
 import { ActionButton } from "@/components/ui/action-button";
+import { CategoryChips } from "@/components/ui/category-chips";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { MemoField } from "@/components/ui/memo-field";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
+import { formatDateLabel } from "@/lib/calendar/date";
 import { formatCurrencyInput, convertCurrencyToKrw, convertKrwToVnd, formatIntegerAmount } from "@/lib/fx/money";
-import { getCurrencyFractionDigits, sanitizeCurrencyAmount } from "@/lib/fx/currency";
+import { formatCurrencyAmount, getCurrencyFractionDigits, sanitizeCurrencyAmount } from "@/lib/fx/currency";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 import { focusMemoOnTab } from "@/lib/input/memo-navigation";
-import { shouldSubmitMemoOnEnter } from "@/lib/input/memo-submit";
 import type { CalendarTransaction } from "@/types/calendar";
-import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
 type TransactionEditSheetProps = {
   transaction: CalendarTransaction;
@@ -67,6 +69,7 @@ export function TransactionEditSheet({
     activeCurrency: transaction.inputCurrency,
     memo: transaction.memo ?? "",
   });
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const storedInputToKrw = transaction.inputToKrw
     ?? (transaction.inputCurrency === "VND" ? transaction.vndToKrw : transaction.inputCurrency === "KRW" ? "1" : null);
   const inputToKrw = isUsableRate(storedInputToKrw) ? storedInputToKrw : ratesToKrw[transaction.inputCurrency];
@@ -147,7 +150,7 @@ export function TransactionEditSheet({
         <div className="mb-4 flex shrink-0 items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-[var(--accent-strong)]">소비 수정</p>
-            <h2 id="transaction-edit-title" className="text-xl font-semibold text-slate-950">{transaction.spentDate}</h2>
+            <h2 id="transaction-edit-title" className="text-xl font-semibold text-slate-950">{formatDateLabel(transaction.spentDate)}</h2>
           </div>
           <button
             ref={initialFocusRef}
@@ -176,22 +179,11 @@ export function TransactionEditSheet({
           onFocusCapture={(event) => keepFocusedFieldVisible(event.currentTarget, event.target)}
           className="scrollbar-hidden min-h-0 space-y-3 overflow-y-auto overscroll-contain"
         >
-          <label className="block w-full min-w-0">
-            <span className="mb-1 block text-xs font-semibold text-slate-600">카테고리</span>
-            <select
-              value={form.category}
-              onChange={(event) =>
-                setForm((prev) => ({ ...prev, category: event.target.value as SpendingCategory }))
-              }
-              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--accent)]"
-            >
-              {SPENDING_CATEGORIES.map((category) => (
-                <option key={category} value={category}>
-                  {category}
-                </option>
-              ))}
-            </select>
-          </label>
+          <CategoryChips
+            value={form.category}
+            disabled={saving || deleting}
+            onChange={(category) => setForm((prev) => ({ ...prev, category }))}
+          />
 
           <fieldset className="space-y-2">
             <legend className="text-xs font-semibold text-slate-600">금액</legend>
@@ -234,32 +226,12 @@ export function TransactionEditSheet({
             />
           </label>
 
-          <label className="block w-full min-w-0">
-            <span className="mb-1 block text-xs font-semibold text-slate-600">메모</span>
-            <textarea
-              ref={memoRef}
-              rows={3}
-              value={form.memo}
-              onChange={(event) => setForm((prev) => ({ ...prev, memo: event.target.value }))}
-              onKeyDown={(event) => {
-                if (!shouldSubmitMemoOnEnter({
-                  key: event.key,
-                  shiftKey: event.shiftKey,
-                  isComposing: event.nativeEvent.isComposing,
-                  keyCode: event.keyCode,
-                })) {
-                  return;
-                }
-
-                event.preventDefault();
-
-                if (!saving && !deleting) {
-                  event.currentTarget.form?.requestSubmit();
-                }
-              }}
-              className="w-full min-w-0 resize-none appearance-none rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
-            />
-          </label>
+          <MemoField
+            value={form.memo}
+            onChange={(memo) => setForm((prev) => ({ ...prev, memo }))}
+            submitBlocked={saving || deleting}
+            textareaRef={memoRef}
+          />
         </div>
 
         <div className="mt-4 grid shrink-0 grid-cols-2 gap-2">
@@ -273,7 +245,7 @@ export function TransactionEditSheet({
           <ActionButton
             type="button"
             disabled={saving || deleting}
-            onClick={onDelete}
+            onClick={() => setConfirmingDelete(true)}
             size="md"
             variant="danger"
           >
@@ -282,6 +254,25 @@ export function TransactionEditSheet({
         </div>
         </form>
       </div>
+
+      {confirmingDelete && (
+        <ConfirmDialog
+          title="이 소비 내역을 삭제할까요?"
+          description="삭제하면 되돌릴 수 없습니다."
+          details={[
+            ["날짜", formatDateLabel(transaction.spentDate)],
+            ["카테고리", transaction.category],
+            ["금액", formatCurrencyAmount(initialInputAmount, transaction.inputCurrency)],
+            ...(transaction.memo ? [["메모", transaction.memo] as [string, string]] : []),
+          ]}
+          confirmLabel="삭제"
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={() => {
+            setConfirmingDelete(false);
+            onDelete();
+          }}
+        />
+      )}
     </div>
   );
 }
