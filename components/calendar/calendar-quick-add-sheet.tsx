@@ -108,6 +108,7 @@ export function CalendarQuickAddSheet({
                 <span className="mb-1 block text-xs font-medium text-slate-500">{selectedCurrency}</span>
                 <input
                   ref={initialFocusRef}
+                  data-quick-add-amount
                   inputMode="decimal"
                   value={formattedInput}
                   aria-invalid={Boolean(errors.amount)}

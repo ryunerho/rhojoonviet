@@ -1990,6 +1990,56 @@ test("pull refresh rechecks edits, saving and connectivity begun during its netw
   assert.equal(reloads, 0);
 });
 
+test("keyboard proxy focuses one hidden input during the tap and removes it on release", () => {
+  const appended = [];
+  const focused = [];
+  const createInput = () => {
+    const attributes = {};
+    const input = {
+      attributes,
+      style: {},
+      tabIndex: 0,
+      setAttribute: (name, value) => { attributes[name] = value; },
+      focus: (options) => focused.push({ input, options }),
+      remove: () => { appended.splice(appended.indexOf(input), 1); },
+    };
+    return input;
+  };
+  const previousDocument = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => { assert.equal(tag, "input"); return createInput(); },
+    body: { appendChild: (element) => appended.push(element) },
+  };
+
+  try {
+    const { isKeyboardProxy, primeKeyboardProxy, releaseKeyboardProxy } = requireProject("lib/client/keyboard-proxy.ts");
+    primeKeyboardProxy();
+    assert.equal(appended.length, 1);
+    const [first] = appended;
+    assert.equal(first.attributes.inputmode, "decimal");
+    assert.equal(first.attributes["aria-hidden"], "true");
+    assert.equal(first.tabIndex, -1);
+    assert.match(first.style.cssText, /font-size:16px/);
+    assert.match(first.style.cssText, /position:fixed/);
+    assert.deepEqual(focused, [{ input: first, options: { preventScroll: true } }]);
+    assert.equal(isKeyboardProxy(first), true);
+
+    // 연속 탭으로 다시 준비해도 임시 입력칸은 하나만 남는다.
+    primeKeyboardProxy("numeric");
+    assert.equal(appended.length, 1);
+    assert.notEqual(appended[0], first);
+    assert.equal(appended[0].attributes.inputmode, "numeric");
+    assert.equal(isKeyboardProxy(first), false);
+
+    releaseKeyboardProxy();
+    assert.equal(appended.length, 0);
+    assert.equal(isKeyboardProxy(null), false);
+    releaseKeyboardProxy();
+  } finally {
+    globalThis.document = previousDocument;
+  }
+});
+
 (async () => {
   for (const { name, run } of tests) {
     await run();
