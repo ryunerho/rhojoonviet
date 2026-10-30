@@ -38,11 +38,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
+/* base 레이어에 둬야 text-sm·font-semibold 같은 Tailwind 클래스가 이 규칙을 이긴다. */
+@layer base {
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
 }
 
 button {

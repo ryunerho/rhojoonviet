@@ -29,7 +29,7 @@ export function BottomTabNav({ activeTab, tabs, onTabChange, documentScroll = fa
               aria-current={isActive ? "page" : undefined}
               onClick={() => onTabChange(tab.id)}
               className={[
-                "flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 text-center text-[10px] font-semibold leading-none transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-white",
+                "flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 text-center text-[11px] font-semibold leading-none transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-white",
                 isActive
                   ? "bg-[var(--accent-soft)] text-[var(--accent-strong)] shadow-sm"
                   : "text-slate-500 hover:bg-slate-100 hover:text-slate-800",
