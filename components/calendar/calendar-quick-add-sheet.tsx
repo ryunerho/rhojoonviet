@@ -8,6 +8,8 @@ import { ActionButton } from "@/components/ui/action-button";
 import { CategoryChips } from "@/components/ui/category-chips";
 import { MemoField } from "@/components/ui/memo-field";
 import { StatusMessage } from "@/components/ui/status-message";
+import { keepFocusedFieldVisible, useKeepFocusedFieldVisible } from "@/components/ui/use-keep-focused-field-visible";
+import { useKeyboardViewport } from "@/components/ui/use-keyboard-viewport";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
 import { formatDateLabel } from "@/lib/calendar/date";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
@@ -31,6 +33,7 @@ export function CalendarQuickAddSheet({
 }: CalendarQuickAddSheetProps) {
   const fieldId = useId();
   const memoRef = useRef<HTMLTextAreaElement>(null);
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
   const [interactionReady, setInteractionReady] = useState(false);
   const {
     activeCurrency,
@@ -66,6 +69,9 @@ export function CalendarQuickAddSheet({
     onClose,
   });
 
+  useKeepFocusedFieldVisible(scrollBodyRef);
+  const { keyboardOpen, overlayStyle } = useKeyboardViewport();
+
   useEffect(() => {
     const timer = window.setTimeout(() => setInteractionReady(true), 180);
     return () => window.clearTimeout(timer);
@@ -74,7 +80,7 @@ export function CalendarQuickAddSheet({
   const submitDisabled = !canSubmit || !activeCurrency || !spentDate;
 
   return (
-    <div data-app-overlay className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
+    <div data-app-overlay style={overlayStyle} className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
       <div
         ref={dialogRef}
         role="dialog"
@@ -82,11 +88,13 @@ export function CalendarQuickAddSheet({
         aria-modal="true"
         aria-labelledby="calendar-quick-add-title"
         className={[
-          "scrollbar-hidden max-h-[calc(100%-2rem)] w-full overflow-y-auto rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl",
+          "flex min-h-0 w-full flex-col overflow-hidden rounded-t-2xl bg-white p-4 shadow-2xl",
+          // 키보드가 열려 있으면 화면 아래 안전 영역이 키보드 뒤라 여백이 필요 없다.
+          keyboardOpen ? "max-h-[calc(100%-1rem)] pb-3" : "max-h-[calc(100%-2rem)] pb-[calc(1rem+env(safe-area-inset-bottom))]",
           interactionReady ? "pointer-events-auto" : "pointer-events-none",
         ].join(" ")}
       >
-        <div className="mb-4 flex items-center justify-between">
+        <div className="mb-4 flex shrink-0 items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-[var(--accent-strong)]">소비 입력</p>
             <h2 id="calendar-quick-add-title" className="text-xl font-semibold text-slate-950">
@@ -104,7 +112,13 @@ export function CalendarQuickAddSheet({
           </button>
         </div>
 
-        <form className="space-y-3" onSubmit={handleSubmit}>
+        <form className="flex min-h-0 flex-col" onSubmit={handleSubmit}>
+        {/* 키보드가 열려 시트가 줄어들면 이 영역만 스크롤하고, 저장/취소 줄은 아래에 남는다. */}
+        <div
+          ref={scrollBodyRef}
+          onFocusCapture={(event) => keepFocusedFieldVisible(event.currentTarget, event.target)}
+          className="scrollbar-hidden min-h-0 space-y-3 overflow-y-auto overscroll-contain"
+        >
           <fieldset className="space-y-2">
             <legend className="text-xs font-semibold text-slate-600">사용금액</legend>
             <div className="grid grid-cols-2 gap-2">
@@ -170,7 +184,9 @@ export function CalendarQuickAddSheet({
               {offlineMode ? "동기화 시 재계산" : ratePending ? "조회 중" : rateStatus}
             </span>
           </div>
+        </div>
 
+        <div className="shrink-0 space-y-3 pt-3">
           {saveState.message && (
             <StatusMessage role={saveState.type === "error" ? "alert" : "status"} tone={saveState.type} size="xs">
               {saveState.message}
@@ -185,6 +201,7 @@ export function CalendarQuickAddSheet({
               취소
             </ActionButton>
           </div>
+        </div>
         </form>
       </div>
     </div>

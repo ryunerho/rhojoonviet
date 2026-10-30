@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import type { EditTransactionState } from "@/components/transactions/transaction-edit-types";
@@ -9,6 +9,8 @@ import { ActionButton } from "@/components/ui/action-button";
 import { CategoryChips } from "@/components/ui/category-chips";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { MemoField } from "@/components/ui/memo-field";
+import { keepFocusedFieldVisible, useKeepFocusedFieldVisible } from "@/components/ui/use-keep-focused-field-visible";
+import { useKeyboardViewport } from "@/components/ui/use-keyboard-viewport";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
 import { formatDateLabel } from "@/lib/calendar/date";
 import { formatCurrencyInput, convertCurrencyToKrw, convertKrwToVnd, formatIntegerAmount } from "@/lib/fx/money";
@@ -32,21 +34,6 @@ function isUsableRate(rate: string | null | undefined): rate is string {
   if (typeof rate !== "string") return false;
   const trimmed = rate.trim();
   return /^\d+(\.\d+)?$/.test(trimmed) && Number(trimmed) > 0;
-}
-
-function keepFocusedFieldVisible(body: HTMLDivElement, field: HTMLElement) {
-  if (!body.contains(field)) {
-    return;
-  }
-
-  const bodyBounds = body.getBoundingClientRect();
-  const fieldBounds = field.getBoundingClientRect();
-
-  if (fieldBounds.top < bodyBounds.top || fieldBounds.height > body.clientHeight) {
-    body.scrollTop += fieldBounds.top - bodyBounds.top;
-  } else if (fieldBounds.bottom > bodyBounds.bottom) {
-    body.scrollTop += fieldBounds.bottom - bodyBounds.bottom;
-  }
 }
 
 export function TransactionEditSheet({
@@ -104,22 +91,8 @@ export function TransactionEditSheet({
     onClose,
   });
 
-  useEffect(() => {
-    const body = scrollBodyRef.current;
-
-    if (!body) {
-      return;
-    }
-
-    const observer = new ResizeObserver(() => {
-      if (document.activeElement instanceof HTMLElement) {
-        keepFocusedFieldVisible(body, document.activeElement);
-      }
-    });
-    observer.observe(body);
-
-    return () => observer.disconnect();
-  }, []);
+  useKeepFocusedFieldVisible(scrollBodyRef);
+  const { keyboardOpen, overlayStyle } = useKeyboardViewport();
 
   function handleInputChange(value: string) {
     const nextAmount = sanitizeCurrencyAmount(value, transaction.inputCurrency);
@@ -138,14 +111,18 @@ export function TransactionEditSheet({
     || !form.spentDate;
 
   return (
-    <div data-app-overlay className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
+    <div data-app-overlay style={overlayStyle} className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
       <div
         ref={dialogRef}
         role="dialog"
         data-pull-refresh-busy={saving || deleting}
         aria-modal="true"
         aria-labelledby="transaction-edit-title"
-        className="flex max-h-[calc(100%-2rem)] min-h-0 w-full flex-col overflow-hidden rounded-t-2xl bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl"
+        className={[
+          "flex min-h-0 w-full flex-col overflow-hidden rounded-t-2xl bg-white p-4 shadow-2xl",
+          // 키보드가 열려 있으면 화면 아래 안전 영역이 키보드 뒤라 여백이 필요 없다.
+          keyboardOpen ? "max-h-[calc(100%-1rem)] pb-3" : "max-h-[calc(100%-2rem)] pb-[calc(1rem+env(safe-area-inset-bottom))]",
+        ].join(" ")}
       >
         <div className="mb-4 flex shrink-0 items-center justify-between">
           <div>
