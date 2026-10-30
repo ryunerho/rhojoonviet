@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
 
 import { useSpendingForm } from "@/components/forms/use-spending-form";
 import { ActionButton } from "@/components/ui/action-button";
@@ -79,6 +79,12 @@ export function CalendarQuickAddSheet({
 
   const submitDisabled = !canSubmit || !activeCurrency || !spentDate;
 
+  function blockEarlyInteraction(event: SyntheticEvent) {
+    if (interactionReady) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   return (
     <div data-app-overlay style={overlayStyle} className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
       <div
@@ -91,8 +97,11 @@ export function CalendarQuickAddSheet({
           "flex min-h-0 w-full flex-col overflow-hidden rounded-t-2xl bg-white p-4 shadow-2xl",
           // 키보드가 열려 있으면 화면 아래 안전 영역이 키보드 뒤라 여백이 필요 없다.
           keyboardOpen ? "max-h-[calc(100%-1rem)] pb-3" : "max-h-[calc(100%-2rem)] pb-[calc(1rem+env(safe-area-inset-bottom))]",
-          interactionReady ? "pointer-events-auto" : "pointer-events-none",
         ].join(" ")}
+        // 시트를 연 손가락의 뒤늦은 클릭이 시트 안에 닿지 않게 처음 잠깐은 클릭을 무시한다.
+        // pointer-events:none은 쓰지 않는다. 그 사이에 금액 칸 포커스가 들어가면 iPhone 키보드의 ∨(다음 칸) 버튼이 꺼진다.
+        onMouseDownCapture={blockEarlyInteraction}
+        onClickCapture={blockEarlyInteraction}
       >
         <div className="mb-4 flex shrink-0 items-center justify-between">
           <div>
@@ -165,6 +174,8 @@ export function CalendarQuickAddSheet({
             <span id={`${fieldId}-date-label`} className="mb-1 block text-xs font-semibold text-slate-600">소비일자</span>
             <input
               type="date"
+              // iPhone 키보드의 ∨(다음 칸)가 날짜 칸을 건너뛰고 금액 → 메모로 가게 순차 이동에서 뺀다. 탭하면 그대로 열린다.
+              tabIndex={-1}
               value={spentDate}
               aria-labelledby={`${fieldId}-date-label`}
               aria-invalid={Boolean(errors.spentDate)}

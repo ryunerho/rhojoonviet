@@ -197,6 +197,8 @@ export function TransactionEditSheet({
             <span className="mb-1 block text-xs font-semibold text-slate-600">소비일자</span>
             <input
               type="date"
+              // iPhone 키보드의 ∨(다음 칸)가 날짜 칸을 건너뛰고 금액 → 메모로 가게 순차 이동에서 뺀다. 탭하면 그대로 열린다.
+              tabIndex={-1}
               value={form.spentDate}
               onChange={(event) => setForm((prev) => ({ ...prev, spentDate: event.target.value }))}
               className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--accent)]"
