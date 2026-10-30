@@ -140,6 +140,12 @@ const routeCases = [
     error: "시작일은 종료일보다 늦을 수 없습니다.",
   },
   {
+    name: "GET /api/transactions/analytics limits range to 31 days",
+    path: "/api/transactions/analytics?from=2026-01-01&to=2026-02-01",
+    status: 400,
+    error: "조회 기간은 최대 31일입니다.",
+  },
+  {
     name: "GET /api/transactions/search validates memo",
     path: "/api/transactions/search",
     status: 400,

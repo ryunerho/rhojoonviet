@@ -4,6 +4,10 @@ import { isIsoDate } from "@/lib/validation/input";
 import type { AnalyticsResponse } from "@/types/analytics";
 import type { CalendarTransaction } from "@/types/calendar";
 
+// The analytics view requests one calendar month at a time.
+const MAX_RANGE_DAYS = 31;
+const PAGE_SIZE = 1000;
+
 type TransactionRow = {
   id: string;
   spent_date: string;
@@ -30,6 +34,10 @@ export async function GET(request: Request) {
     return badRequest("시작일은 종료일보다 늦을 수 없습니다.");
   }
 
+  if (countDaysInclusive(from, to) > MAX_RANGE_DAYS) {
+    return badRequest(`조회 기간은 최대 ${MAX_RANGE_DAYS}일입니다.`);
+  }
+
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
@@ -39,25 +47,67 @@ export async function GET(request: Request) {
     });
   }
 
-  const { data, error } = await supabase
-    .from("transactions")
-    .select(
-      "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, input_to_krw, vnd_to_krw, memo",
-    )
-    .is("user_id", null)
-    .gte("spent_date", from)
-    .lte("spent_date", to)
-    .order("spent_date", { ascending: true })
-    .order("created_at", { ascending: true });
+  // Supabase returns at most 1000 rows per request, so read in pages.
+  const rows: TransactionRow[] = [];
+  const ids = new Set<string>();
+  let expectedCount: number | null = null;
 
-  if (error) {
+  try {
+    do {
+      const { data, error, count } = await supabase
+        .from("transactions")
+        .select(
+          "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, input_to_krw, vnd_to_krw, memo",
+          { count: "exact" },
+        )
+        .is("user_id", null)
+        .gte("spent_date", from)
+        .lte("spent_date", to)
+        .order("spent_date", { ascending: true })
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(rows.length, rows.length + PAGE_SIZE - 1);
+
+      if (error) {
+        throw error;
+      }
+
+      if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data)) {
+        throw new Error("Analytics row count could not be verified.");
+      }
+
+      expectedCount ??= count;
+
+      if (count !== expectedCount || rows.length + data.length > expectedCount
+        || (data.length === 0 && rows.length < expectedCount)) {
+        throw new Error("Analytics row count changed or a page is missing.");
+      }
+
+      for (const row of data as TransactionRow[]) {
+        if (typeof row.id !== "string" || !row.id || ids.has(row.id)) {
+          throw new Error("Analytics rows contain a missing or duplicate ID.");
+        }
+
+        ids.add(row.id);
+        rows.push(row);
+      }
+    } while (rows.length < expectedCount);
+  } catch (error) {
     return internalServerError("분석 데이터를 불러오지 못했습니다.", error);
   }
 
   return jsonOk<AnalyticsResponse>({
-    transactions: ((data ?? []) as TransactionRow[]).map(mapTransactionRow),
+    transactions: rows.map(mapTransactionRow),
     supabaseConfigured: true,
   });
+}
+
+function countDaysInclusive(from: string, to: string) {
+  const [fromYear, fromMonth, fromDay] = from.split("-").map(Number);
+  const [toYear, toMonth, toDay] = to.split("-").map(Number);
+  const diff = Date.UTC(toYear, toMonth - 1, toDay) - Date.UTC(fromYear, fromMonth - 1, fromDay);
+
+  return diff / 86_400_000 + 1;
 }
 
 function mapTransactionRow(row: TransactionRow): CalendarTransaction {
