@@ -550,3 +550,25 @@
   - 헤드리스 Edge(`qa/verify-keyboard-debug-panel.mjs`, 저장소 밖) 20/20: `?kbdebug=1`로 켜짐·저장, 두 번 탭·길게 누르기 기록, 시트 정상 열림, 금액·라벨 문구 미기록, 플래그 없이 재방문 시 유지, 끄기 시 사라짐·저장값 삭제, GET이 아닌 `/api` 요청 0건.
   - 참고(Chromium 헤드리스, iOS 아님): 길게 누르기 뒤 `click`이 시트(`div`)로 가고 금액 칸 포커스가 `body`로 빠졌다. 두 번 탭은 `touchend` 뒤 날짜 버튼이 포커스를 가져가 임시 입력칸이 포커스를 잃고, `dblclick`에서 시트가 열렸다. iOS에서도 같은지는 실기기 기록으로 확인한다.
 - 미실행: iPhone Safari·PWA 기록 수집(사용자), 길게 누르기 커서 수정(기록 확보 후).
+- 3차 배포(`618af17`, `f5f9537`): Quality CI run `41029864949` success, Vercel Production Ready·SHA 일치, 운영 smoke 5개 통과.
+
+### Task 32 4차: iPhone 진단 기록 기반 포커스 수정 (2026-10-30, 로컬 구현·검증)
+
+- 3차 사용자 QA(iPhone iOS 18.7, Safari·PWA 결과 같음):
+  - 두 번 탭: 키보드가 뜨지 않음.
+  - 길게 누르기: 키보드는 뜨지만 숫자를 눌러도 금액 칸에 입력되지 않음. 키보드는 그대로 있음.
+- 진단 기록 근거:
+  - 두 번 탭: 두 번째 `pointerup` 안에서 임시 입력칸 포커스(`ua=active`) → `touchend` 뒤 7~35ms에 iOS가 `focusout`(손가락이 입력칸이 아닌 곳에서 떨어짐). 키보드 높이 변화 없음. 시트는 `dblclick` 안에서 열리지만(`ua=active`) 금액 칸 포커스는 rAF(탭 처리 밖)에서 들어가 키보드가 뜨지 않음.
+  - 길게 누르기: 누르는 동안 550ms 타이머로 시트가 열리고 rAF에서 금액 칸에 키보드 없이 포커스. 손을 뗄 때 `pointerup` 안에서 다시 `focus()`했지만 이미 포커스가 있어 `focusin`이 없음. 키보드 높이는 줄었지만(793→423) 입력이 연결되지 않음.
+  - iOS는 두 번 탭에서 `pointerup` 뒤 26~48ms에 `dblclick`을 보냈다.
+- 범위:
+  - 두 번 탭: `dblclick` 처리 안에서 `flushSync`로 시트를 즉시 그리고 같은 처리 안에서 금액 칸에 포커스. 예비 타이머(dblclick이 없는 기기용)는 80ms → 250ms.
+  - 길게 누르기: 누르는 동안 연 시트는 자동 포커스하지 않음(`autoFocus=false`), 손을 뗄 때 처음 포커스.
+  - `focusQuickAddAmount`: 이미 포커스가 있으면 `blur()` 후 다시 `focus()`.
+  - `useModalDialogFocus`: `autoFocus` 옵션 추가, 여는 쪽이 이미 대화상자 안에 포커스를 줬으면 다시 주지 않음. 다른 대화상자는 기본값이라 동작이 같다.
+  - 진단 패널은 실기기 확인이 끝날 때까지 유지.
+- 완료 기준: `npm run verify:isolated` 통과, 헤드리스 확인 통과, iPhone Safari·PWA에서 두 번 탭·길게 누르기 모두 키보드가 뜨고 바로 입력됨(사용자 QA).
+- 검증:
+  - `npm run verify:isolated` exit 0: lint, 도메인 58개, PWA 문법, build, 인증 설정, Origin 47개, route 25개.
+  - 헤드리스 Edge(`qa/verify-keyboard-debug-panel.mjs`) 22/22: 두 번 탭은 `open sheet in=dblclick`·`focus amount in=dblclick`이고 뒤이은 자동 포커스 없음, 길게 누르기는 누르는 동안 자동 포커스 없이 손을 뗄 때 `focusin` 후 `focus amount in=pointerup`, GET이 아닌 `/api` 요청 0건.
+- 미실행: iPhone 키보드·입력 확인(사용자 QA). 헤드리스 결과는 iOS 키보드 동작을 증명하지 않는다.
