@@ -3,8 +3,6 @@
 // 시트가 열리면 실제 입력칸으로 포커스를 넘긴 뒤 임시 입력칸을 지운다.
 // 키보드가 떠 있는 동안의 포커스 이동은 iOS가 허용하므로 키보드가 유지된다.
 
-import { markKeyboardDebug } from "@/lib/client/keyboard-debug";
-
 const PROXY_STYLE = [
   "position:fixed",
   "top:0",
@@ -32,14 +30,12 @@ export function primeKeyboardProxy(inputMode: "decimal" | "numeric" | "text" = "
   document.body.appendChild(input);
   input.focus({ preventScroll: true });
   proxy = input;
-  markKeyboardDebug("focus proxy");
 }
 
 export function releaseKeyboardProxy() {
   const current = proxy;
   proxy = null;
   current?.remove();
-  if (current) markKeyboardDebug("remove proxy");
 }
 
 export function isKeyboardProxy(element: Element | null) {

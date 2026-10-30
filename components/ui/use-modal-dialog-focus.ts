@@ -2,7 +2,6 @@
 
 import { useEffect, useRef } from "react";
 
-import { markKeyboardDebug } from "@/lib/client/keyboard-debug";
 import { isKeyboardProxy, releaseKeyboardProxy } from "@/lib/client/keyboard-proxy";
 
 type UseModalDialogFocusOptions = {
@@ -48,7 +47,6 @@ export function useModalDialogFocus<T extends HTMLElement = HTMLButtonElement>({
 
       if (autoFocusRef.current && !alreadyInside) {
         initialFocusRef.current?.focus({ preventScroll: true });
-        markKeyboardDebug("dialog focus");
       }
       // 탭 순간 키보드를 띄워 둔 임시 입력칸은 실제 입력칸으로 포커스를 넘긴 뒤 지운다.
       releaseKeyboardProxy();

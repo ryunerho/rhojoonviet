@@ -12,7 +12,6 @@ import { useMonthlyTransactions } from "@/components/transactions/use-monthly-tr
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage } from "@/components/ui/status-message";
-import { markKeyboardDebug } from "@/lib/client/keyboard-debug";
 import { primeKeyboardProxy, releaseKeyboardProxy } from "@/lib/client/keyboard-proxy";
 import { addMonths, buildCalendarDays, formatDateLabel, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
 import {
@@ -151,12 +150,10 @@ export function CalendarView() {
     }
 
     input.focus({ preventScroll: true });
-    markKeyboardDebug("focus amount");
   }
 
   // autoFocus=false: 시트가 탭 처리 밖에서 열려 포커스를 나중에 손을 뗄 때 직접 주는 경우(길게 누르기).
   function openQuickAdd(date: string, autoFocus = true) {
-    markKeyboardDebug("open sheet");
     clearScheduledQuickAdd();
     lastTouchTapRef.current = null;
     setSelectedDate(date);
