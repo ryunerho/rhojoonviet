@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // next dev가 AGENTS.md에 안내 블록을 자동으로 넣지 않게 한다. 규칙 기준은 CLAUDE.md다.
+  agentRules: false,
   async headers() {
     return [
       {
