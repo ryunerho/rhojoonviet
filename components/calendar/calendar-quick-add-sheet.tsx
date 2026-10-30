@@ -14,6 +14,8 @@ import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/c
 import { focusMemoOnTab } from "@/lib/input/memo-navigation";
 
 type CalendarQuickAddSheetProps = {
+  // false면 열릴 때 금액 칸에 자동 포커스를 주지 않는다(여는 쪽이 탭 처리 안에서 직접 준다).
+  autoFocus?: boolean;
   initialDate: string;
   onClose: () => void;
   onQueued: (date: string) => Promise<void> | void;
@@ -21,6 +23,7 @@ type CalendarQuickAddSheetProps = {
 };
 
 export function CalendarQuickAddSheet({
+  autoFocus = true,
   initialDate,
   onClose,
   onQueued,
@@ -58,6 +61,7 @@ export function CalendarQuickAddSheet({
   });
   // 시트를 열면 바로 금액을 입력할 수 있게 금액 칸에 포커스를 둔다.
   const { dialogRef, initialFocusRef } = useModalDialogFocus<HTMLInputElement>({
+    autoFocus,
     closeDisabled: saving,
     onClose,
   });

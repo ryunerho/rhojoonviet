@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { CalendarQuickAddSheet } from "@/components/calendar/calendar-quick-add-sheet";
 import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
@@ -34,7 +35,9 @@ import { getTransactionDisplayAmount } from "@/lib/transactions/display-amount";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
-const QUICK_ADD_OPEN_DELAY_MS = 80;
+// iPhone은 두 번째 탭의 pointerup 뒤 26~48ms에 dblclick을 보내고, 시트는 그 안에서 연다(Task 32 실기기 기록).
+// 이 타이머는 dblclick이 오지 않는 입력 장치용 예비 경로라 dblclick보다 충분히 늦게 둔다.
+const QUICK_ADD_OPEN_DELAY_MS = 250;
 const DAILY_AMOUNT_TONE_CLASSES: Record<DailyAmountTone, string> = {
   neutral: "text-slate-400",
   low: "bg-emerald-50 text-emerald-600",
@@ -60,6 +63,7 @@ export function CalendarView() {
   const [selectedDate, setSelectedDate] = useState<string | null>(getTodayDateValue);
   const [editMessage, setEditMessage] = useState("");
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
+  const [quickAddAutoFocus, setQuickAddAutoFocus] = useState(true);
   const [saveCompleteAction, setSaveCompleteAction] = useState<"saved" | "updated" | null>(null);
   const activeTouchGestureRef = useRef<ActiveTouchGesture | null>(null);
   const longPressTimeoutRef = useRef<number | null>(null);
@@ -136,17 +140,36 @@ export function CalendarView() {
   }
 
   function focusQuickAddAmount() {
-    document.querySelector<HTMLInputElement>("[data-quick-add-amount]")?.focus({ preventScroll: true });
+    const input = document.querySelector<HTMLInputElement>("[data-quick-add-amount]");
+
+    if (!input) return;
+
+    // iPhone은 탭 처리 밖에서 이미 포커스가 간 칸에 다시 focus()하면 키보드만 띄우고 입력을 연결하지 않는다.
+    // 한 번 풀었다가 탭 처리 안에서 새로 포커스를 준다.
+    if (document.activeElement === input) {
+      input.blur();
+    }
+
+    input.focus({ preventScroll: true });
     markKeyboardDebug("focus amount");
   }
 
-  function openQuickAdd(date: string) {
+  // autoFocus=false: 시트가 탭 처리 밖에서 열려 포커스를 나중에 손을 뗄 때 직접 주는 경우(길게 누르기).
+  function openQuickAdd(date: string, autoFocus = true) {
     markKeyboardDebug("open sheet");
     clearScheduledQuickAdd();
     lastTouchTapRef.current = null;
     setSelectedDate(date);
     setEditMessage("");
+    setQuickAddAutoFocus(autoFocus);
     setQuickAddDate(date);
+  }
+
+  // iPhone 두 번 탭은 dblclick 처리 안에서만 사용자 동작으로 인정된 채 시트를 열 수 있다.
+  // 시트를 즉시 그리고 같은 처리 안에서 금액 칸에 포커스를 줘야 키보드와 입력이 연결된다.
+  function openQuickAddWithFocus(date: string) {
+    flushSync(() => openQuickAdd(date));
+    focusQuickAddAmount();
   }
 
   function handleSelectDate(date: string) {
@@ -206,7 +229,8 @@ export function CalendarView() {
       }
 
       longPressTriggeredRef.current = true;
-      openQuickAdd(gesture.date);
+      // 누르고 있는 동안 연 시트는 탭 처리 밖이라 여기서 포커스를 주지 않는다. 손을 뗄 때 준다.
+      openQuickAdd(gesture.date, false);
     }, 550);
   }
 
@@ -442,7 +466,7 @@ export function CalendarView() {
                 onDoubleClick={(event) => {
                   event.preventDefault();
                   clearLongPressTimer();
-                  openQuickAdd(day.date);
+                  openQuickAddWithFocus(day.date);
                 }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" || event.key === " ") {
@@ -542,6 +566,7 @@ export function CalendarView() {
         <CalendarQuickAddSheet
           key={quickAddDate}
           initialDate={quickAddDate}
+          autoFocus={quickAddAutoFocus}
           onClose={() => setQuickAddDate(null)}
           onQueued={handleQuickAddQueued}
           onSaved={handleQuickAddSaved}

@@ -6,6 +6,8 @@ import { markKeyboardDebug } from "@/lib/client/keyboard-debug";
 import { isKeyboardProxy, releaseKeyboardProxy } from "@/lib/client/keyboard-proxy";
 
 type UseModalDialogFocusOptions = {
+  // false면 열릴 때 initialFocusRef에 포커스를 주지 않는다. 여는 쪽이 사용자 탭 처리 안에서 직접 준다.
+  autoFocus?: boolean;
   closeDisabled?: boolean;
   onClose: () => void;
 };
@@ -19,9 +21,11 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(",");
 
-export function useModalDialogFocus<T extends HTMLElement = HTMLButtonElement>({ closeDisabled = false, onClose }: UseModalDialogFocusOptions) {
+export function useModalDialogFocus<T extends HTMLElement = HTMLButtonElement>({ autoFocus = true, closeDisabled = false, onClose }: UseModalDialogFocusOptions) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const initialFocusRef = useRef<T>(null);
+  // 열릴 때 한 번만 쓰는 값이다.
+  const autoFocusRef = useRef(autoFocus);
   const onCloseRef = useRef(onClose);
   const closeDisabledRef = useRef(closeDisabled);
 
@@ -38,8 +42,14 @@ export function useModalDialogFocus<T extends HTMLElement = HTMLButtonElement>({
       ? document.activeElement
       : null;
     const frame = window.requestAnimationFrame(() => {
-      initialFocusRef.current?.focus({ preventScroll: true });
-      markKeyboardDebug("dialog focus");
+      const dialogElement = dialogRef.current;
+      // 여는 쪽이 이미 대화상자 안에 포커스를 줬으면 다시 주지 않는다(iOS에서 입력 연결이 끊길 수 있다).
+      const alreadyInside = dialogElement !== null && dialogElement.contains(document.activeElement);
+
+      if (autoFocusRef.current && !alreadyInside) {
+        initialFocusRef.current?.focus({ preventScroll: true });
+        markKeyboardDebug("dialog focus");
+      }
       // 탭 순간 키보드를 띄워 둔 임시 입력칸은 실제 입력칸으로 포커스를 넘긴 뒤 지운다.
       releaseKeyboardProxy();
     });
