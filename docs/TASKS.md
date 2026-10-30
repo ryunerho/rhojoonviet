@@ -508,3 +508,20 @@
 - 완료 기준: `npm run verify:isolated` 통과, 새 도메인 테스트 통과, iPhone에서 두 번 탭·길게 누르기 모두 키보드 자동 표시(사용자 QA).
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 57개(임시 입력칸 생성·포커스·중복 방지·제거 테스트 추가), PWA 문법, build, 인증 설정, Origin 47개, route 25개 통과.
 - 미실행: iOS 키보드 동작은 헤드리스 브라우저로 재현할 수 없어 iPhone 사용자 QA로 확인한다.
+- 1차 배포(`fd88b1c`, `dbd57fa`): Quality CI run `41019393368` success, Vercel Production success·SHA 일치, 운영 smoke 5개 통과.
+- 1차 사용자 QA(iPhone):
+  - Safari 두 번 탭: 키보드가 뜨지 않음.
+  - Safari 길게 누르기: 키보드는 뜨지만 금액 칸에 커서가 없어 바로 입력되지 않음.
+  - PWA 두 번 탭: 커서가 있고 바로 입력됨.
+- 원인 분석:
+  - 길게 누르기: 손을 떼면 브라우저가 click을 만든다. 그 click이 이미 열린 시트(손가락 아래 칸)로 가서 금액 칸의 포커스를 가져간다.
+  - 헤드리스 Edge 터치 재현(`qa/verify-quick-add-focus.mjs`)에서 같은 증상을 확인했다. 1차 코드는 touchend 직후 금액 칸에 포커스가 있다가 click 1회 뒤 400ms 시점에 포커스를 잃었다(8/14).
+  - Safari 두 번 탭: `pointerup` 안의 포커스를 Safari 탭이 사용자 동작으로 인정하지 않은 것으로 보인다. 앱의 클립보드 복사(`calculator-amount-input.tsx`)도 같은 이유로 `touchend`를 쓴다.
+- 2차 수정:
+  - `pointerup`에서 두 번 탭·길게 누르기를 인식해 두고, 이어지는 `touchend` 처리 안에서 처리한다. 두 번 탭은 `flushSync`로 시트를 즉시 그린다. 두 경우 모두 금액 칸에 직접 포커스를 주고 `preventDefault()`로 뒤따르는 click을 막는다.
+  - 80ms 타이머는 touchend가 오지 않는 입력 장치용으로만 남긴다.
+  - 임시 입력칸(`lib/client/keyboard-proxy.ts`)과 그 테스트, `useModalDialogFocus` 변경은 되돌렸다.
+- 2차 검증:
+  - `npm run verify:isolated` exit 0: lint, 도메인 56개, PWA 문법, build, 인증 설정, Origin 47개, route 25개.
+  - 헤드리스 Edge 터치 재현 14/14. touchend 안에서 시트 열림·금액 칸 포커스·기본 동작 차단, 400ms 뒤 포커스 유지, 길게 누르기 뒤 click 0회, 한 번 탭은 시트를 열지 않고 기본 동작도 막지 않음을 확인했다. GET이 아닌 `/api` 요청은 0건이었다.
+- 미실행: iPhone Safari·PWA 키보드 표시(사용자 QA), commit/push·운영 배포.
