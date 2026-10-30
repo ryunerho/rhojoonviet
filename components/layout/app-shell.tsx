@@ -14,6 +14,7 @@ import { BottomTabNav } from "@/components/tabs/bottom-tab-nav";
 import { AppSettingsProvider } from "@/components/settings/app-settings-provider";
 import { APP_TABS } from "@/components/tabs/tab-config";
 import { TabPlaceholder } from "@/components/tabs/tab-placeholder";
+import { KeyboardDebugPanel } from "@/components/ui/keyboard-debug-panel";
 import type { AppTabId } from "@/types/navigation";
 
 type AppShellProps = {
@@ -88,6 +89,7 @@ export function AppShell({ initialTab = "calendar" }: AppShellProps) {
 
         <BottomTabNav activeTab={activeTab} tabs={APP_TABS} onTabChange={handleTabChange} documentScroll={nativeScroll} />
       </div>
+      <KeyboardDebugPanel />
     </main>
     </AppSettingsProvider>
   );

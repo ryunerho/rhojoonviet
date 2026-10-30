@@ -5,6 +5,7 @@ import { useId, useMemo, useRef, useState } from "react";
 
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { LogoutButton } from "@/components/auth/logout-button";
+import { KeyboardDebugToggle } from "@/components/ui/keyboard-debug-panel";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { ActionButton } from "@/components/ui/action-button";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
@@ -809,6 +810,8 @@ export function DatabaseView() {
           onDelete={transactionEdit.deleteEdit}
         />
       )}
+
+      <KeyboardDebugToggle />
 
       <section className="space-y-3 border-t border-slate-100 pt-4">
         <div>

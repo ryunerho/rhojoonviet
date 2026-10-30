@@ -1,8 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
-import { flushSync } from "react-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CalendarQuickAddSheet } from "@/components/calendar/calendar-quick-add-sheet";
 import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
@@ -12,6 +11,8 @@ import { useMonthlyTransactions } from "@/components/transactions/use-monthly-tr
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage } from "@/components/ui/status-message";
+import { markKeyboardDebug } from "@/lib/client/keyboard-debug";
+import { primeKeyboardProxy, releaseKeyboardProxy } from "@/lib/client/keyboard-proxy";
 import { addMonths, buildCalendarDays, formatDateLabel, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
 import {
   hasCalendarTouchMoved,
@@ -49,8 +50,6 @@ type ActiveTouchGesture = {
   startY: number;
 };
 
-type PendingTouchEnd = { type: "open"; date: string } | { type: "focus" };
-
 export function CalendarView() {
   const { selectedCurrency, selectedCurrencyVersion, ratesToKrw } = useAppSettings();
   const [month, setMonth] = useState(getCurrentMonthValue);
@@ -68,7 +67,6 @@ export function CalendarView() {
   const quickAddOpenTimeoutRef = useRef<number | null>(null);
   const lastTouchTapRef = useRef<CalendarTouchTap | null>(null);
   const lastTouchPointerUpAtRef = useRef(0);
-  const pendingTouchEndRef = useRef<PendingTouchEnd | null>(null);
   const query = useMonthlyTransactions({
     errorMessage: "달력 데이터를 불러오지 못했습니다.",
     url: `/api/transactions/calendar?month=${month}`,
@@ -113,6 +111,7 @@ export function CalendarView() {
 
     if (quickAddOpenTimeoutRef.current) {
       window.clearTimeout(quickAddOpenTimeoutRef.current);
+      releaseKeyboardProxy();
     }
   }, []);
 
@@ -131,38 +130,18 @@ export function CalendarView() {
     if (quickAddOpenTimeoutRef.current) {
       window.clearTimeout(quickAddOpenTimeoutRef.current);
       quickAddOpenTimeoutRef.current = null;
+      // 열기로 예약했던 시트가 취소되면 미리 띄운 키보드도 닫는다.
+      releaseKeyboardProxy();
     }
   }
 
   function focusQuickAddAmount() {
     document.querySelector<HTMLInputElement>("[data-quick-add-amount]")?.focus({ preventScroll: true });
-  }
-
-  function clearPendingTouchEnd() {
-    pendingTouchEndRef.current = null;
-  }
-
-  // iOS는 touchend 처리 안에서 동기로 준 포커스에만 키보드를 띄운다.
-  // 그래서 시트를 이 안에서 바로 그리고 금액 칸에 직접 포커스를 준다.
-  // 기본 동작(뒤따르는 click)을 막아 손가락 아래의 시트 칸이 포커스를 가져가지 않게 한다.
-  function handleTouchEnd(event: TouchEvent<HTMLButtonElement>) {
-    const pending = pendingTouchEndRef.current;
-    pendingTouchEndRef.current = null;
-
-    if (!pending) {
-      return;
-    }
-
-    event.preventDefault();
-
-    if (pending.type === "open") {
-      flushSync(() => openQuickAdd(pending.date));
-    }
-
-    focusQuickAddAmount();
+    markKeyboardDebug("focus amount");
   }
 
   function openQuickAdd(date: string) {
+    markKeyboardDebug("open sheet");
     clearScheduledQuickAdd();
     lastTouchTapRef.current = null;
     setSelectedDate(date);
@@ -183,16 +162,16 @@ export function CalendarView() {
     if (longPressTriggeredRef.current) {
       longPressTriggeredRef.current = false;
       lastTouchTapRef.current = null;
-      // 길게 누르기로 이미 열린 시트는 이어지는 touchend에서 금액 칸에 포커스를 준다.
-      pendingTouchEndRef.current = { type: "focus" };
+      // 길게 누르기로 이미 열린 시트는 손을 떼는 탭 처리 안에서 포커스를 줘야 iOS 키보드가 뜬다.
+      focusQuickAddAmount();
       return;
     }
 
     if (isCalendarDoubleTap(lastTouchTapRef.current, date, timestamp)) {
       lastTouchTapRef.current = null;
       clearScheduledQuickAdd();
-      // 이어지는 touchend에서 시트를 바로 연다. 타이머는 touchend가 오지 않는 입력 장치용이다.
-      pendingTouchEndRef.current = { type: "open", date };
+      // 시트는 잠시 뒤에 열리므로 지금 탭 처리 안에서 키보드를 먼저 띄운다.
+      primeKeyboardProxy();
       quickAddOpenTimeoutRef.current = window.setTimeout(() => {
         quickAddOpenTimeoutRef.current = null;
         openQuickAdd(date);
@@ -212,7 +191,6 @@ export function CalendarView() {
   ) {
     longPressTriggeredRef.current = false;
     clearLongPressTimer();
-    clearPendingTouchEnd();
     activeTouchGestureRef.current = {
       date,
       moved: false,
@@ -272,7 +250,6 @@ export function CalendarView() {
     longPressTriggeredRef.current = false;
     lastTouchTapRef.current = null;
     clearLongPressTimer();
-    clearPendingTouchEnd();
   }
 
   function handleQuickAddSaved(date: string) {
@@ -448,7 +425,6 @@ export function CalendarView() {
 
                   clearLongPressTimer();
                 }}
-                onTouchEnd={handleTouchEnd}
                 onPointerCancel={(event) => {
                   clearTextSelection();
                   cancelTouchGesture(event.pointerId);

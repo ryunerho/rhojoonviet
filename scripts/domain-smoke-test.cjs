@@ -1990,6 +1990,104 @@ test("pull refresh rechecks edits, saving and connectivity begun during its netw
   assert.equal(reloads, 0);
 });
 
+test("keyboard proxy focuses one hidden input during the tap and removes it on release", () => {
+  const appended = [];
+  const focused = [];
+  const createInput = () => {
+    const attributes = {};
+    const input = {
+      attributes,
+      style: {},
+      tabIndex: 0,
+      setAttribute: (name, value) => { attributes[name] = value; },
+      focus: (options) => focused.push({ input, options }),
+      remove: () => { appended.splice(appended.indexOf(input), 1); },
+    };
+    return input;
+  };
+  const previousDocument = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => { assert.equal(tag, "input"); return createInput(); },
+    body: { appendChild: (element) => appended.push(element) },
+  };
+
+  try {
+    const { isKeyboardProxy, primeKeyboardProxy, releaseKeyboardProxy } = requireProject("lib/client/keyboard-proxy.ts");
+    primeKeyboardProxy();
+    assert.equal(appended.length, 1);
+    const [first] = appended;
+    assert.equal(first.attributes.inputmode, "decimal");
+    assert.equal(first.attributes["aria-hidden"], "true");
+    assert.equal(first.tabIndex, -1);
+    assert.match(first.style.cssText, /font-size:16px/);
+    assert.match(first.style.cssText, /position:fixed/);
+    assert.deepEqual(focused, [{ input: first, options: { preventScroll: true } }]);
+    assert.equal(isKeyboardProxy(first), true);
+
+    // 연속 탭으로 다시 준비해도 임시 입력칸은 하나만 남는다.
+    primeKeyboardProxy("numeric");
+    assert.equal(appended.length, 1);
+    assert.notEqual(appended[0], first);
+    assert.equal(appended[0].attributes.inputmode, "numeric");
+    assert.equal(isKeyboardProxy(first), false);
+
+    releaseKeyboardProxy();
+    assert.equal(appended.length, 0);
+    assert.equal(isKeyboardProxy(null), false);
+    releaseKeyboardProxy();
+  } finally {
+    globalThis.document = previousDocument;
+  }
+});
+
+test("keyboard debug turns on only by flag and describes focus targets without user data", () => {
+  const {
+    describeElement,
+    formatKeyboardDebugEntries,
+    getKeyboardDebugSnapshot,
+    markKeyboardDebug,
+    resolveKeyboardDebugFlag,
+  } = requireProject("lib/client/keyboard-debug.ts");
+  const element = (tagName, attributes = {}) => ({
+    tagName,
+    getAttribute: (name) => (name in attributes ? attributes[name] : null),
+  });
+
+  assert.deepEqual(resolveKeyboardDebugFlag("?kbdebug=1", null), { enabled: true, persist: "1" });
+  assert.deepEqual(resolveKeyboardDebugFlag("?tab=database&kbdebug=0", "1"), { enabled: false, persist: null });
+  assert.deepEqual(resolveKeyboardDebugFlag("?source=pwa", "1"), { enabled: true, persist: undefined });
+  assert.deepEqual(resolveKeyboardDebugFlag("", null), { enabled: false, persist: undefined });
+
+  assert.equal(describeElement(null), "-");
+  assert.equal(describeElement(element("BODY")), "body");
+  assert.equal(describeElement(element("INPUT", { "data-quick-add-amount": "", inputmode: "decimal" })), "input[amount]");
+  assert.equal(describeElement(element("INPUT", { "aria-hidden": "true", inputmode: "decimal" })), "input[proxy]");
+  assert.equal(describeElement(element("INPUT", { type: "date" })), "input[date]");
+  assert.equal(describeElement(element("DIV", { role: "dialog" })), "div[dialog]");
+  // 날짜 칸 라벨의 금액이 기록에 남지 않도록 앞부분(날짜)만 쓴다.
+  assert.equal(
+    describeElement(element("BUTTON", { "aria-label": "2026-10-30, 1,234,567₫. 소비 입력 열기" })),
+    'button "2026-10-30"',
+  );
+
+  const text = formatKeyboardDebugEntries([
+    { id: 1, time: 1000.4, kind: "pointerup", target: "button", activeBefore: "body", activeAfter: "input[proxy]", prevented: false, detail: "pt=touch" },
+    { id: 2, time: 1012, kind: "touchend", target: "button", activeBefore: "input[proxy]", activeAfter: "input[proxy]", prevented: true, detail: "touches=0" },
+    { id: 3, time: 1100, kind: "mark", target: "-", activeBefore: "input[amount]", activeAfter: "input[amount]", prevented: null, detail: "dialog focus in=none" },
+  ]);
+  assert.equal(text, [
+    "0 (+0) pointerup @button a=body→input[proxy] pt=touch",
+    "12 (+12) touchend PD @button a=input[proxy] touches=0",
+    "100 (+88) mark @- a=input[amount] dialog focus in=none",
+  ].join("\n"));
+  assert.equal(formatKeyboardDebugEntries([]), "");
+
+  // 꺼져 있으면 기록하지 않는다.
+  markKeyboardDebug("focus amount");
+  assert.equal(getKeyboardDebugSnapshot().enabled, false);
+  assert.equal(getKeyboardDebugSnapshot().entries.length, 0);
+});
+
 (async () => {
   for (const { name, run } of tests) {
     await run();
