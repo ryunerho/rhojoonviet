@@ -473,6 +473,7 @@
 - 판단: v5~v7의 주요 변경(Node 24 런타임, 자격 증명 저장 위치, setup-node 자동 캐시)은 `cache: npm`을 명시한 이 워크플로에 영향이 없다. `ubuntu-latest`는 Ubuntu 26 전환(2026-10-19) 이후 CI가 계속 성공해 그대로 둔다.
 - 완료 기준: push 후 Quality CI 성공, Node 20 경고 사라짐.
 - 미실행: CI 실행(push 필요). 앱 코드·운영 DB·의존성·환경변수는 변경하지 않았다.
+- push 후 확인(2026-10-30, `aa8e9da`): Quality CI run `41015725889` success, Node 20 경고 annotation 없음(남은 annotation은 `ubuntu-latest` Ubuntu 26 전환 안내 notice 1건). Dependabot Updates 실행 2건 success.
 
 ### Task 31: `set_updated_at` search_path 고정 (2026-10-30, migration 작성)
 
@@ -483,3 +484,5 @@
 - 완료 기준: 운영 적용 후 advisor 경고 0건, `node scripts/supabase-access-smoke-test.mjs` 통과.
 - 운영 적용(2026-10-30): 자동 권한 검사가 차단해 사용자가 직접 `supabase db push --linked`를 실행했다. 적용 후 `migration list`에서 local·remote 일치, `db advisors --linked` 결과 0건, `node scripts/supabase-access-smoke-test.mjs` 통과(익명 접근 거부 42501, service_role 조회·RPC 정상).
 - 미실행: `updated_at` 트리거 동작 확인(운영 DB 쓰기가 필요해 하지 않음, 함수 본문은 변경 없음), commit/push.
+- 트리거 확인(2026-10-30, 사용자 승인): 최근 거래 1건(`1aea1045…`)에 `memo`를 같은 값으로 다시 저장하는 무변경 UPDATE를 실행했다. 바뀐 열은 `updated_at` 하나뿐이다(03:03:56 → 06:50:08 UTC). 세 테이블이 같은 함수를 쓰므로 search_path 고정 후에도 정상이다.
+- 배포 확인(`aa8e9da`): Vercel Production 배포 success·SHA 일치. 운영 읽기 전용 smoke: `/login` 200, 비인증 `/` 307, `/api/transactions` 401, `manifest.webmanifest` 200, `sw.js` 200.
