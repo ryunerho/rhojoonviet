@@ -2,6 +2,7 @@ import { badRequest, internalServerError, jsonOk, notFound, serviceUnavailable }
 import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
 import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { isIsoDate, isUuid, readJsonObject, validateMemo } from "@/lib/validation/input";
 import { SPENDING_CATEGORIES } from "@/types/transactions";
 
 type RouteContext = {
@@ -9,6 +10,8 @@ type RouteContext = {
     id: string;
   }>;
 };
+
+const INVALID_ID_MESSAGE = "소비 내역 식별자를 확인해 주세요.";
 
 type UpdateTransactionBody = {
   spentDate?: string;
@@ -23,7 +26,17 @@ type UpdateTransactionBody = {
 
 export async function PATCH(request: Request, context: RouteContext) {
   const { id } = await context.params;
-  const body = (await request.json()) as UpdateTransactionBody;
+
+  if (!isUuid(id)) {
+    return badRequest(INVALID_ID_MESSAGE);
+  }
+
+  const body = await readJsonObject<UpdateTransactionBody>(request);
+
+  if (!body) {
+    return badRequest("요청 형식을 확인해 주세요.");
+  }
+
   const validationError = validateUpdateBody(body);
 
   if (validationError) {
@@ -99,6 +112,10 @@ export async function PATCH(request: Request, context: RouteContext) {
 
 export async function DELETE(_request: Request, context: RouteContext) {
   const { id } = await context.params;
+
+  if (!isUuid(id)) {
+    return badRequest(INVALID_ID_MESSAGE);
+  }
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
@@ -124,7 +141,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
   return jsonOk({ deleted: true });
 }
 
-function validateUpdateBody(body: UpdateTransactionBody) {
+function validateUpdateBody(body: Partial<UpdateTransactionBody>) {
   if (!body.spentDate || !isIsoDate(body.spentDate)) {
     return "소비일자를 입력해 주세요.";
   }
@@ -153,8 +170,10 @@ function validateUpdateBody(body: UpdateTransactionBody) {
     return "입력 통화 환율을 확인해 주세요.";
   }
 
-  if (body.memo !== null && body.memo !== undefined && typeof body.memo !== "string") {
-    return "메모 형식을 확인해 주세요.";
+  const memoError = validateMemo(body.memo);
+
+  if (memoError) {
+    return memoError;
   }
 
   return null;
@@ -168,15 +187,4 @@ function isPositiveCurrencyAmount(value: string, currency: string) {
 
 function isPositiveInteger(value: string) {
   return /^\d+$/.test(value) && BigInt(value) > BigInt(0);
-}
-
-function isIsoDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }

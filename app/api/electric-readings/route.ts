@@ -6,7 +6,6 @@ import {
   getCurrentMonthValue,
   getMonthFromDate,
   getMonthRange,
-  isIsoDate,
   isMonthValue,
   normalizeMeterValue,
   type ElectricReadingRow,
@@ -15,6 +14,7 @@ import { ELECTRIC_RATE_VND_PER_KWH } from "@/lib/electric/constants";
 import { convertCurrencyToKrw, convertKrwToCurrency } from "@/lib/fx/money";
 import { getCurrentExchangeRates } from "@/lib/fx/server-exchange-rate";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { isIsoDate, readJsonObject } from "@/lib/validation/input";
 import type { ElectricReadingConflict, ElectricReadingsResponse, SaveElectricReadingRequest } from "@/types/electric";
 
 const ELECTRIC_SELECT =
@@ -48,7 +48,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const body = (await request.json()) as SaveElectricReadingRequest;
+  const body = await readJsonObject<SaveElectricReadingRequest>(request);
+
+  if (!body) {
+    return badRequest("요청 형식을 확인해 주세요.");
+  }
+
   const validationError = validateBody(body);
 
   if (validationError) {
@@ -149,16 +154,16 @@ export async function POST(request: Request) {
   );
 }
 
-function validateBody(body: SaveElectricReadingRequest) {
+function validateBody(body: Partial<SaveElectricReadingRequest>) {
   if (!body.readingDate || !isIsoDate(body.readingDate)) {
     return "일자를 확인해 주세요.";
   }
 
-  if (!body.meterValue || !normalizeMeterValue(body.meterValue)) {
+  if (typeof body.meterValue !== "string" || !normalizeMeterValue(body.meterValue)) {
     return "계량기 수치는 0 이상의 숫자이며 소수점 둘째 자리까지만 입력할 수 있습니다.";
   }
 
-  if (!body.vndToKrw || !/^\d+(\.\d{1,8})?$/.test(body.vndToKrw.trim()) || Number(body.vndToKrw) <= 0) {
+  if (typeof body.vndToKrw !== "string" || !/^\d+(\.\d{1,8})?$/.test(body.vndToKrw.trim()) || Number(body.vndToKrw) <= 0) {
     return "환율 상태를 확인해 주세요.";
   }
 

@@ -7,6 +7,7 @@ import {
 } from "@/lib/api/errors";
 import { getCurrentExchangeRates } from "@/lib/fx/server-exchange-rate";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { readJsonObject } from "@/lib/validation/input";
 import {
   convertOfflineTransactionDraft,
   validateOfflineTransactionDraft,
@@ -17,11 +18,9 @@ import type {
 } from "@/types/transactions";
 
 export async function POST(request: Request) {
-  let body: Partial<OfflineTransactionDraft>;
+  const body = await readJsonObject<OfflineTransactionDraft>(request);
 
-  try {
-    body = (await request.json()) as Partial<OfflineTransactionDraft>;
-  } catch {
+  if (!body) {
     return badRequest("요청 형식을 확인해 주세요.");
   }
 

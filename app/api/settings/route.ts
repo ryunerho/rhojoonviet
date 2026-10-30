@@ -3,6 +3,7 @@ import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
 import { convertCurrencyToKrw, convertKrwToCurrency } from "@/lib/fx/money";
 import { getCurrentExchangeRates } from "@/lib/fx/server-exchange-rate";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { readJsonObject } from "@/lib/validation/input";
 
 export const dynamic = "force-dynamic";
 
@@ -51,16 +52,12 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
-  let body: { selectedCurrency?: unknown; electricityRateAmount?: unknown; electricityRateCurrency?: unknown };
-  try {
-    body = await request.json() as {
-      selectedCurrency?: unknown;
-      electricityRateAmount?: unknown;
-      electricityRateCurrency?: unknown;
-    };
-  } catch {
-    return badRequest("통화 설정 형식을 확인해 주세요.");
-  }
+  const body = await readJsonObject<{
+    selectedCurrency: unknown;
+    electricityRateAmount: unknown;
+    electricityRateCurrency: unknown;
+  }>(request);
+  if (!body) return badRequest("통화 설정 형식을 확인해 주세요.");
   const supabase = getSupabaseAdminClient();
   if (!supabase) return serviceUnavailable("설정을 저장할 DB 연결이 없습니다.");
 

@@ -10,6 +10,8 @@ const serverLogs = [];
 const testPassword = "route-smoke-password";
 let serverExit = null;
 let sessionCookie = "";
+// 형식만 맞는 가짜 ID. 테스트 서버에는 DB 연결이 없으므로 실제 행에 닿지 않는다.
+const SMOKE_UUID = "2e5c5470-a194-4a70-98cf-9a38d253c2c3";
 
 const server = spawn(
   process.execPath,
@@ -52,9 +54,75 @@ const routeCases = [
     error: "대기 항목 식별자를 확인해 주세요.",
   },
   {
-    name: "PATCH /api/transactions/:id validates update body",
+    name: "POST /api/transactions rejects malformed JSON",
+    method: "POST",
+    path: "/api/transactions",
+    raw: "{broken",
+    status: 400,
+    error: "요청 형식을 확인해 주세요.",
+  },
+  {
+    name: "POST /api/transactions rejects a non-object body",
+    method: "POST",
+    path: "/api/transactions",
+    json: null,
+    status: 400,
+    error: "요청 형식을 확인해 주세요.",
+  },
+  {
+    name: "POST /api/transactions limits memo length",
+    method: "POST",
+    path: "/api/transactions",
+    json: {
+      spentDate: "2026-07-11",
+      category: "식비",
+      amountVnd: "100000",
+      amountKrw: "560",
+      inputCurrency: "VND",
+      inputAmount: "100000",
+      inputToKrw: "0.0056",
+      vndToKrw: "0.0056",
+      exchangeRateStatus: "정상",
+      memo: "가".repeat(201),
+    },
+    status: 400,
+    error: "메모는 200자까지 입력할 수 있습니다.",
+  },
+  {
+    name: "POST /api/transactions/offline-sync rejects a non-object body",
+    method: "POST",
+    path: "/api/transactions/offline-sync",
+    json: [],
+    status: 400,
+    error: "요청 형식을 확인해 주세요.",
+  },
+  {
+    name: "PATCH /api/transactions/:id validates id",
     method: "PATCH",
     path: "/api/transactions/route-smoke-id",
+    json: {},
+    status: 400,
+    error: "소비 내역 식별자를 확인해 주세요.",
+  },
+  {
+    name: "DELETE /api/transactions/:id validates id",
+    method: "DELETE",
+    path: "/api/transactions/route-smoke-id",
+    status: 400,
+    error: "소비 내역 식별자를 확인해 주세요.",
+  },
+  {
+    name: "PATCH /api/transactions/:id rejects malformed JSON",
+    method: "PATCH",
+    path: `/api/transactions/${SMOKE_UUID}`,
+    raw: "{broken",
+    status: 400,
+    error: "요청 형식을 확인해 주세요.",
+  },
+  {
+    name: "PATCH /api/transactions/:id validates update body",
+    method: "PATCH",
+    path: `/api/transactions/${SMOKE_UUID}`,
     json: {},
     status: 400,
     error: "소비일자를 입력해 주세요.",
@@ -108,12 +176,59 @@ const routeCases = [
     error: "일자를 확인해 주세요.",
   },
   {
-    name: "PATCH /api/electric-readings/:id validates meter body",
+    name: "POST /api/electric-readings rejects malformed JSON",
+    method: "POST",
+    path: "/api/electric-readings",
+    raw: "{broken",
+    status: 400,
+    error: "요청 형식을 확인해 주세요.",
+  },
+  {
+    name: "POST /api/electric-readings rejects non-string meter value",
+    method: "POST",
+    path: "/api/electric-readings",
+    json: { readingDate: "2026-07-11", meterValue: 1200, vndToKrw: "0.0056" },
+    status: 400,
+    error: "계량기 수치는 0 이상의 숫자이며 소수점 둘째 자리까지만 입력할 수 있습니다.",
+  },
+  {
+    name: "PATCH /api/electric-readings/:id validates id",
     method: "PATCH",
     path: "/api/electric-readings/route-smoke-id",
     json: {},
     status: 400,
+    error: "전기 기록 식별자를 확인해 주세요.",
+  },
+  {
+    name: "DELETE /api/electric-readings/:id validates id",
+    method: "DELETE",
+    path: "/api/electric-readings/route-smoke-id",
+    status: 400,
+    error: "전기 기록 식별자를 확인해 주세요.",
+  },
+  {
+    name: "PATCH /api/electric-readings/:id rejects malformed JSON",
+    method: "PATCH",
+    path: `/api/electric-readings/${SMOKE_UUID}`,
+    raw: "{broken",
+    status: 400,
+    error: "요청 형식을 확인해 주세요.",
+  },
+  {
+    name: "PATCH /api/electric-readings/:id validates meter body",
+    method: "PATCH",
+    path: `/api/electric-readings/${SMOKE_UUID}`,
+    json: {},
+    status: 400,
     error: "계량기 수치는 0 이상의 숫자이며 소수점 둘째 자리까지만 입력할 수 있습니다.",
+  },
+  {
+    name: "PATCH /api/settings rejects a non-object body",
+    method: "PATCH",
+    path: "/api/settings",
+    json: null,
+    status: 400,
+    error: "통화 설정 형식을 확인해 주세요.",
   },
 ];
 
@@ -178,6 +293,11 @@ async function assertRouteCase(routeCase) {
   if ("json" in routeCase) {
     init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(routeCase.json);
+  }
+
+  if ("raw" in routeCase) {
+    init.headers["Content-Type"] = "application/json";
+    init.body = routeCase.raw;
   }
 
   if (routeCase.form) {

@@ -5,8 +5,7 @@ import {
   type OfflineTransactionDraft,
   type TransactionDraft,
 } from "@/types/transactions";
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { isIsoDate, isUuid, validateMemo } from "@/lib/validation/input";
 
 export function validateOfflineTransactionDraft(body: Partial<OfflineTransactionDraft>) {
   if (!body.clientTransactionId || !isClientTransactionId(body.clientTransactionId)) {
@@ -29,15 +28,17 @@ export function validateOfflineTransactionDraft(body: Partial<OfflineTransaction
     return "입력 금액을 확인해 주세요.";
   }
 
-  if (body.memo !== null && body.memo !== undefined && typeof body.memo !== "string") {
-    return "메모 형식을 확인해 주세요.";
+  const memoError = validateMemo(body.memo);
+
+  if (memoError) {
+    return memoError;
   }
 
   return null;
 }
 
 export function isClientTransactionId(value: string) {
-  return UUID_PATTERN.test(value);
+  return isUuid(value);
 }
 
 export function convertOfflineTransactionDraft(
@@ -69,15 +70,4 @@ function isPositiveCurrencyAmount(value: string, currency: string) {
   const digits = getCurrencyFractionDigits(currency);
   const pattern = digits > 0 ? new RegExp(`^\\d{1,18}(?:\\.\\d{1,${digits}})?$`) : /^\d{1,18}$/;
   return pattern.test(value) && Number(value) > 0;
-}
-
-function isIsoDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }

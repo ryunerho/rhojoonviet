@@ -2,14 +2,19 @@ import { badRequest, internalServerError, jsonCreated, serviceUnavailable } from
 import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
 import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
-import { isClientTransactionId } from "@/lib/transactions/offline-sync";
+import { isIsoDate, isUuid, readJsonObject, validateMemo } from "@/lib/validation/input";
 import { SPENDING_CATEGORIES, type TransactionDraft } from "@/types/transactions";
 
 const TRANSACTION_SELECT =
   "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, input_to_krw, vnd_to_krw, exchange_rate_status, memo, created_at, updated_at";
 
 export async function POST(request: Request) {
-  const body = (await request.json()) as Partial<TransactionDraft>;
+  const body = await readJsonObject<TransactionDraft>(request);
+
+  if (!body) {
+    return badRequest("요청 형식을 확인해 주세요.");
+  }
+
   const validationError = validateTransactionDraft(body);
 
   if (validationError) {
@@ -64,7 +69,7 @@ export async function POST(request: Request) {
 }
 
 function validateTransactionDraft(body: Partial<TransactionDraft>) {
-  if (body.clientTransactionId && !isClientTransactionId(body.clientTransactionId)) {
+  if (body.clientTransactionId && !isUuid(body.clientTransactionId)) {
     return "소비 내역 식별자를 확인해 주세요.";
   }
 
@@ -117,8 +122,10 @@ function validateTransactionDraft(body: Partial<TransactionDraft>) {
     return consistencyError;
   }
 
-  if (body.memo !== null && body.memo !== undefined && typeof body.memo !== "string") {
-    return "메모 형식을 확인해 주세요.";
+  const memoError = validateMemo(body.memo);
+
+  if (memoError) {
+    return memoError;
   }
 
   return null;
@@ -132,15 +139,4 @@ function isPositiveCurrencyAmount(value: string, currency: string) {
   const digits = getCurrencyFractionDigits(currency);
   const pattern = digits > 0 ? new RegExp(`^\\d{1,18}(?:\\.\\d{1,${digits}})?$`) : /^\d{1,18}$/;
   return pattern.test(value) && Number(value) > 0;
-}
-
-function isIsoDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }

@@ -6,6 +6,7 @@ import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amount
 import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 import type { DbExcelRowError, DbExcelScope } from "@/types/db-excel";
+import { isIsoDate, validateMemo } from "@/lib/validation/input";
 
 export const TRANSACTION_EXCEL_COLUMNS = [
   "spent_date",
@@ -349,6 +350,9 @@ function parseTransactionRow(
     });
   }
 
+  const memoError = validateMemo(memo);
+  if (memoError) errors.push({ row: rowNumber, column: "memo", message: memoError });
+
   if (exchangeRateStatus !== "정상" && exchangeRateStatus !== "이상") {
     errors.push({
       row: rowNumber,
@@ -542,17 +546,6 @@ function normalizePositiveDecimalString(value: string) {
   }
 
   return normalizedFraction ? `${normalizedInteger}.${normalizedFraction}` : normalizedInteger;
-}
-
-function isIsoDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 function formatDate(year: number, month: number, day: number) {

@@ -7,6 +7,7 @@ import {
   type ElectricReadingRow,
 } from "@/lib/electric/calculations";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { isUuid, readJsonObject } from "@/lib/validation/input";
 import type { ElectricReadingsResponse } from "@/types/electric";
 
 type RouteContext = {
@@ -14,6 +15,8 @@ type RouteContext = {
     id: string;
   }>;
 };
+
+const INVALID_ID_MESSAGE = "전기 기록 식별자를 확인해 주세요.";
 
 type UpdateElectricReadingBody = {
   meterValue?: string;
@@ -24,8 +27,18 @@ const ELECTRIC_SELECT =
 
 export async function PATCH(request: Request, context: RouteContext) {
   const { id } = await context.params;
-  const body = (await request.json()) as UpdateElectricReadingBody;
-  const meterValue = body.meterValue ? normalizeMeterValue(body.meterValue) : null;
+
+  if (!isUuid(id)) {
+    return badRequest(INVALID_ID_MESSAGE);
+  }
+
+  const body = await readJsonObject<UpdateElectricReadingBody>(request);
+
+  if (!body) {
+    return badRequest("요청 형식을 확인해 주세요.");
+  }
+
+  const meterValue = typeof body.meterValue === "string" ? normalizeMeterValue(body.meterValue) : null;
 
   if (!meterValue) {
     return badRequest("계량기 수치는 0 이상의 숫자이며 소수점 둘째 자리까지만 입력할 수 있습니다.");
@@ -90,6 +103,10 @@ export async function PATCH(request: Request, context: RouteContext) {
 
 export async function DELETE(_request: Request, context: RouteContext) {
   const { id } = await context.params;
+
+  if (!isUuid(id)) {
+    return badRequest(INVALID_ID_MESSAGE);
+  }
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {

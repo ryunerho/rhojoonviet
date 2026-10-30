@@ -11,6 +11,7 @@ import {
   recordLoginFailure,
 } from "@/lib/auth/login-rate-limit";
 import { passwordsMatch } from "@/lib/auth/password";
+import { readJsonObject } from "@/lib/validation/input";
 
 type LoginRequest = {
   password?: string;
@@ -42,11 +43,9 @@ export async function POST(request: Request) {
     return response;
   }
 
-  let body: LoginRequest;
+  const body = await readJsonObject<LoginRequest>(request);
 
-  try {
-    body = (await request.json()) as LoginRequest;
-  } catch {
+  if (!body) {
     recordLoginFailure(clientKey);
     await waitForMinimumResponseTime(startedAt);
     return badRequest("요청 형식을 확인해 주세요.");

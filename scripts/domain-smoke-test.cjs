@@ -237,6 +237,53 @@ test("offline transaction sync validates IDs and applies the sync-time rate", ()
   });
 });
 
+test("shared input validators check dates, IDs, memo length and JSON bodies", async () => {
+  const { isIsoDate, isUuid, readJsonObject, validateMemo } = requireProject("lib/validation/input.ts");
+  const { MEMO_MAX_LENGTH } = requireProject("types/transactions.ts");
+
+  assert.equal(isIsoDate("2026-02-28"), true);
+  assert.equal(isIsoDate("2028-02-29"), true);
+  assert.equal(isIsoDate("2026-02-29"), false);
+  assert.equal(isIsoDate("2026-13-01"), false);
+  assert.equal(isIsoDate("2026-1-01"), false);
+  assert.equal(isIsoDate(20260101), false);
+  assert.equal(isIsoDate(null), false);
+
+  assert.equal(isUuid("2e5c5470-a194-4a70-98cf-9a38d253c2c3"), true);
+  assert.equal(isUuid("2E5C5470-A194-4A70-98CF-9A38D253C2C3"), true);
+  assert.equal(isUuid("route-smoke-id"), false);
+  assert.equal(isUuid("2e5c5470-a194-4a70-98cf-9a38d253c2c3 "), false);
+  assert.equal(isUuid(undefined), false);
+
+  assert.equal(validateMemo(null), null);
+  assert.equal(validateMemo(undefined), null);
+  assert.equal(validateMemo(""), null);
+  assert.equal(validateMemo("가".repeat(MEMO_MAX_LENGTH)), null);
+  assert.equal(validateMemo("가".repeat(MEMO_MAX_LENGTH + 1)), `메모는 ${MEMO_MAX_LENGTH}자까지 입력할 수 있습니다.`);
+  assert.equal(validateMemo(123), "메모 형식을 확인해 주세요.");
+
+  const jsonRequest = (body) => new Request("http://local.test", { method: "POST", body });
+  assert.deepEqual(await readJsonObject(jsonRequest('{"memo":"점심"}')), { memo: "점심" });
+  assert.equal(await readJsonObject(jsonRequest("{broken")), null);
+  assert.equal(await readJsonObject(jsonRequest("")), null);
+  assert.equal(await readJsonObject(jsonRequest("null")), null);
+  assert.equal(await readJsonObject(jsonRequest("[]")), null);
+  assert.equal(await readJsonObject(jsonRequest("42")), null);
+
+  const { validateOfflineTransactionDraft } = requireProject("lib/transactions/offline-sync.ts");
+  assert.equal(
+    validateOfflineTransactionDraft({
+      clientTransactionId: "2e5c5470-a194-4a70-98cf-9a38d253c2c3",
+      spentDate: "2026-07-11",
+      category: "식비",
+      inputCurrency: "VND",
+      inputAmount: "100000",
+      memo: "가".repeat(MEMO_MAX_LENGTH + 1),
+    }),
+    `메모는 ${MEMO_MAX_LENGTH}자까지 입력할 수 있습니다.`,
+  );
+});
+
 test("exchange gain/loss helpers format rate and KRW delta", () => {
   const {
     calculateExchangeGainLoss,
