@@ -603,3 +603,19 @@
   - `npm run verify:isolated` exit 0: lint, 도메인 57개, PWA 문법, build, 인증 설정, Origin 47개, route 25개.
   - 헤드리스 Edge(`qa/verify-keyboard-sheets.mjs`, 390×844, 가짜 `visualViewport` + 모의 키보드 300px) 17/17: 키보드가 없을 때 두 시트 위치·소비 입력 시트 높이(562px)가 이전과 같음, 키보드가 열리면 두 시트가 키보드 윗선(544px)에서 끝나고 저장 버튼(488~532px)·금액 칸·메모 칸이 보임, 키보드를 닫으면 원래 위치, GET이 아닌 `/api` 요청 0건.
 - 미실행: iPhone Safari·PWA 실기기 확인(사용자 QA). 헤드리스 결과는 iOS 키보드 높이 변화 시점·화면 이동 동작을 증명하지 않는다.
+- 배포(`8f3b74e`, `806ed89`): Quality CI run `41046335767` success, Vercel Production success·SHA 일치, 운영 smoke 5개 통과.
+- 사용자 실기기 화면(iPhone, 2026-10-30): 두 번 탭·길게 누르기 모두 저장/취소 버튼이 키보드 위에 보임.
+
+### Task 34: iPhone 키보드 ∨(다음 칸) 버튼 — 두 번 탭에서 꺼짐, 날짜 칸 건너뛰기 (2026-10-30)
+
+- 문제(사용자 실기기 화면): 소비 입력 시트를 두 번 탭으로 열면 키보드 위 ∨ 버튼이 꺼져 있고, 길게 누르기로 열면 켜져 있다. 켜진 ∨를 누르면 날짜 칸이 열린다. 원하는 동작은 금액 → 메모.
+- 원인(추정): 소비 입력 시트는 열린 뒤 180ms 동안 `pointer-events:none`이다(시트를 연 손가락의 뒤늦은 클릭 차단). 두 번 탭은 이 사이에 금액 칸 포커스가 들어가고, 길게 누르기는 손을 뗄 때(대개 180ms 뒤) 들어간다. iPhone은 포커스 순간에 다음 칸이 있는지를 정하는데, 이때 시트가 터치 불가라 다음 칸이 없다고 본 것으로 보인다. 실기기 확인 전이라 확정이 아니다.
+- 범위:
+  - 소비 입력 시트: `pointer-events:none` 대신 처음 180ms 동안 시트 안의 `mousedown`·`click`을 캡처 단계에서 막는다(차단 목적은 같음).
+  - 소비 입력·수정 시트: 날짜 칸 `tabIndex={-1}`. iPhone의 ∨·∧와 Tab 순차 이동에서 빠지고, 탭하면 그대로 열린다. 금액 칸 Tab → 메모는 기존 동작(`focusMemoOnTab`).
+- 완료 기준: `npm run verify:isolated` 통과, 헤드리스 확인 통과, iPhone에서 두 번 탭·길게 누르기 모두 ∨가 켜지고 누르면 메모 칸으로 이동(사용자 QA).
+- 검증:
+  - `npm run verify:isolated` exit 0: lint, 도메인 57개, PWA 문법, build, 인증 설정, Origin 47개, route 25개.
+  - 헤드리스 Edge(`qa/verify-keyboard-sheets.mjs`) 23/23: 두 번 탭 직후 시트 `pointer-events`가 `auto`이고 금액 칸 포커스, 180ms 안의 클릭은 무시됨, 두 시트 날짜 칸 `tabIndex=-1`, 마지막 카테고리에서 Tab → 메모, Task 33 키보드 위치 검사 유지, GET이 아닌 `/api` 요청 0건.
+- 미실행: iPhone ∨ 버튼 상태·이동 확인(사용자 QA). 헤드리스는 iOS 키보드 보조 막대를 재현하지 못한다.
+- 참고: 데스크톱 키보드로는 Tab으로 날짜 칸에 갈 수 없다(클릭으로는 가능). 모바일 우선 앱이라 수용.
