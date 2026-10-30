@@ -572,3 +572,12 @@
   - `npm run verify:isolated` exit 0: lint, 도메인 58개, PWA 문법, build, 인증 설정, Origin 47개, route 25개.
   - 헤드리스 Edge(`qa/verify-keyboard-debug-panel.mjs`) 22/22: 두 번 탭은 `open sheet in=dblclick`·`focus amount in=dblclick`이고 뒤이은 자동 포커스 없음, 길게 누르기는 누르는 동안 자동 포커스 없이 손을 뗄 때 `focusin` 후 `focus amount in=pointerup`, GET이 아닌 `/api` 요청 0건.
 - 미실행: iPhone 키보드·입력 확인(사용자 QA). 헤드리스 결과는 iOS 키보드 동작을 증명하지 않는다.
+- 4차 배포(`424a7fa`, `e6ff82e`): Quality CI run `41042755166` success, Vercel Production success, 운영 smoke 5개 통과.
+- 4차 사용자 QA(iPhone Safari·PWA, 2026-10-30): 두 번 탭·길게 누르기 모두 키보드가 뜨고 금액 칸에 바로 입력됨. **Task 32 완료.**
+
+### Task 32 마무리: 임시 키보드 진단 도구 제거 (2026-10-30, 로컬 구현·검증)
+
+- 범위: `lib/client/keyboard-debug.ts`, `components/ui/keyboard-debug-panel.tsx`, 설정 탭 "키보드 진단 (임시)" 항목, `app-shell.tsx`의 패널, `calendar-view.tsx`·`use-modal-dialog-focus.ts`·`keyboard-proxy.ts`의 기록 호출, 진단 도메인 테스트 1개 제거. 4차 포커스 수정은 그대로 둔다.
+- 완료 기준: `npm run verify:isolated` 통과, 진단 관련 참조 0건, 설정 탭·앱 화면 틀이 패널 추가 전(`d2f4eac`)과 같음.
+- 검증: `npm run verify:isolated` exit 0: lint, 도메인 57개, PWA 문법, build, 인증 설정, Origin 47개, route 25개. `app-shell.tsx`·`database-view.tsx`는 `d2f4eac`와 차이 없음.
+- 참고: 진단을 켰던 기기에는 localStorage `rhojoonviet.kbdebug` 값이 남지만 읽는 코드가 없어 영향이 없다.
