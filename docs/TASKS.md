@@ -405,3 +405,36 @@
 - Vercel production `rhojoonviet-8latys1yw` Ready(30초). GitHub deployment SHA도 `8494c70`과 일치한다. `vercel.json`은 변경하지 않아 함수 리전은 `sin1` 그대로다.
 - 운영 읽기 전용 smoke: `/login` 200, 비인증 `/` → 307, `/api/transactions` 401, `manifest.webmanifest` 200, `sw.js` 200. `/login` TTFB 0.60초.
 - 운영 DB·스키마·권한·의존성·환경변수는 변경하지 않았다. 남은 미검증: 실제 iPhone/Safari·설치형 PWA에서의 터치 크기(29px) 체감.
+
+### Task 25: Next.js 16.4.3 보안 업그레이드 (2026-10-30, 로컬 구현·검증)
+
+- 배경: 2026-10-22 공개된 Next.js 권고 3건(GHSA-2464-fhr4-w9xw, GHSA-p3m5-59mp-jv5r, GHSA-673q-mjm6-r5xr)이 `next@16.3.8`에 해당해 main CI(run `40992977423`)가 `npm audit --omit=dev`에서 실패했다. 앱 코드는 `next/image`·Server Actions·`"use cache"`를 쓰지 않아 실제 노출은 작았지만, 품질 게이트가 계속 실패하는 상태를 해소한다.
+- 범위: `next`와 `eslint-config-next`를 `16.3.8` → `16.4.3`(정확한 버전 고정)으로 올리고 `package-lock.json`을 갱신한다. 앱 코드·설정은 변경하지 않는다.
+- 완료 기준: `npm run verify:isolated` 통과, `npm audit --omit=dev` 0건.
+- 검증: `npm run verify:isolated` 통과(lint, 도메인 54개, PWA 문법, Next.js 16.4.3 build, 인증 설정, Origin 47개, route 11개). `npm audit --omit=dev` 0건.
+- 참고: 전체 `npm audit`에는 개발 의존성 `zod@4.4.3`(eslint-config-next → eslint-plugin-react-hooks 경유) high 1건이 남는다. 운영 번들에 포함되지 않고 CI 게이트(`--omit=dev`) 대상이 아니므로 이번 범위에서 제외했다.
+- 미실행: commit/push·운영 배포, 실제 iPhone/Safari·설치형 PWA 확인. 운영 DB·스키마·권한·환경변수는 변경하지 않았다.
+
+### Task 26: 소비 입력·확인 UX 개선 U2~U8 (2026-10-30, 로컬 구현·검증)
+
+- 사용자 승인 범위: 2026-10-30 UX 제안 U2~U8. U1(소비 추가 버튼)은 설명 후 별도 확인 대상이라 제외했다.
+- U2 카테고리 칩: 입력·수정 시트의 카테고리 드롭다운을 6개 칩(`components/ui/category-chips.tsx`, `aria-pressed`)으로 바꿨다. 한 줄 배치라 시트 높이는 그대로이고, 390px 폭에서 칩 최소 폭 54.7px.
+- U3 금액 칸 자동 포커스: 소비 입력 시트를 열면 닫기 버튼 대신 금액 칸에 포커스를 둔다(`useModalDialogFocus`에 포커스 대상 타입 인자 추가). iPhone Safari는 사용자 탭 밖의 포커스로 키보드를 띄우지 않을 수 있어 실기기 확인이 필요하다.
+- U4 글자 크기: 달력 일별 금액 9→10px, `오늘` 배지 8→10px. 달력 칸 폭(390px 기준 약 41px) 때문에 금액은 10px로 제한했다. 하단 탭 이름·월 선택칸은 아래 "발견 사항" 때문에 클래스 변경이 효과가 없어 되돌렸다.
+- U5 날짜 표기: `lib/calendar/date.ts`에 `formatDateLabel`(예: `10월 30일 (금)`, 다른 해는 연도 표시, 잘못된 값은 원문)을 추가하고 입력·수정 시트 제목, 달력 선택 날짜, 삭제 확인에 적용했다.
+- U6 삭제 확인: 거래·전기 기록 삭제의 `window.confirm`을 앱 안 확인창(`components/ui/confirm-dialog.tsx`, `role="alertdialog"`)으로 바꿨다. 날짜·카테고리·금액·메모(전기는 날짜·계량기 값)를 보여주고 기본 포커스는 `취소`다. hard delete 정책(D-024)은 그대로다.
+- U7 설정 탭: `메모 검색` 섹션을 Excel 다운로드/업로드 위로 옮겼다. 탭 구조·기능은 변경하지 않았다.
+- U8 메모 상한: `MEMO_MAX_LENGTH = 200`(`types/transactions.ts`)을 입력·수정 시트에 `maxLength`와 글자 수 표시로 적용했다(`components/ui/memo-field.tsx`). 2026-10-19 백업 기준 기존 메모 1,165건 중 최장 26자라 기존 데이터에 영향이 없다. 서버 측 상한은 별도 작업(리뷰 S06)으로 남긴다.
+- 발견 사항(미수정): `app/globals.css`의 `button, input, select, textarea { font: inherit; }`가 Tailwind 계층(@layer) 밖에 있어 모든 버튼·입력칸의 글자 크기·굵기 클래스(`text-sm`, `font-semibold` 등)를 덮어쓴다. 실제로 버튼은 모두 16px·보통 굵기로 표시된다(브라우저 계산값 확인). 고치면 앱 전체 버튼 모양이 바뀌므로 사용자 확인 후 별도 작업으로 다룬다.
+- 검증: `npm run lint` 0문제, `npx tsc --noEmit` 통과, `npm run verify:isolated` 통과(도메인 테스트 55개 — `formatDateLabel` 테스트 추가). 로컬 dev + 헤드리스 Edge(390×844) 자동 확인 16개 항목 통과: 달력 금액 10px·잘림 0건, 시트 제목 형식, 금액 칸 포커스, 칩 6개 한 줄·탭 1번 변경, 메모 200자·`0/200`, 삭제 확인창 내용·기본 포커스·취소 시 시트 유지, 설정 탭 순서. 확인 스크립트는 GET이 아닌 `/api` 요청을 브라우저 단계에서 모두 차단했고 차단 0건(운영 DB 쓰기 없음).
+- 미실행: 실제 iPhone/Safari·설치형 PWA·VoiceOver 확인, 전기 탭 삭제 확인창의 브라우저 확인(코드·타입 검증만), commit/push·운영 배포.
+- 후속(2026-10-30): `next dev`가 AGENTS.md에 안내 블록을 자동으로 넣지 않도록 `next.config.ts`에 `agentRules: false`를 추가했다(사용자 승인). `npm run dev` 실행 후 AGENTS.md 변경 없음을 확인했다.
+
+### Task 27: 버튼·입력칸 글자 크기 클래스 적용 (2026-10-30, 로컬 구현·검증)
+
+- 배경: Task 26 발견 사항. `app/globals.css`의 `button, input, select, textarea { font: inherit; }`가 Tailwind 계층 밖에 있어 모든 버튼·입력칸이 16px·보통 굵기로 표시됐다.
+- 범위: 해당 규칙을 `@layer base` 안으로 옮겨 Tailwind 클래스가 우선하게 한다. 사용자 승인에 따라 하단 탭 이름은 설계값 10px 대신 11px로 키운다(`components/tabs/bottom-tab-nav.tsx`).
+- 완료 기준: 버튼 계산 글자 크기가 클래스 값과 일치, `npm run verify:isolated` 통과.
+- 검증: 로컬 dev + 헤드리스 Edge(390×844)로 달력·입력 시트·분석·계산·전기·설정 6개 화면 수정 전후 스크린샷을 비교했다(사용자 확인). 하단 탭 이름 계산값 16px → 10px(이후 11px로 변경). GET이 아닌 `/api` 요청 차단 0건. `npm run verify:isolated` 통과.
+- 발견 사항(미수정): 전기 탭은 환율 도착 전 `ratesToKrw[currency] ?? "1"`(`components/electric/electric-view.tsx`)로 계산해 잠깐 KRW 금액을 VND로 표시한다(스크린샷에서 1,436,908 VND 대신 74,543 VND). 저장 데이터는 영향 없음. 다음 작업 후보.
+- 미실행: 실제 iPhone/Safari·설치형 PWA 확인.
