@@ -8,6 +8,7 @@ import { ActionButton } from "@/components/ui/action-button";
 import { CategoryChips } from "@/components/ui/category-chips";
 import { MemoField } from "@/components/ui/memo-field";
 import { StatusMessage } from "@/components/ui/status-message";
+import { useDateFieldSkip } from "@/components/ui/use-date-field-skip";
 import { keepFocusedFieldVisible, useKeepFocusedFieldVisible } from "@/components/ui/use-keep-focused-field-visible";
 import { useKeyboardViewport } from "@/components/ui/use-keyboard-viewport";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
@@ -69,6 +70,8 @@ export function CalendarQuickAddSheet({
     onClose,
   });
 
+  // iPhone 키보드의 ∨·∧로 이동할 때 날짜 칸은 건너뛴다(금액 ↔ 메모). 날짜 칸을 직접 누르면 그대로 열린다.
+  const dateFieldSkip = useDateFieldSkip(initialFocusRef, memoRef);
   useKeepFocusedFieldVisible(scrollBodyRef);
   const { keyboardOpen, overlayStyle } = useKeyboardViewport();
 
@@ -174,8 +177,7 @@ export function CalendarQuickAddSheet({
             <span id={`${fieldId}-date-label`} className="mb-1 block text-xs font-semibold text-slate-600">소비일자</span>
             <input
               type="date"
-              // iPhone 키보드의 ∨(다음 칸)가 날짜 칸을 건너뛰고 금액 → 메모로 가게 순차 이동에서 뺀다. 탭하면 그대로 열린다.
-              tabIndex={-1}
+              {...dateFieldSkip}
               value={spentDate}
               aria-labelledby={`${fieldId}-date-label`}
               aria-invalid={Boolean(errors.spentDate)}
