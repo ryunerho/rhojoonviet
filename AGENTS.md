@@ -1,5 +1,11 @@
 # AGENTS.md
 
+## 인수인계서 위치 (항상 적용)
+
+- 현재 인수인계서는 **`docs/NEXT_STEPS.md`** 하나다 (로컬 전용, 커밋 금지).
+- 사용자가 "인수인계서 읽어"라고 하면 이 파일을 먼저 읽고 다음 작업을 정리해서 답한다. `HANDOFF-CLAUDE-CODE.md`, `docs/HANDOFF*.md`는 과거 기록이므로 현재 상태 판단에 쓰지 않는다.
+- 새 인수인계서를 요청받으면 `docs/NEXT_STEPS.md`를 덮어쓴다.
+
 ## 새 컴퓨터 재개 안내 (2026-10-02)
 
 GitHub clone에서 재개할 때는 `docs/RECOVERY.md`와 `docs/OPERATIONS.md`를 함께 읽는다. 아래 현재 PC의 절대경로는 이 PC의 작업 위치이며 새 PC에서는 실제 Git checkout 루트를 확인한다. 날짜별 인수인계·승인 기록은 당시 상태로 보존하고 현재 요청 및 이미 승인된 구체적 범위를 확인한다.
