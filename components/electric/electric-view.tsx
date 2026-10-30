@@ -88,16 +88,14 @@ export function ElectricView() {
   const summary = data?.summary;
   const readings = data?.readings ?? [];
   const displayedReadings = [...readings].sort((a, b) => b.readingDate.localeCompare(a.readingDate));
-  const displayedTotalAmount = summary ? convertKrwToCurrency(
-    summary.totalAmountKrw,
-    currency,
-    ratesToKrw[currency] ?? "1",
-  ) || summary.totalAmountKrw : "0";
-  const displayedAverageAmount = summary ? convertKrwToCurrency(
-    summary.averageDailyAmountKrw,
-    currency,
-    ratesToKrw[currency] ?? "1",
-  ) || summary.averageDailyAmountKrw : "0";
+  // 환율이 오기 전에는 KRW 금액을 다른 통화 이름으로 보여주지 않도록 "—"를 표시한다.
+  const displayRateToKrw = currency === "KRW" ? "1" : ratesToKrw[currency];
+  const formatKrwForDisplay = (amountKrw: string) => {
+    const converted = displayRateToKrw ? convertKrwToCurrency(amountKrw, currency, displayRateToKrw) : "";
+    return converted ? formatAmount(converted, currency) : "—";
+  };
+  const displayedTotalAmount = summary ? formatKrwForDisplay(summary.totalAmountKrw) : formatAmount("0", currency);
+  const displayedAverageAmount = summary ? formatKrwForDisplay(summary.averageDailyAmountKrw) : formatAmount("0", currency);
   const storedRateCurrency = summary?.electricityRateCurrency ?? "VND";
   const storedRateToKrw = summary?.electricityRateToKrw ?? ratesToKrw[storedRateCurrency];
   const storedRateAmount = summary?.electricityRateAmount ?? "4400";
@@ -426,8 +424,8 @@ export function ElectricView() {
 
         <div className="grid grid-cols-[minmax(0,0.7fr)_minmax(0,1.45fr)_minmax(0,0.95fr)] gap-2">
           <Metric label="총 사용량" value={formatMeterDisplay(summary?.totalUsage) || "0"} suffix="kWh" />
-          <Metric label="사용금액" value={formatAmount(displayedTotalAmount, currency)} />
-          <Metric label="일평균" value={formatAmount(displayedAverageAmount, currency)} />
+          <Metric label="사용금액" value={displayedTotalAmount} />
+          <Metric label="일평균" value={displayedAverageAmount} />
         </div>
 
         <div className="flex items-center gap-2 overflow-hidden rounded-md bg-slate-50 px-2 py-2 text-[10px] font-medium leading-4 text-slate-600">
@@ -487,13 +485,13 @@ export function ElectricView() {
                       <div className="rounded-md bg-slate-50 px-2 py-2">
                         <p className="text-slate-500">일평균금액</p>
                         <p className="mt-1 font-semibold text-slate-950">
-                          {formatAmount(convertKrwToCurrency(reading.dailyAmountKrw, currency, ratesToKrw[currency] ?? "1"), currency)}
+                          {formatKrwForDisplay(reading.dailyAmountKrw)}
                         </p>
                       </div>
                       <div className="rounded-md bg-slate-50 px-2 py-2">
                         <p className="text-slate-500">누적금액</p>
                         <p className="mt-1 font-semibold text-slate-950">
-                          {formatAmount(convertKrwToCurrency(reading.cumulativeAmountKrw, currency, ratesToKrw[currency] ?? "1"), currency)}
+                          {formatKrwForDisplay(reading.cumulativeAmountKrw)}
                         </p>
                       </div>
                     </div>
