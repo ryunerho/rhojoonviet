@@ -630,3 +630,21 @@
   - `npm run verify:isolated` exit 0: lint, 도메인 57개, PWA 문법, build, 인증 설정, Origin 47개, route 25개.
   - 헤드리스 Edge(`qa/verify-keyboard-sheets.mjs`, 포커스 에뮬레이션 추가) 28/28: 두 시트 모두 금액 → (손가락 없이) 날짜 포커스 → 메모, 메모 → 날짜 포커스 → 금액, `pointerdown` 후 날짜 포커스는 날짜에 머묾, 날짜 칸 `tabIndex` 0, Task 33·34 1차 검사 유지, GET이 아닌 `/api` 요청 0건.
 - 미실행: iPhone에서 ∨ → 메모 이동, ∧ → 금액 이동, 넘긴 칸에 바로 입력되는지(사용자 QA). iPhone이 날짜 선택기를 잠깐 띄웠다 닫는 깜빡임이 있을 수 있다.
+- 2차 배포(`5d21bbd`, `a5df313`): Quality CI run `41050728191` success, Vercel Production success·SHA 일치, 운영 smoke 5개 통과.
+- 2차 사용자 QA(iPhone Safari·PWA, 2026-10-30): 금액에서 ∨ → 메모 이동, 메모에 바로 입력, 메모에서 ∧ → 금액 이동 모두 정상. **Task 33·34 완료.**
+
+### Task 35: npm audit 취약점 확인·조치 (2026-11-02)
+
+- 범위: `npm audit`이 보고한 24개(high 1, moderate 23)의 원인 확인. 운영에 영향이 없는 범위에서 고칠 수 있는 것만 고친다. `package.json`은 바꾸지 않는다.
+- 완료 기준: high 0건, `npm run verify:isolated` 통과, 남은 항목은 운영 영향 근거와 함께 기록.
+- 원인(실제 취약점은 2개, 나머지 22개는 이 둘에 의존해서 함께 표시된 것):
+  - zod `<4.6.6` (high, GHSA-mrhx-c7xc-m3w5, 큰 컬렉션 검증 시 메모리 고갈): eslint-plugin-react-hooks(개발 전용)만 사용. 앱 코드·운영 번들에는 없음.
+  - minimatch `<11.0.1` (moderate, GHSA-g3hv-75wg-m249, 공격자가 glob 패턴을 정할 수 있을 때의 DoS): eslint 계열(개발 전용)과 exceljs → archiver/glob/readdir-glob/rimraf(운영). exceljs는 archiver의 `glob()`/`directory()`를 호출하지 않고, 앱이 사용자 입력을 glob 패턴으로 넘기는 곳도 없어 운영에서 공격 경로가 없음.
+- 조치: `npm update zod` → lockfile에서 zod 4.4.3 → 4.6.7만 변경(기존 범위 `^3.25.0 || ^4.0.0` 안).
+- 하지 않은 것과 이유:
+  - `npm audit fix`: zod 외에 typescript-eslint 8.59 → 8.72 등 개발 도구와 운영 의존성 rimraf 2.7.1 → 2.2.8(2014년 버전으로 다운그레이드)까지 바꿔서 되돌림.
+  - `npm audit fix --force`: exceljs 4.4.0 → 4.1.1 다운그레이드를 제안함. Excel 기능 회귀 위험이 더 큼.
+  - minimatch를 `overrides`로 11로 올리기: glob 7·readdir-glob은 minimatch 3/5 API(기본 내보내기 함수)를 써서 11(이름 내보내기)로 바꾸면 깨짐.
+- 남은 위험: minimatch moderate 23건(표시 기준)은 exceljs·eslint-config-next 상위 버전이 의존성을 바꿀 때까지 남는다.
+- 검증: `npm run verify:isolated` exit 0(lint, 도메인, PWA 문법, build, 인증 설정, Origin, route 25개). 조치 후 `npm audit` high 0 / moderate 23, `npm audit --omit=dev` moderate 8(모두 minimatch 경유).
+- 미실행: 커밋·push(승인 대기).
