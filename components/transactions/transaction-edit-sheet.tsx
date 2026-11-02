@@ -14,7 +14,8 @@ import { keepFocusedFieldVisible, useKeepFocusedFieldVisible } from "@/component
 import { useKeyboardViewport } from "@/components/ui/use-keyboard-viewport";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
 import { formatDateLabel } from "@/lib/calendar/date";
-import { formatCurrencyInput, convertCurrencyToKrw, convertKrwToVnd, formatIntegerAmount } from "@/lib/fx/money";
+import { formatCurrencyInput, formatIntegerAmount } from "@/lib/fx/money";
+import { calculateTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { formatCurrencyAmount, getCurrencyFractionDigits, sanitizeCurrencyAmount } from "@/lib/fx/currency";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 import { focusMemoOnTab } from "@/lib/input/memo-navigation";
@@ -78,12 +79,7 @@ export function TransactionEditSheet({
     }
 
     try {
-      const amountKrw = convertCurrencyToKrw(form.inputAmount, transaction.inputCurrency, inputToKrw);
-
-      return {
-        amountVnd: amountKrw ? convertKrwToVnd(amountKrw, vndToKrw) : "",
-        amountKrw,
-      };
+      return calculateTransactionAmounts(form.inputAmount, transaction.inputCurrency, inputToKrw, vndToKrw);
     } catch {
       return { amountVnd: "", amountKrw: "" };
     }

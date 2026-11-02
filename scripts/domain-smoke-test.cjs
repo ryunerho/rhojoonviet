@@ -237,6 +237,44 @@ test("offline transaction sync validates IDs and applies the sync-time rate", ()
   });
 });
 
+test("VND transactions keep the typed VND amount and old rows stay editable", () => {
+  const { calculateTransactionAmounts, validateConvertedTransactionAmounts: validate } = requireProject("lib/fx/transaction-amounts.ts");
+  const rate = "0.05463";
+
+  // 새 VND 입력: amount_vnd는 입력값 그대로(KRW 왕복 시 98005가 됨).
+  assert.deepEqual(calculateTransactionAmounts("98000", "VND", rate, rate), { amountVnd: "98000", amountKrw: "5354" });
+  assert.deepEqual(calculateTransactionAmounts("0098000", "VND", rate, rate), { amountVnd: "98000", amountKrw: "5354" });
+  // 다른 통화는 KRW를 거쳐 VND를 계산한다.
+  assert.deepEqual(calculateTransactionAmounts("10.5", "USD", "1400", rate), { amountVnd: "269083", amountKrw: "14700" });
+  assert.deepEqual(calculateTransactionAmounts("", "VND", rate, rate), { amountVnd: "", amountKrw: "" });
+
+  const vnd = (amountVnd, amountKrw, inputToKrw) => validate({
+    amountVnd, amountKrw, inputCurrency: "VND", inputAmount: "98000", inputToKrw, vndToKrw: rate,
+  });
+  // 2026-10-14 이전 거래(input_to_krw 없음 → 수정 API가 vnd_to_krw로 채움, 또는 없음).
+  assert.equal(vnd("98000", "5354", rate), null);
+  assert.equal(vnd("98000", "5354", undefined), null);
+  // 2026-10-14~11-02 저장분(KRW 왕복값).
+  assert.equal(vnd("98005", "5354", rate), null);
+  // 틀린 값은 계속 거부한다.
+  assert.match(vnd("98007", "5354", rate), /예상 VND: 98000/);
+  assert.match(vnd("98000", "5355", rate), /예상 KRW: 5354/);
+
+  // 모든 옛 VND 금액이 수정 검사를 통과한다.
+  for (const r of ["0.05463", "0.0551", "0.05389"]) {
+    for (let amount = 1000; amount <= 500000; amount += 1000) {
+      const inputAmount = String(amount);
+      const amounts = calculateTransactionAmounts(inputAmount, "VND", r, r);
+      assert.equal(validate({ ...amounts, inputCurrency: "VND", inputAmount, inputToKrw: r, vndToKrw: r }), null);
+    }
+  }
+
+  // KRW·외화 거래 검사는 그대로다.
+  assert.equal(validate({ amountVnd: "269083", amountKrw: "14700", inputCurrency: "USD", inputAmount: "10.5", inputToKrw: "1400", vndToKrw: rate }), null);
+  assert.match(validate({ amountVnd: "269000", amountKrw: "14700", inputCurrency: "USD", inputAmount: "10.5", inputToKrw: "1400", vndToKrw: rate }), /예상 VND: 269083/);
+  assert.equal(validate({ amountVnd: "183050", amountKrw: "10000", inputCurrency: "KRW", inputAmount: "10000", inputToKrw: "1", vndToKrw: rate }), null);
+});
+
 test("shared input validators check dates, IDs, memo length and JSON bodies", async () => {
   const { isIsoDate, isUuid, readJsonObject, validateMemo } = requireProject("lib/validation/input.ts");
   const { MEMO_MAX_LENGTH } = requireProject("types/transactions.ts");

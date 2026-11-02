@@ -1,5 +1,5 @@
 import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
-import { convertCurrencyToKrw, convertKrwToVnd } from "@/lib/fx/money";
+import { calculateTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import {
   SPENDING_CATEGORIES,
   type OfflineTransactionDraft,
@@ -49,8 +49,7 @@ export function convertOfflineTransactionDraft(
 ): TransactionDraft {
   const inputToKrw = ratesToKrw[body.inputCurrency];
   if (!inputToKrw) throw new Error("입력 통화의 환율을 사용할 수 없습니다.");
-  const amountKrw = convertCurrencyToKrw(body.inputAmount, body.inputCurrency, inputToKrw);
-  const amountVnd = convertKrwToVnd(amountKrw, vndToKrw);
+  const { amountKrw, amountVnd } = calculateTransactionAmounts(body.inputAmount, body.inputCurrency, inputToKrw, vndToKrw);
 
   return {
     spentDate: body.spentDate,

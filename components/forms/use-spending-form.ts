@@ -7,9 +7,9 @@ import { usePwa } from "@/components/pwa/pwa-provider";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { formatCurrencyToKrwRate } from "@/lib/fx/exchange-rate-display";
 import { sanitizeCurrencyAmount } from "@/lib/fx/currency";
+import { calculateTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import {
   convertCurrencyToKrw,
-  convertKrwToVnd,
   formatCurrencyInput,
   formatIntegerAmount,
 } from "@/lib/fx/money";
@@ -164,7 +164,7 @@ export function useSpendingForm({
       ...(clientTransactionId ? { clientTransactionId } : {}),
       spentDate,
       category,
-      amountVnd: convertKrwToVnd(amountKrw, quote.vndToKrw),
+      amountVnd: calculateTransactionAmounts(amountInput, selectedCurrency, inputToKrw, quote.vndToKrw).amountVnd,
       amountKrw,
       inputCurrency: selectedCurrency,
       inputAmount: amountInput,
