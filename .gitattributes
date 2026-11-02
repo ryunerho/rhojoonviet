@@ -1,0 +1,12 @@
+# 저장소의 텍스트 파일은 LF로 고정한다. Windows Git(core.autocrlf=true)이 CRLF로 바꾸지 않게 한다.
+* text=auto eol=lf
+
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.woff binary
+*.woff2 binary
+*.xlsx binary
