@@ -711,6 +711,24 @@
   - 백업: `C:\Users\ryune\Rhojoonviet\Backups` → `/home/ryunerho/projects/Backups`(권한 700). 파일 3,223개·폴더 442개, sha256 전부 일치 확인 후 Windows 쪽 삭제. 새 경로로 백업 1회 실행(`20261102T063114.234Z`, 거래 1,255·전기 87·환율 기록 1,524·설정 1행).
   - 문서: `CLAUDE.md`(작업 위치·백업 경로·Supabase CLI 로그인), `README.md`·`AGENTS.md`·`docs/OPERATIONS.md`에 현재 환경 절 추가, 예전 "현재" 절은 날짜 기록으로 표시. `docs/HANDOFF*.md`와 지난 TASKS 기록은 당시 기록이라 그대로 둔다.
   - Supabase CLI: WSL에 로그인이 없어(예전 로그인은 Windows 쪽에 있었던 것으로 보임) 사용자가 별도 WSL 터미널에서 `login` 실행(`!` 실행은 TTY가 없어 실패). 이후 `migration list` 로컬 10개·운영 10개 모두 일치(마지막 `20261030000000`), `db advisors --linked` 0건.
-- 미실행·남은 것: OneDrive 원본(`C:\Users\ryune\OneDrive\문서\ChatGPT\rhojoonviet`)은 건드리지 않았다. 백업이 WSL 디스크 한 곳에만 있으므로 클라우드 복사는 계속 보류 항목이다. 커밋·push 승인 대기.
+- 미실행·남은 것: OneDrive 원본(`C:\Users\ryune\OneDrive\문서\ChatGPT\rhojoonviet`)은 건드리지 않았다. 백업이 WSL 디스크 한 곳에만 있으나 클라우드 복사는 하지 않기로 결정(2026-11-02, 사용자 결정). 커밋·push 승인 대기.
 - 배포(`60fef90`): Quality CI run `41401276673` success, Vercel Production success·SHA 일치, 운영 smoke 5개 통과.
 - 후속(사용자 결정 "전부 삭제"): Windows `C:\Users\ryune\Rhojoonviet`에 남은 `qa/`(헤드리스 Edge QA 스크립트·스크린샷), `Analysis/`(아키텍처 가이드 PDF), `HANDOFF-CLAUDE-CODE.md`, `RESUME.md`, `CLEANUP.md`, `.workbuddy-ai/`를 지우고 폴더도 삭제했다. 지우기 전 저장소 코드·스크립트·CI·설정·`.env.local`에서 참조 0건 확인. `CLAUDE.md`의 `HANDOFF-CLAUDE-CODE.md` 경로 언급을 뺐다. 저장소 밖 QA 도구는 이제 없으므로, 화면 확인이 필요하면 저장소 안에 자동 테스트를 새로 만든다.
+
+### Task 40: 전기 기록 수정 때 일자도 바꾸기 (2026-11-02)
+
+- 배경: 지금 전기 기록 수정은 계량기 수치만 바꿀 수 있다. 날짜를 잘못 넣으면 삭제 후 다시 입력해야 한다.
+- 범위: 같은 달 안에서만 일자 변경을 허용한다. 다른 달로 옮기는 것은 제외한다. 두 달의 월 첫 입력값(기준값)이 함께 바뀌고 기록이 현재 화면 목록에서 사라지기 때문이다.
+  - `supabase/migrations/20261102000000_update_electric_reading_date.sql`: `update_electric_reading(uuid, numeric, date)` 추가. 같은 달 확인, 같은 날짜 기록 중복 거부, 이전·이후 기록 비교 시 자기 자신 제외. 기존 2인자 함수는 배포 순서 때문에 남긴다(정리는 나중에).
+  - `app/api/electric-readings/[id]/route.ts` PATCH: `readingDate`를 선택 입력으로 받는다. 없으면 기존 날짜를 쓴다.
+  - `components/electric/electric-view.tsx`: 수정 폼에 일자 입력(같은 달 min·max)을 추가한다.
+- 완료 기준: `npm run verify:isolated` 통과. 같은 달 밖 날짜와 중복 날짜가 400/409로 거부된다. 수정 DB 적용·운영 확인·커밋·push는 사용자 승인 후에만 한다.
+- 결과:
+  - migration `20261102000000_update_electric_reading_date.sql`: 3인자 함수 추가, 같은 달 아니면 `same month` 오류, 같은 날짜 기록 있으면 `already exists` 오류, 이전·이후 비교에서 자기 자신(`id <> p_id`) 제외, 권한은 service_role만.
+  - PATCH `/api/electric-readings/:id`: `readingDate` 선택 입력(생략하면 기존 날짜). 형식 오류 400, 다른 달 400, 같은 날짜 중복 409. 기존 2인자 함수는 그대로 둔다.
+  - 수정 폼: 일자 입력 추가(해당 달의 1일~말일만 선택되도록 min·max). 일자 비어 있으면 저장 불가.
+- 검증: `npm run verify:isolated` exit 0(lint, 도메인 57개, 인증 설정, Origin 47개, route 25개).
+- 운영 DB 적용(사용자 승인 후, 2026-11-02): `npx --yes supabase@2.113.0 db push --linked`로 `20261102000000` 적용. dry-run은 대기 migration 1개만 표시. `migration list` 로컬·운영 11개 일치. `db query`로 확인: 3인자 함수 존재, service_role 실행 가능, authenticated 실행 불가.
+- 권한 점검: `node scripts/supabase-access-smoke-test.mjs` 통과(익명 거부, service_role 검증 경로 도달). 이 스크립트는 기존 RPC 검증 경로만 본다. 새 3인자 함수의 실제 날짜 변경 경로는 확인하지 않았다.
+- 미실행: 로컬 DB가 없어 migration SQL은 실행하지 못했다(문법 검토만). 운영에서 실제 날짜 변경·중복 거부 확인, iPhone 실기기 확인. 앱 배포(push)는 별도 승인 대기. 다른 달로 옮기기는 하지 않는다(범위 밖).
+- 배포 순서: migration은 이미 운영에 적용됐다. 옛 코드도 2인자 함수를 쓰므로 적용만으로 현재 운영이 깨지지 않는다.

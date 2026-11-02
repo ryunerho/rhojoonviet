@@ -73,7 +73,7 @@ Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · V
 
 ## 6. 함정
 
-- **로컬 `npm run dev`는 운영 DB에 쓴다** (dev에서는 비밀번호 검사도 건너뜀). 테스트 데이터는 반드시 지운다. 큰 작업 전에는 `node scripts/backup-supabase.mjs ../Backups`로 덤프한다.
+- **로컬 `npm run dev`는 운영 DB에 쓴다** (dev에서는 비밀번호 검사도 건너뜀). 테스트 데이터는 반드시 지운다. 백업 여부는 묻지 않는다(사용자가 직접 관리).
 - `/api/settings`가 가장 느린 경로(0.45~3.3초). 여기에 동기 처리를 추가하지 않는다.
 - localStorage에 가계부 캐시가 남는다(`rhojoonviet.cache.v1:`). 캐시를 늘리면 `components/auth/logout-button.tsx`의 삭제 경로도 함께 고친다.
 - `next build`는 `.next`를 지운다. dev 서버와 동시에 돌리지 않는다.
