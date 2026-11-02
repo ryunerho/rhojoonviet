@@ -12,7 +12,6 @@ import { useMonthlyTransactions } from "@/components/transactions/use-monthly-tr
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage } from "@/components/ui/status-message";
-import { primeKeyboardProxy, releaseKeyboardProxy } from "@/lib/client/keyboard-proxy";
 import { addMonths, buildCalendarDays, formatDateLabel, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
 import {
   hasCalendarTouchMoved,
@@ -114,7 +113,6 @@ export function CalendarView() {
 
     if (quickAddOpenTimeoutRef.current) {
       window.clearTimeout(quickAddOpenTimeoutRef.current);
-      releaseKeyboardProxy();
     }
   }, []);
 
@@ -133,8 +131,6 @@ export function CalendarView() {
     if (quickAddOpenTimeoutRef.current) {
       window.clearTimeout(quickAddOpenTimeoutRef.current);
       quickAddOpenTimeoutRef.current = null;
-      // 열기로 예약했던 시트가 취소되면 미리 띄운 키보드도 닫는다.
-      releaseKeyboardProxy();
     }
   }
 
@@ -190,8 +186,7 @@ export function CalendarView() {
     if (isCalendarDoubleTap(lastTouchTapRef.current, date, timestamp)) {
       lastTouchTapRef.current = null;
       clearScheduledQuickAdd();
-      // 시트는 잠시 뒤에 열리므로 지금 탭 처리 안에서 키보드를 먼저 띄운다.
-      primeKeyboardProxy();
+      // iPhone은 곧 오는 dblclick에서 시트를 연다(openQuickAddWithFocus). 이 타이머는 dblclick이 없는 기기용 예비다.
       quickAddOpenTimeoutRef.current = window.setTimeout(() => {
         quickAddOpenTimeoutRef.current = null;
         openQuickAdd(date);

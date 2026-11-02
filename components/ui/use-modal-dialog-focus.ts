@@ -2,8 +2,6 @@
 
 import { useEffect, useRef } from "react";
 
-import { isKeyboardProxy, releaseKeyboardProxy } from "@/lib/client/keyboard-proxy";
-
 type UseModalDialogFocusOptions = {
   // false면 열릴 때 initialFocusRef에 포커스를 주지 않는다. 여는 쪽이 사용자 탭 처리 안에서 직접 준다.
   autoFocus?: boolean;
@@ -37,9 +35,7 @@ export function useModalDialogFocus<T extends HTMLElement = HTMLButtonElement>({
     const nativeScroll = document.querySelector('[data-refresh-mode="native-safari"]');
     const rootOverflow = document.documentElement.style.overflow;
     if (nativeScroll) document.documentElement.style.overflow = "hidden";
-    const previouslyFocused = document.activeElement instanceof HTMLElement && !isKeyboardProxy(document.activeElement)
-      ? document.activeElement
-      : null;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const frame = window.requestAnimationFrame(() => {
       const dialogElement = dialogRef.current;
       // 여는 쪽이 이미 대화상자 안에 포커스를 줬으면 다시 주지 않는다(iOS에서 입력 연결이 끊길 수 있다).
@@ -48,8 +44,6 @@ export function useModalDialogFocus<T extends HTMLElement = HTMLButtonElement>({
       if (autoFocusRef.current && !alreadyInside) {
         initialFocusRef.current?.focus({ preventScroll: true });
       }
-      // 탭 순간 키보드를 띄워 둔 임시 입력칸은 실제 입력칸으로 포커스를 넘긴 뒤 지운다.
-      releaseKeyboardProxy();
     });
     const dialog = dialogRef.current;
 
