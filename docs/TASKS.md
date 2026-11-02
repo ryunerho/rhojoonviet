@@ -694,3 +694,7 @@
 - 결과: 파일 1개 삭제, `calendar-view.tsx`(호출 3곳 제거, 예비 타이머 설명 주석으로 교체), `use-modal-dialog-focus.ts`(이전 포커스 계산 단순화, 해제 호출 제거), 도메인 테스트 1개 삭제. 소스·스크립트의 `keyboard-proxy` 참조 0건(지난 TASKS 기록 제외).
 - 검증: `npm run verify:isolated` exit 0: lint, 도메인 57개(58 → 57, 삭제한 테스트 1개), PWA 문법, build, 인증 설정, Origin 47개, route 25개.
 - 미실행: 헤드리스 터치 재현(iOS 키보드 동작을 증명하지 못해 생략), iPhone Safari·PWA 두 번 탭·길게 누르기 키보드 표시(배포 후 사용자 확인), 커밋·push(승인 대기).
+- 배포(`c3bd0a4` Task 37, `55b0ebd` Task 38, `1d4f1c0` docs): Quality CI run `41398258576` success, Vercel Production success·SHA 일치(`1d4f1c0`), 운영 smoke 5개 통과(`/login` 200, `/` 307, `/api/transactions` 401, `/manifest.webmanifest` 200, `/sw.js` 200).
+- 배포 후 확인(2026-11-02):
+  - Task 38: iPhone에서 두 번 탭·길게 누르기로 소비 입력 시트를 열 때 키보드가 정상으로 뜬다(사용자 확인).
+  - Task 37: Windows Git 2.55.0(`core.autocrlf=true`)으로 저장소 bundle을 Windows 임시 폴더에 clone해 비교했다. `main`(`.gitattributes` 있음)은 체크아웃 파일 CR 0줄, LF 줄을 추가한 `README.md`를 `git add`해도 경고 없음. `c3bd0a4~1`(없음)은 `package.json` CR 41줄, 같은 `git add`에서 "LF will be replaced by CRLF" 경고가 났다. 임시 폴더는 지웠다.
