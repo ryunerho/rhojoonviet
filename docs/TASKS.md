@@ -669,3 +669,28 @@
 - 결과: `lib/fx/transaction-amounts.ts`에 `calculateTransactionAmounts` 추가(VND 입력은 `amount_vnd`=입력값, 그 외는 KRW 경유). 검사 함수는 VND 입력이면 KRW만 환산 검사하고 `amount_vnd`는 입력값 또는 10-14~11-02 왕복값을 인정. 새 입력(`use-spending-form.ts`)·수정 시트(`transaction-edit-sheet.tsx`)·오프라인 동기화(`offline-sync.ts`)가 같은 함수를 사용. 엑셀 가져오기도 같은 검사 함수를 쓰므로 옛 VND 행이 같은 이유로 거부되지 않음. 과거 거래 재계산·DB 변경 없음.
 - 검증: `npm run verify:isolated` exit 0(lint, 도메인 58개 — 신규 "VND transactions keep the typed VND amount and old rows stay editable": 옛 거래·왕복값 거래 통과, 틀린 VND/KRW 거부, 환율 3종×500금액 전부 통과, USD·KRW 검사 유지 — PWA 문법, build, 인증 설정, Origin 47개, route 25개).
 - 미실행: 운영 DB에서 영향받는 옛 VND 거래 건수 조회, 운영에서 실제 옛 거래 수정 확인(배포 후), 커밋·push(승인 대기).
+- 배포(`9e3ad85`, `b14d78b`): Quality CI run `41394910717` success, Vercel Production success·SHA 일치(`b14d78b`), 운영 smoke 5개 통과.
+- 사용자 운영 확인(2026-11-02): 3~10월 과거 거래 수정이 정상 반영됨. 처음에 "알림은 뜨지만 반영 안 됨"으로 보고됐으나 재확인 결과 정상이었다. 같은 날 헤드리스 재현(모의 `/api`, 10월 옛 VND 거래 메모·금액 수정 → 새로고침 후 유지)에서도 월에 따른 차이를 찾지 못했다.
+- 위 확인으로 "운영에서 실제 옛 거래 수정 확인"은 완료. 영향받는 옛 VND 거래 건수 조회는 하지 않았다(수정이 정상이라 불필요).
+
+### 운영 DB 백업 (2026-11-02)
+
+- `node scripts/backup-supabase.mjs C:\Users\ryune\Rhojoonviet\Backups` → `20261102T060537.122Z`. transactions 1,255행, electric_meter_readings 87행, exchange_rate_logs 1,521행, app_settings 1행(10-30 백업 대비 거래 +34, 전기 +2, 환율 기록 +103).
+- 월초 자동 백업(작업 스케줄러 등록)은 하지 않기로 사용자가 결정했다. 큰 작업 전·7일 경과 시 수동 백업한다.
+
+### Task 37: `.gitattributes`로 줄바꿈 고정 (2026-11-02)
+
+- 배경: 커밋 때 "LF will be replaced by CRLF" 경고가 났다. 원인은 Windows Git의 시스템 설정(`C:/Program Files/Git/etc/gitconfig`의 `core.autocrlf=true`)이다. WSL 저장소 설정은 `core.autocrlf=input`이고 저장소의 텍스트 파일 155개는 모두 LF다.
+- 범위: 루트에 `.gitattributes` 추가. 텍스트는 LF로 고정(`* text=auto eol=lf`), 이미지·아이콘·폰트·엑셀은 binary. 기존 파일 내용은 바꾸지 않는다.
+- 완료 기준: 추가 후 `git ls-files --eol`에서 모든 텍스트 파일이 `i/lf w/lf`, renormalize해도 바뀌는 파일 0개, `npm run verify:isolated` 통과.
+- 검증: 텍스트 파일 155개 `i/lf w/lf attr/text=auto eol=lf`, `app/favicon.ico`는 binary. 임시 index에서 `git add --renormalize .` 후 HEAD 대비 바뀐 기존 파일 0개. Windows Git(`git.exe check-attr`)도 `eol: lf`로 인식. `npm run verify:isolated` exit 0(Task 38과 함께 실행).
+- 미실행: 실제 커밋 때 경고가 사라지는지는 다음 커밋에서 확인한다(`git add --dry-run`은 두 경우 모두 경고를 내지 않아 비교가 안 됨).
+
+### Task 38: 효과 없던 임시 키보드 입력칸(`keyboard-proxy`) 제거 (2026-11-02)
+
+- 배경: Task 32 1차에서 넣은 `lib/client/keyboard-proxy.ts`는 두 번 탭 순간 보이지 않는 입력칸에 포커스를 줘 키보드를 먼저 띄우려 했다. iPhone 진단 기록에서 iOS가 7~35ms 만에 포커스를 해제했고 키보드도 뜨지 않았다. 지금 키보드는 4차 수정(`dblclick` 안에서 시트를 즉시 그리고 금액 칸 포커스)으로 뜬다. iOS는 `pointerup` 뒤 26~48ms에 `dblclick`을 보내고, 이때 `openQuickAdd`가 예약을 취소하며 임시 입력칸을 지운다.
+- 범위: `lib/client/keyboard-proxy.ts`와 도메인 테스트 1개 삭제. `calendar-view.tsx`의 `primeKeyboardProxy`·`releaseKeyboardProxy` 호출, `use-modal-dialog-focus.ts`의 `isKeyboardProxy`·`releaseKeyboardProxy` 사용 제거. 두 번 탭 예비 타이머(250ms)·길게 누르기·`dblclick` 처리는 그대로 둔다.
+- 완료 기준: `keyboard-proxy` 참조 0건, `npm run verify:isolated` 통과. iPhone 두 번 탭·길게 누르기 키보드 표시는 배포 후 사용자 확인이 필요하다.
+- 결과: 파일 1개 삭제, `calendar-view.tsx`(호출 3곳 제거, 예비 타이머 설명 주석으로 교체), `use-modal-dialog-focus.ts`(이전 포커스 계산 단순화, 해제 호출 제거), 도메인 테스트 1개 삭제. 소스·스크립트의 `keyboard-proxy` 참조 0건(지난 TASKS 기록 제외).
+- 검증: `npm run verify:isolated` exit 0: lint, 도메인 57개(58 → 57, 삭제한 테스트 1개), PWA 문법, build, 인증 설정, Origin 47개, route 25개.
+- 미실행: 헤드리스 터치 재현(iOS 키보드 동작을 증명하지 못해 생략), iPhone Safari·PWA 두 번 탭·길게 누르기 키보드 표시(배포 후 사용자 확인), 커밋·push(승인 대기).
