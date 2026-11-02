@@ -56,6 +56,7 @@ export function ElectricView() {
   const [selectedReadingId, setSelectedReadingId] = useState<string | null>(null);
   const [editingReadingId, setEditingReadingId] = useState<string | null>(null);
   const [editMeterValue, setEditMeterValue] = useState("");
+  const [editReadingDate, setEditReadingDate] = useState("");
   const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
   const [saveCompleteAction, setSaveCompleteAction] = useState<"saved" | "updated" | null>(null);
   const [pendingReplacement, setPendingReplacement] = useState<PendingReplacement | null>(null);
@@ -228,6 +229,11 @@ export function ElectricView() {
 
     setSaveState({ type: "idle", message: "" });
 
+    if (!editReadingDate) {
+      setSaveState({ type: "error", message: "일자를 입력해 주세요." });
+      return;
+    }
+
     if (!editMeterValue) {
       setSaveState({ type: "error", message: "계량기 수치를 입력해 주세요." });
       return;
@@ -244,6 +250,7 @@ export function ElectricView() {
         },
         body: JSON.stringify({
           meterValue: editMeterValue,
+          readingDate: editReadingDate,
         }),
       });
 
@@ -508,6 +515,21 @@ export function ElectricView() {
                           }}
                         >
                           <label className="block w-full min-w-0">
+                            <span className="mb-1 block text-xs font-semibold text-slate-600">일자</span>
+                            <input
+                              type="date"
+                              disabled={saving || Boolean(mutatingId)}
+                              min={getMonthBounds(reading.readingDate).min}
+                              max={getMonthBounds(reading.readingDate).max}
+                              value={editReadingDate}
+                              onChange={(event) => {
+                                setEditReadingDate(event.target.value);
+                                setSaveState({ type: "idle", message: "" });
+                              }}
+                              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+                            />
+                          </label>
+                          <label className="block w-full min-w-0">
                             <span className="mb-1 block text-xs font-semibold text-slate-600">계량기 수치</span>
                             <input
                               inputMode="decimal"
@@ -531,7 +553,7 @@ export function ElectricView() {
                           <div className="grid grid-cols-2 gap-2">
                             <ActionButton
                               type="submit"
-                              disabled={saving || Boolean(mutatingId) || !editMeterValue}
+                              disabled={saving || Boolean(mutatingId) || !editMeterValue || !editReadingDate}
                               size="md"
                             >
                               {isMutating ? "저장 중" : "수정 저장"}
@@ -558,6 +580,7 @@ export function ElectricView() {
                             onClick={() => {
                               setEditingReadingId(reading.id);
                               setEditMeterValue(reading.meterValue);
+                              setEditReadingDate(reading.readingDate);
                             }}
                             size="md"
                             variant="muted"
@@ -630,6 +653,14 @@ export function ElectricView() {
       )}
     </div>
   );
+}
+
+/** 기록이 속한 달의 첫날·마지막 날(YYYY-MM-DD). 날짜 입력의 min·max로 같은 달만 고르게 한다. */
+function getMonthBounds(date: string) {
+  const [year, month] = date.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const prefix = date.slice(0, 7);
+  return { min: `${prefix}-01`, max: `${prefix}-${String(lastDay).padStart(2, "0")}` };
 }
 
 function Metric({ label, value, suffix }: { label: string; value: string; suffix?: string }) {

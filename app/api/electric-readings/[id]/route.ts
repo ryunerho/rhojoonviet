@@ -1,4 +1,4 @@
-import { badRequest, internalServerError, jsonOk, notFound, serviceUnavailable } from "@/lib/api/errors";
+import { badRequest, internalServerError, jsonError, jsonOk, notFound, serviceUnavailable } from "@/lib/api/errors";
 import {
   buildElectricReadingsResponse,
   getMonthFromDate,
@@ -7,7 +7,7 @@ import {
   type ElectricReadingRow,
 } from "@/lib/electric/calculations";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
-import { isUuid, readJsonObject } from "@/lib/validation/input";
+import { isIsoDate, isUuid, readJsonObject } from "@/lib/validation/input";
 import type { ElectricReadingsResponse } from "@/types/electric";
 
 type RouteContext = {
@@ -20,6 +20,8 @@ const INVALID_ID_MESSAGE = "전기 기록 식별자를 확인해 주세요.";
 
 type UpdateElectricReadingBody = {
   meterValue?: string;
+  /** 생략하면 기존 일자를 유지한다. 바꾸면 기존 기록과 같은 달이어야 한다. */
+  readingDate?: string;
 };
 
 const ELECTRIC_SELECT =
@@ -44,6 +46,10 @@ export async function PATCH(request: Request, context: RouteContext) {
     return badRequest("계량기 수치는 0 이상의 숫자이며 소수점 둘째 자리까지만 입력할 수 있습니다.");
   }
 
+  if (body.readingDate !== undefined && !isIsoDate(body.readingDate)) {
+    return badRequest("일자를 확인해 주세요.");
+  }
+
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
@@ -66,13 +72,28 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 
   const month = getMonthFromDate(currentRow.reading_date);
+  const readingDate = body.readingDate ?? currentRow.reading_date;
+
+  if (getMonthFromDate(readingDate) !== month) {
+    return badRequest("일자는 같은 달 안에서만 바꿀 수 있습니다.");
+  }
+
   const { error: updateError } = await supabase.rpc("update_electric_reading", {
     p_id: id,
     p_meter_value: meterValue,
+    p_reading_date: readingDate,
   });
 
   if (updateError?.message?.includes("not found")) {
     return notFound("수정할 전기 기록을 찾을 수 없습니다.");
+  }
+
+  if (updateError?.message?.includes("already exists")) {
+    return jsonError("해당 날짜에 이미 계량기 기록이 있습니다.", 409);
+  }
+
+  if (updateError?.message?.includes("same month")) {
+    return badRequest("일자는 같은 달 안에서만 바꿀 수 있습니다.");
   }
 
   if (updateError?.message?.includes("lower than previous")) {
