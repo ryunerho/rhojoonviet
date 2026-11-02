@@ -6,9 +6,16 @@
 
 로컬과 GitHub Quality CI의 기준은 Node22이고 Vercel 운영은 Node24.x이다. 2026-10-19 이 PC 실측은 Node v22.22.2/npm 10.9.7이다. `npm ci` → `npm run verify:isolated` → `npm audit --omit=dev`를 실행한다. 격리 검증은 운영 키가 있는 `.env.local`을 바꾸지 않고 lint/test/build·TypeScript를 수행한다. 개발 서버는 `npm run dev -- --hostname 127.0.0.1`로 명시적으로 loopback에 바인딩한다. 새 PC에서는 아래 현재 PC 경로 대신 실제 checkout 경로를 사용한다.
 
-## 현재 개발·운영 환경 (2026-09-28)
+## 현재 개발 환경 (2026-11-02)
 
-개발 루트는 `C:\Users\ryune\Rhojoonviet\Source`이다. GitHub/Vercel/Supabase 연결과 기존 로컬 `.env.local` 복구를 완료했다. 아래 9월 25일 이전 안내는 당시 기록이며 최신 상태·운영 범위·남은 백업 작업은 [운영 안내](docs/OPERATIONS.md)를 따른다. 로컬 설정은 Vercel 운영 환경변수의 전체 복제본이 아니다.
+- 개발 루트: WSL `/home/ryunerho/projects/rhojoon`. Windows의 예전 `C:\Users\ryune\Rhojoonviet\Source`는 2026-11-02에 지웠다.
+- 운영 DB 백업: WSL `/home/ryunerho/projects/Backups`(저장소 기준 `../Backups`). `node scripts/backup-supabase.mjs ../Backups`로 만든다. Git에 올리지 않는다.
+- 도구는 모두 WSL에 설치된 것을 쓴다: Node·npm(`~/.local/node`), `gh`, Vercel CLI, Git(`core.autocrlf=input`). Supabase CLI는 `npx --yes supabase@2.113.0`.
+- 현재 규칙은 [CLAUDE.md](CLAUDE.md)를 따른다. 아래 날짜별 절은 당시 기록이다.
+
+## 개발·운영 환경 기록 (2026-09-28)
+
+당시 개발 루트는 `C:\Users\ryune\Rhojoonviet\Source`였다(2026-11-02 삭제, 현재는 위 WSL 경로). GitHub/Vercel/Supabase 연결과 기존 로컬 `.env.local` 복구를 완료했다. 아래 9월 25일 이전 안내는 당시 기록이며 최신 상태·운영 범위·남은 백업 작업은 [운영 안내](docs/OPERATIONS.md)를 따른다. 로컬 설정은 Vercel 운영 환경변수의 전체 복제본이 아니다.
 
 운영 키를 사용하지 않는 검증은 `npm run verify:isolated`로 실행한다. 이 명령은 lint와 `npm test`(production build 포함)를 실행하며 `.env.local`을 수정하지 않는다. 운영 키가 있는 로컬 개발은 운영 DB를 사용할 수 있으므로 승인 범위를 확인하고 `npm run dev -- --hostname 127.0.0.1`로 실행한다.
 

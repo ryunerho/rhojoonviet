@@ -3,15 +3,16 @@
 베트남 생활비를 기록·분석하는 개인용 모바일 우선 가계부 (단일 사용자).
 Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · Vercel(`sin1`).
 운영: https://rhojoonviet.vercel.app
+작업 위치: WSL `/home/ryunerho/projects/rhojoon`. 백업: `../Backups`(= `/home/ryunerho/projects/Backups`). 도구(Node·npm·gh·Vercel CLI)는 모두 WSL 설치본을 쓴다.
 
 ## 0. 이 파일의 지위
 
-- **이 파일이 현재 규칙의 기준이다.** `AGENTS.md`, `docs/HANDOFF*.md`, `docs/TASKS.md`의 지난 항목, `../HANDOFF-CLAUDE-CODE.md`는 과거 기록이다. 배경을 알아야 할 때만 참고한다. 예외: 현재 인수인계서는 `docs/NEXT_STEPS.md`뿐이다(아래 0-1).
+- **이 파일이 현재 규칙의 기준이다.** `AGENTS.md`, `docs/HANDOFF*.md`, `docs/TASKS.md`의 지난 항목, `C:\Users\ryune\Rhojoonviet\HANDOFF-CLAUDE-CODE.md`(Windows)는 과거 기록이다. 배경을 알아야 할 때만 참고한다. 예외: 현재 인수인계서는 `docs/NEXT_STEPS.md`뿐이다(아래 0-1).
 
 ### 0-1. 인수인계서 읽기
 
 - **현재 인수인계서 위치: `docs/NEXT_STEPS.md`** (로컬 전용, `.gitignore` 대상, 커밋하지 않는다).
-- 사용자가 "인수인계서 읽어", "인수인계", "다음 작업 정리" 등을 말하면 **반드시 `docs/NEXT_STEPS.md`를 먼저 읽고**, 다음 작업을 정리해서 답한다. 루트의 `HANDOFF-CLAUDE-CODE.md`나 `docs/HANDOFF*.md`는 읽지 않는다.
+- 사용자가 "인수인계서 읽어", "인수인계", "다음 작업 정리" 등을 말하면 **반드시 `docs/NEXT_STEPS.md`를 먼저 읽고**, 다음 작업을 정리해서 답한다. `HANDOFF-CLAUDE-CODE.md`나 `docs/HANDOFF*.md`는 읽지 않는다.
 - 정리할 때는 `docs/NEXT_STEPS.md`에 적힌 순서와 승인 필요 표시를 그대로 따른다. 파일 내용이 `git log`·`docs/TASKS.md`와 어긋나 보이면 어긋난 사실을 함께 알린다.
 - 사용자가 새 인수인계서를 요청하면 `docs/NEXT_STEPS.md` 하나를 덮어쓴다. 다른 이름의 인수인계 파일을 새로 만들지 않는다.
 - 다른 문서가 이 파일과 다르면 이 파일을 따른다. 단, `docs/DECISIONS.md`의 확정 결정(D-xxx)과 다르면 **멈추고 사용자에게 확인**한다.
@@ -72,12 +73,12 @@ Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · V
 
 ## 6. 함정
 
-- **로컬 `npm run dev`는 운영 DB에 쓴다** (dev에서는 비밀번호 검사도 건너뜀). 테스트 데이터는 반드시 지운다. 큰 작업 전에는 `scripts/backup-supabase.mjs`로 덤프한다.
+- **로컬 `npm run dev`는 운영 DB에 쓴다** (dev에서는 비밀번호 검사도 건너뜀). 테스트 데이터는 반드시 지운다. 큰 작업 전에는 `node scripts/backup-supabase.mjs ../Backups`로 덤프한다.
 - `/api/settings`가 가장 느린 경로(0.45~3.3초). 여기에 동기 처리를 추가하지 않는다.
 - localStorage에 가계부 캐시가 남는다(`rhojoonviet.cache.v1:`). 캐시를 늘리면 `components/auth/logout-button.tsx`의 삭제 경로도 함께 고친다.
 - `next build`는 `.next`를 지운다. dev 서버와 동시에 돌리지 않는다.
 - iPhone Safari / 설치형 PWA / VoiceOver는 **실기기 미검증**이다. "검증 완료"라고 쓰지 않는다.
-- Supabase CLI는 PATH에 없다 → `npx --yes supabase@2.113.0 ...`
+- Supabase CLI는 PATH에 없다 → `npx --yes supabase@2.113.0 ...`(WSL에 로그인돼 있음). 로그인이 풀리면 사용자가 **별도 WSL 터미널**에서 `npx --yes supabase@2.113.0 login`을 실행해야 한다(`!` 실행은 TTY가 없어 실패).
 
 ## 7. 사용자와 일하는 방식
 

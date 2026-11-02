@@ -698,3 +698,17 @@
 - 배포 후 확인(2026-11-02):
   - Task 38: iPhone에서 두 번 탭·길게 누르기로 소비 입력 시트를 열 때 키보드가 정상으로 뜬다(사용자 확인).
   - Task 37: Windows Git 2.55.0(`core.autocrlf=true`)으로 저장소 bundle을 Windows 임시 폴더에 clone해 비교했다. `main`(`.gitattributes` 있음)은 체크아웃 파일 CR 0줄, LF 줄을 추가한 `README.md`를 `git add`해도 경고 없음. `c3bd0a4~1`(없음)은 `package.json` CR 41줄, 같은 `git add`에서 "LF will be replaced by CRLF" 경고가 났다. 임시 폴더는 지웠다.
+
+### Task 39: 작업 환경을 WSL로 정리 (2026-11-02)
+
+- 배경: 개발은 WSL `/home/ryunerho/projects/rhojoon`에서 하지만, Windows에 예전 작업 폴더 `C:\Users\ryune\Rhojoonviet\Source`(`a5df313`, 같은 Vercel 프로젝트에 연결, `.env.local` 있음)와 백업 폴더가 남아 있었다. Vercel CLI도 Windows 설치본(58.9.1)을 쓰고 있었고, 문서에는 Windows 경로가 현재 작업 위치로 적혀 있었다.
+- 범위: (1) 현재 프로젝트 검증 뒤 예전 `Source` 삭제 (2) WSL에 Vercel CLI 설치 (3) 문서를 현재 방식으로 갱신 (4) 백업 폴더를 WSL `../Backups`로 이동. 앱 코드·의존성·운영 설정은 바꾸지 않는다.
+- 완료 기준: WSL에서 `verify:isolated` 통과, 운영 DB 읽기·Vercel CLI 로그인 확인, 백업 sha256 전부 일치, 예전 폴더에만 있는 내용 0건 확인 후 삭제, 문서의 "현재 작업 위치"가 WSL 경로.
+- 결과:
+  - 검증: `npm run verify:isolated` exit 0(lint, 도메인 57개, 인증 설정, Origin 47개, route 25개). `.env.local` service role로 읽기 전용 행 수 조회 정상(거래 1,255·전기 87·환율 기록 1,524·설정 1). 운영 smoke 5개는 `3c2713c` 배포 때 통과.
+  - 예전 `Source`: 미푸시 커밋·stash 0건, 줄바꿈 차이를 빼면 바뀐 파일은 `docs/TASKS.md` 1개(그 2줄은 이미 WSL 저장소에 커밋됨). `.env.local` sha256 같음, `artifacts/`·`.vercel/`·`supabase/.temp/` 내용 같음. 확인 뒤 삭제(1.3GB).
+  - Vercel CLI 65.9.0을 WSL 전역(`~/.local/node/bin/vercel`)에 설치. `PATH`에서 Windows 설치본보다 앞선다. `vercel whoami`·`vercel ls --prod` 정상. 설치 때 `esbuild`·`koffi` install script는 npm 기본 정책으로 실행되지 않았다(조회·배포 확인 명령에는 영향 없음).
+  - 백업: `C:\Users\ryune\Rhojoonviet\Backups` → `/home/ryunerho/projects/Backups`(권한 700). 파일 3,223개·폴더 442개, sha256 전부 일치 확인 후 Windows 쪽 삭제. 새 경로로 백업 1회 실행(`20261102T063114.234Z`, 거래 1,255·전기 87·환율 기록 1,524·설정 1행).
+  - 문서: `CLAUDE.md`(작업 위치·백업 경로·Supabase CLI 로그인), `README.md`·`AGENTS.md`·`docs/OPERATIONS.md`에 현재 환경 절 추가, 예전 "현재" 절은 날짜 기록으로 표시. `docs/HANDOFF*.md`와 지난 TASKS 기록은 당시 기록이라 그대로 둔다.
+  - Supabase CLI: WSL에 로그인이 없어(예전 로그인은 Windows 쪽에 있었던 것으로 보임) 사용자가 별도 WSL 터미널에서 `login` 실행(`!` 실행은 TTY가 없어 실패). 이후 `migration list` 로컬 10개·운영 10개 모두 일치(마지막 `20261030000000`), `db advisors --linked` 0건.
+- 미실행·남은 것: Windows `C:\Users\ryune\Rhojoonviet`에 `qa/`, `Analysis/`, `CLEANUP.md`, `HANDOFF-CLAUDE-CODE.md`, `RESUME.md`, `.workbuddy-ai/`가 남아 있다(처리 방법은 사용자 결정 대기). OneDrive 원본(`C:\Users\ryune\OneDrive\문서\ChatGPT\rhojoonviet`)은 건드리지 않았다. 백업이 WSL 디스크 한 곳에만 있으므로 클라우드 복사는 계속 보류 항목이다. 커밋·push 승인 대기.

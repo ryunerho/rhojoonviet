@@ -12,9 +12,15 @@ GitHub clone에서 재개할 때는 `docs/RECOVERY.md`와 `docs/OPERATIONS.md`�
 
 `npm run verify:isolated`는 저장소의 비밀값 없는 도구이며 lint/test/build를 운영 키 없이 실행한다. 개발 서버를 켤 때는 `npm run dev -- --hostname 127.0.0.1`을 명시한다. 복구 문서 작업은 앱 런타임 코드·운영 설정·자격증명·DB를 변경하는 승인을 대신하지 않는다. 실제값/사용자 데이터/로그/로컬 백업은 commit하지 않는다.
 
-## 현재 개발·운영 관리 안내 (2026-09-28)
+## 현재 작업 위치와 규칙 (2026-11-02)
 
-실제 작업 루트는 `C:\Users\ryune\Rhojoonviet\Source`이며 이 폴더를 직접 사용하는 Local 환경을 유지한다. 아래 순서의 기존 문서와 `docs/HANDOFF_2026-09-27.md`를 읽은 뒤, 최신 연결 상태·관리 범위는 `docs/OPERATIONS.md`를 확인한다.
+- 작업 루트는 WSL `/home/ryunerho/projects/rhojoon`이다. Windows의 예전 `C:\Users\ryune\Rhojoonviet\Source`는 2026-11-02에 지웠다.
+- 운영 DB 백업은 WSL `/home/ryunerho/projects/Backups`(저장소 기준 `../Backups`)에 둔다.
+- 현재 규칙·승인 경계는 `CLAUDE.md`가 기준이다. 아래 날짜별 안내는 당시 기록이며, `CLAUDE.md`와 다르면 `CLAUDE.md`를 따른다(커밋·push·배포·운영 DB 쓰기는 매번 사용자 승인).
+
+## 개발·운영 관리 안내 기록 (2026-09-28)
+
+당시 작업 루트는 `C:\Users\ryune\Rhojoonviet\Source`였고 이 폴더를 직접 사용하는 Local 환경을 유지했다(2026-11-02 삭제). 아래 순서의 기존 문서와 `docs/HANDOFF_2026-09-27.md`를 읽은 뒤, 최신 연결 상태·관리 범위는 `docs/OPERATIONS.md`를 확인한다.
 
 사용자는 이 대화에서 Source를 기준으로 운영 연결·배포·DB 변경·commit/push까지 관리하도록 요청했다. 이전 인수인계의 “미승인”은 당시 기록이며, 후속 구체적 작업에 필요한 운영 작업을 일률적으로 다시 승인받는 근거로 사용하지 않는다. 현재 UI/UX, OneDrive 원본, 기존 미커밋 문서를 보존한다. 준비 요청만으로 무관한 배포·데이터 삭제/덮어쓰기·비밀키 교체를 수행하지 않는다.
 

@@ -1,4 +1,21 @@
-# Source 개발·운영 관리
+# 개발·운영 관리
+
+## 현재 개발 환경 (2026-11-02)
+
+- 작업 루트: WSL `/home/ryunerho/projects/rhojoon`. Windows의 예전 `C:\Users\ryune\Rhojoonviet\Source`는 2026-11-02에 지웠다. 지우기 전에 남은 내용을 대조했고, 미푸시 커밋·stash 0건, `.env.local`·`.vercel/`·`supabase/.temp/`·`artifacts/`가 WSL 저장소와 같았다.
+- 운영 DB 백업: WSL `/home/ryunerho/projects/Backups`(저장소 기준 `../Backups`, 권한 700). Windows `C:\Users\ryune\Rhojoonviet\Backups`에서 옮겼다(파일 3,223개 sha256 일치). 만들기: `node scripts/backup-supabase.mjs ../Backups`.
+- 연결과 인증 위치(모두 WSL):
+
+| 대상 | 현재 상태 |
+|---|---|
+| Git | 원격 `https://github.com/ryunerho/rhojoonviet.git`, 인증은 `gh auth git-credential`, 저장소 `core.autocrlf=input`, `.gitattributes`로 LF 고정 |
+| GitHub CLI | `~/.local/bin/gh`, 로그인 정보 `~/.config/gh` |
+| Node·npm | `~/.local/node/bin` |
+| Vercel CLI | `~/.local/node/bin/vercel`(WSL 전역 설치), 로그인 정보 `~/.local/share/com.vercel.cli`. 저장소 `.vercel/project.json` → `ryunerhos-projects/rhojoonviet` |
+| Supabase | 앱은 `.env.local` 키로 연결. CLI는 `npx --yes supabase@2.113.0`, 연결 정보 `supabase/.temp/`(`.env.local` URL과 같은 프로젝트). WSL 로그인 완료(2026-11-02). 로그인이 풀리면 별도 WSL 터미널에서 `npx --yes supabase@2.113.0 login`(Claude Code의 `!` 실행은 TTY가 없어 실패) |
+
+- Windows `PATH`에 남은 예전 Vercel CLI(`C:\Users\ryune\AppData\Local\Programs\nodejs\vercel`)는 WSL 것보다 뒤에 있어 쓰이지 않는다.
+- 아래 날짜별 절은 당시 기록이다. 그 안의 `Source`, `C:\...` 경로와 Vercel CLI 58.9.1은 지금 상태가 아니다.
 
 ## 현재 복구·공유 안내 (2026-10-02)
 
@@ -12,7 +29,7 @@
 
 ## 1. 작업 위치와 사용자 지시
 
-- 이 대화의 실제 cwd, Git 루트, 에이전트 작업 기본 폴더: `C:\Users\ryune\Rhojoonviet\Source`.
+- (2026-09-28 당시) 실제 cwd, Git 루트, 에이전트 작업 기본 폴더: `C:\Users\ryune\Rhojoonviet\Source`. 현재는 맨 위 절을 따른다.
 - Source를 직접 사용하는 Local 환경에서 개발과 운영 관리를 이어간다.
 - 사용자는 이 폴더에서 운영 연결·배포·DB 변경·commit/push까지 수행할 수 있게 준비하도록 요청했다. 구체적인 후속 변경 요청에 필요한 운영 작업은 이 관리 범위에 포함한다.
 - 이 준비 요청만으로 기능 변경, 무관한 배포, 운영 데이터 삭제/덮어쓰기, 비밀번호·키 재발급을 수행하지 않는다. 데이터 변경은 대상과 내용을 정하고 백업 후 실행한다.
