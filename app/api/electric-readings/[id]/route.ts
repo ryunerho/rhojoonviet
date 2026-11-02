@@ -89,7 +89,9 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 
   if (updateError?.message?.includes("already exists")) {
-    return jsonError("해당 날짜에 이미 계량기 기록이 있습니다.", 409);
+    return jsonError("이미 해당 날짜에 기록이 존재합니다. 확인해 주세요.", 409, {
+      code: "ELECTRIC_READING_DATE_EXISTS",
+    });
   }
 
   if (updateError?.message?.includes("same month")) {

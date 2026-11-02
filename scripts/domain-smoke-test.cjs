@@ -703,6 +703,31 @@ test("electric totals keep each reading's saved currency tariff and conversion r
   assert.equal(phpReading.cumulativeAmountKrw, "470");
 });
 
+test("electric update reports a duplicate date with a code the edit form shows as a popup", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const currentRow = electricRow(id, "2026-05-10", "120");
+  const duplicate = await invokeElectricUpdate(id, { meterValue: "120", readingDate: "2026-05-12" }, {
+    currentRow,
+    rpcError: { message: "Electric reading date already exists" },
+  });
+  assert.equal(duplicate.status, 409);
+  assert.equal(duplicate.payload.code, "ELECTRIC_READING_DATE_EXISTS");
+  assert.match(duplicate.payload.error, /이미/);
+  assert.deepEqual(duplicate.rpcCalls, [{
+    name: "update_electric_reading",
+    params: { p_id: id, p_meter_value: "120", p_reading_date: "2026-05-12" },
+  }]);
+
+  const otherMonth = await invokeElectricUpdate(id, { meterValue: "120", readingDate: "2026-06-01" }, { currentRow });
+  assert.equal(otherMonth.status, 400);
+  assert.equal(otherMonth.payload.code, undefined);
+  assert.equal(otherMonth.rpcCalls.length, 0);
+
+  const view = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
+  assert.match(view, /payload\.code === "ELECTRIC_READING_DATE_EXISTS"/);
+  assert.match(view, /<NoticeDialog[\s\S]*?이미 기록이 존재합니다/);
+});
+
 test("electric save blocks unconfirmed, stale, and invalid replacements before writing", async () => {
   const existingReading = electricRow("existing-reading", "2026-05-10", 120);
   const body = { readingDate: "2026-05-10", meterValue: "125", vndToKrw: "0.005" };
@@ -1217,6 +1242,44 @@ async function invokeElectricSave(body, { existingReading = null, lookupError = 
     supabaseModule.getSupabaseAdminClient = originalGetClient;
     exchangeModule.getCurrentExchangeRates = originalGetExchangeRates;
     globalThis.fetch = originalFetch;
+    console.error = originalConsoleError;
+  }
+}
+
+async function invokeElectricUpdate(id, body, { currentRow, rpcError = null }) {
+  const supabaseModule = requireProject("lib/supabase/server.ts");
+  const originalGetClient = supabaseModule.getSupabaseAdminClient;
+  const originalConsoleError = console.error;
+  const rpcCalls = [];
+  const client = {
+    from(table) {
+      assert.equal(table, "electric_meter_readings");
+      const query = {
+        select() { return query; },
+        is() { return query; },
+        eq() { return query; },
+        async maybeSingle() { return { data: currentRow, error: null }; },
+      };
+      return query;
+    },
+    async rpc(name, params) {
+      rpcCalls.push({ name, params });
+      return { data: null, error: rpcError };
+    },
+  };
+
+  try {
+    supabaseModule.getSupabaseAdminClient = () => client;
+    console.error = () => {};
+    const { PATCH } = requireProject("app/api/electric-readings/[id]/route.ts");
+    const response = await PATCH(new Request(`http://localhost/api/electric-readings/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }), { params: Promise.resolve({ id }) });
+    return { status: response.status, payload: await response.json(), rpcCalls };
+  } finally {
+    supabaseModule.getSupabaseAdminClient = originalGetClient;
     console.error = originalConsoleError;
   }
 }
