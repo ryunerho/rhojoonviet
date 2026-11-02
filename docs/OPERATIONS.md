@@ -14,6 +14,7 @@
 | Vercel CLI | `~/.local/node/bin/vercel`(WSL 전역 설치), 로그인 정보 `~/.local/share/com.vercel.cli`. 저장소 `.vercel/project.json` → `ryunerhos-projects/rhojoonviet` |
 | Supabase | 앱은 `.env.local` 키로 연결. CLI는 `npx --yes supabase@2.113.0`, 연결 정보 `supabase/.temp/`(`.env.local` URL과 같은 프로젝트). WSL 로그인 완료(2026-11-02). 로그인이 풀리면 별도 WSL 터미널에서 `npx --yes supabase@2.113.0 login`(Claude Code의 `!` 실행은 TTY가 없어 실패) |
 
+- Windows `C:\Users\ryune\Rhojoonviet` 폴더는 2026-11-02에 통째로 지웠다(저장소 밖 QA 스크립트·과거 인수인계 문서·WorkBuddy 메모 포함, 프로젝트가 참조하지 않음을 확인).
 - Windows `PATH`에 남은 예전 Vercel CLI(`C:\Users\ryune\AppData\Local\Programs\nodejs\vercel`)는 WSL 것보다 뒤에 있어 쓰이지 않는다.
 - 아래 날짜별 절은 당시 기록이다. 그 안의 `Source`, `C:\...` 경로와 Vercel CLI 58.9.1은 지금 상태가 아니다.
 

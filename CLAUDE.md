@@ -7,7 +7,7 @@ Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · V
 
 ## 0. 이 파일의 지위
 
-- **이 파일이 현재 규칙의 기준이다.** `AGENTS.md`, `docs/HANDOFF*.md`, `docs/TASKS.md`의 지난 항목, `C:\Users\ryune\Rhojoonviet\HANDOFF-CLAUDE-CODE.md`(Windows)는 과거 기록이다. 배경을 알아야 할 때만 참고한다. 예외: 현재 인수인계서는 `docs/NEXT_STEPS.md`뿐이다(아래 0-1).
+- **이 파일이 현재 규칙의 기준이다.** `AGENTS.md`, `docs/HANDOFF*.md`, `docs/TASKS.md`의 지난 항목은 과거 기록이다. 배경을 알아야 할 때만 참고한다. 예외: 현재 인수인계서는 `docs/NEXT_STEPS.md`뿐이다(아래 0-1).
 
 ### 0-1. 인수인계서 읽기
 

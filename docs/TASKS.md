@@ -711,4 +711,6 @@
   - 백업: `C:\Users\ryune\Rhojoonviet\Backups` → `/home/ryunerho/projects/Backups`(권한 700). 파일 3,223개·폴더 442개, sha256 전부 일치 확인 후 Windows 쪽 삭제. 새 경로로 백업 1회 실행(`20261102T063114.234Z`, 거래 1,255·전기 87·환율 기록 1,524·설정 1행).
   - 문서: `CLAUDE.md`(작업 위치·백업 경로·Supabase CLI 로그인), `README.md`·`AGENTS.md`·`docs/OPERATIONS.md`에 현재 환경 절 추가, 예전 "현재" 절은 날짜 기록으로 표시. `docs/HANDOFF*.md`와 지난 TASKS 기록은 당시 기록이라 그대로 둔다.
   - Supabase CLI: WSL에 로그인이 없어(예전 로그인은 Windows 쪽에 있었던 것으로 보임) 사용자가 별도 WSL 터미널에서 `login` 실행(`!` 실행은 TTY가 없어 실패). 이후 `migration list` 로컬 10개·운영 10개 모두 일치(마지막 `20261030000000`), `db advisors --linked` 0건.
-- 미실행·남은 것: Windows `C:\Users\ryune\Rhojoonviet`에 `qa/`, `Analysis/`, `CLEANUP.md`, `HANDOFF-CLAUDE-CODE.md`, `RESUME.md`, `.workbuddy-ai/`가 남아 있다(처리 방법은 사용자 결정 대기). OneDrive 원본(`C:\Users\ryune\OneDrive\문서\ChatGPT\rhojoonviet`)은 건드리지 않았다. 백업이 WSL 디스크 한 곳에만 있으므로 클라우드 복사는 계속 보류 항목이다. 커밋·push 승인 대기.
+- 미실행·남은 것: OneDrive 원본(`C:\Users\ryune\OneDrive\문서\ChatGPT\rhojoonviet`)은 건드리지 않았다. 백업이 WSL 디스크 한 곳에만 있으므로 클라우드 복사는 계속 보류 항목이다. 커밋·push 승인 대기.
+- 배포(`60fef90`): Quality CI run `41401276673` success, Vercel Production success·SHA 일치, 운영 smoke 5개 통과.
+- 후속(사용자 결정 "전부 삭제"): Windows `C:\Users\ryune\Rhojoonviet`에 남은 `qa/`(헤드리스 Edge QA 스크립트·스크린샷), `Analysis/`(아키텍처 가이드 PDF), `HANDOFF-CLAUDE-CODE.md`, `RESUME.md`, `CLEANUP.md`, `.workbuddy-ai/`를 지우고 폴더도 삭제했다. 지우기 전 저장소 코드·스크립트·CI·설정·`.env.local`에서 참조 0건 확인. `CLAUDE.md`의 `HANDOFF-CLAUDE-CODE.md` 경로 언급을 뺐다. 저장소 밖 QA 도구는 이제 없으므로, 화면 확인이 필요하면 저장소 안에 자동 테스트를 새로 만든다.
