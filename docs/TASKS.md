@@ -732,3 +732,25 @@
 - 권한 점검: `node scripts/supabase-access-smoke-test.mjs` 통과(익명 거부, service_role 검증 경로 도달). 이 스크립트는 기존 RPC 검증 경로만 본다. 새 3인자 함수의 실제 날짜 변경 경로는 확인하지 않았다.
 - 미실행: 로컬 DB가 없어 migration SQL은 실행하지 못했다(문법 검토만). 운영에서 실제 날짜 변경·중복 거부 확인, iPhone 실기기 확인. 앱 배포(push)는 별도 승인 대기. 다른 달로 옮기기는 하지 않는다(범위 밖).
 - 배포 순서: migration은 이미 운영에 적용됐다. 옛 코드도 2인자 함수를 쓰므로 적용만으로 현재 운영이 깨지지 않는다.
+- 배포(`cf467cf` 앱, `7f5f67c` docs): Quality CI run `41419561472` success, Vercel production `dpl_8NmG4PS1wqt1xuzeGbtHyckfSnS6` Ready(생성 시각이 CI 실행 시각과 같음, CLI로 SHA 필드는 직접 확인하지 못함), 운영 smoke 5개 통과(`/login` 200, `/` 307, `/api/transactions` 401, `/manifest.webmanifest` 200, `/sw.js` 200).
+- 운영 확인(2026-11-02, 사용자): 같은 달 안에서 일자 변경 성공, 이미 기록이 있는 날짜로 바꾸면 거부됨. 다만 거부될 때 경고가 화면에 보이지 않았다(오류 문구가 페이지 위쪽에만 표시되고 수정 폼은 목록 아래쪽에 있음) → Task 41. iPhone 실기기의 날짜 입력은 확인하지 않았다.
+
+### Task 41: 전기 기록 일자 중복 시 경고 팝업 (2026-11-02)
+
+- 배경: Task 40 운영 확인에서, 이미 기록이 있는 날짜로 수정하면 저장은 거부되지만 경고가 보이지 않았다. 오류 문구가 페이지 위쪽 입력 폼 아래에만 표시되기 때문이다.
+- 범위: 수정 저장이 날짜 중복(409)으로 거부되면 "이미 기록이 존재합니다" 팝업을 띄운다. 수정 폼은 그대로 두어 날짜를 다시 고를 수 있게 한다. 다른 수정 오류의 표시 방식은 바꾸지 않는다.
+  - PATCH `/api/electric-readings/:id`: 날짜 중복 409 응답에 `code: "ELECTRIC_READING_DATE_EXISTS"`를 붙이고 문구를 "이미 해당 날짜에 기록이 존재합니다. 확인해 주세요."로 바꾼다.
+  - `components/ui/notice-dialog.tsx`: 확인 버튼 하나인 경고 팝업(`alertdialog`, Esc로 닫힘, 포커스 가둠).
+  - `components/electric/electric-view.tsx`: 위 코드를 받으면 팝업을 띄운다.
+- 완료 기준: `npm run verify:isolated` 통과, 날짜 중복 응답 코드와 팝업 연결을 확인하는 도메인 테스트 추가.
+- 결과: 위 범위대로 수정. 팝업은 "이미 기록이 존재합니다 / 선택한 날짜에 이미 계량기 기록이 있습니다. 날짜를 확인해 주세요." 확인 버튼을 누르면 닫히고 수정 폼은 그대로 남는다.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 58개(57 → 58, 새 테스트: PATCH 날짜 중복이 409와 코드를 돌려주는지, 다른 달 날짜는 400이고 RPC를 부르지 않는지, 수정 폼이 이 코드에서 팝업을 띄우도록 연결됐는지), PWA 문법, build, 인증 설정, Origin 47개, route 25개.
+- 미실행: 실제 브라우저에서 팝업을 렌더링하는 테스트(저장소에 브라우저 테스트 도구가 없다), iPhone 실기기 확인. 다른 수정 오류(이전 값보다 작음 등)도 같은 이유로 화면에 보이지 않을 수 있지만 이번 범위에서는 제외했다.
+
+### Task 42: 옛 2인자 `update_electric_reading` 함수 삭제 (2026-11-02)
+
+- 배경: Task 40에서 3인자 함수 `(uuid, numeric, date)`를 추가하면서 배포 순서 때문에 2인자 함수 `(uuid, numeric)`를 남겼다. 운영 앱이 3인자 함수로 일자를 바꾸는 것을 사용자가 확인했으므로(Task 40 운영 확인), 2인자 함수는 더 이상 쓰이지 않는다.
+- 범위: `supabase/migrations/20261102010000_drop_legacy_update_electric_reading.sql`(`drop function if exists public.update_electric_reading(uuid, numeric)`). `scripts/supabase-access-smoke-test.mjs`의 확인 대상을 3인자 함수로 바꾼다.
+- 완료 기준: 저장소 코드에서 2인자 호출 0건, 운영 적용 후 `migration list` 로컬·운영 일치, 3인자 함수만 남고 service_role만 실행 가능, `supabase-access-smoke-test.mjs` 통과.
+- 결과: 앱 코드의 RPC 호출은 3인자 1곳뿐(`app/api/electric-readings/[id]/route.ts`). `npm run verify:isolated` exit 0(Task 41과 함께 실행). 운영 dry-run: 대기 migration은 이 파일 1개.
+- 미실행: 운영 DB 적용(`db push`)이 Claude Code 자동 권한 검사에서 막혀 실행하지 못했다. 사용자 확인 후 적용한다. 적용 전까지 이 migration 파일은 커밋하지 않는다.
