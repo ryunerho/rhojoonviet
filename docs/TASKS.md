@@ -648,3 +648,13 @@
 - 남은 위험: minimatch moderate 23건(표시 기준)은 exceljs·eslint-config-next 상위 버전이 의존성을 바꿀 때까지 남는다.
 - 검증: `npm run verify:isolated` exit 0(lint, 도메인, PWA 문법, build, 인증 설정, Origin, route 25개). 조치 후 `npm audit` high 0 / moderate 23, `npm audit --omit=dev` moderate 8(모두 minimatch 경유).
 - 미실행: 커밋·push(승인 대기).
+
+### Task 35 후속: 운영 audit 게이트 실패 해소 (2026-11-02)
+
+- 배경: `87c0dc8` push 후 Quality CI(`41381597432`)가 `npm audit --omit=dev` 단계에서 실패. 운영 의존성 minimatch `<11.0.1`(GHSA-g3hv-75wg-m249, moderate)이 exceljs 경유로 걸림. 10-30 CI 통과 뒤 공개된 advisory.
+- 정정: 위 Task 35의 "minimatch를 11로 올리면 glob 7·readdir-glob이 깨진다"는 판단은 검증 없이 쓴 추정이었다. 실제로는 깨지지 않았다(아래 검증).
+- 조치: `package.json` `overrides`에 `"minimatch": "11.0.3"` 추가. lockfile의 minimatch 3.x·5.x·9.x·10.x가 모두 11.0.3으로 바뀜. 직접 의존성 변경 없음, exceljs 버전 유지.
+- 검증:
+  - `npm audit --omit=dev`: 0 vulnerabilities(이전 moderate 8). `npm audit`: 0 vulnerabilities.
+  - `npm run verify:isolated` exit 0: lint, 도메인 57개(엑셀 쓰기·읽기·기간 내보내기 테스트 포함), PWA 문법, build, 인증 설정, Origin 47개, route 25개.
+- 미실행: 운영 엑셀 가져오기·내보내기 실제 파일 확인(사용자 QA 대상이 아니라 로컬 테스트로 대체). 운영 배포 후 CI·Vercel·smoke 재확인은 push 후 진행.
