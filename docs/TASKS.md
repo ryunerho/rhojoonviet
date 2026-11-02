@@ -658,3 +658,14 @@
   - `npm audit --omit=dev`: 0 vulnerabilities(이전 moderate 8). `npm audit`: 0 vulnerabilities.
   - `npm run verify:isolated` exit 0: lint, 도메인 57개(엑셀 쓰기·읽기·기간 내보내기 테스트 포함), PWA 문법, build, 인증 설정, Origin 47개, route 25개.
 - 미실행: 운영 엑셀 가져오기·내보내기 실제 파일 확인(사용자 QA 대상이 아니라 로컬 테스트로 대체). 운영 배포 후 CI·Vercel·smoke 재확인은 push 후 진행.
+
+### Task 36: 옛 VND 거래 수정 시 "VND 금액이 일치하지 않습니다" 오류 수정 (2026-11-02)
+
+- 증상: 달력 탭에서 거래를 수정·저장하면 "KRW 금액과 환율로 계산한 VND 금액이 일치하지 않습니다. 예상 VND: 98007"로 거부됨.
+- 원인: 2026-10-14 다중 통화 이전 VND 거래는 `input_to_krw`가 비어 있고 `amount_vnd`=입력값으로 저장됨. 수정 API는 `input_to_krw` 대신 `vnd_to_krw`를 넣고, 검사 함수가 VND 입력에도 "입력 → KRW(정수 반올림) → VND" 왕복값을 요구해 원래 VND와 어긋남. 앱 환산 함수로 1,500건 모의 시 1,400건 실패.
+- 같은 뿌리의 정확성 문제: 10-14 이후 새 VND 입력은 `amount_vnd`가 KRW 왕복값으로 저장됨(예: 98,000 → 98,005).
+- 범위: `lib/fx/transaction-amounts.ts`(VND 입력은 VND → KRW만 검사, `amount_vnd`는 입력값 또는 기존 왕복값 인정, 금액 계산 함수 추가), 새 입력·수정·오프라인 동기화에서 VND 입력의 `amount_vnd`=입력값, 도메인 테스트. 과거 거래는 재계산하지 않음(D-014).
+- 완료 기준: 옛 VND 거래·10-14 이후 VND 거래·타 통화 거래 모두 검사 통과, 새 VND 입력은 `amount_vnd`=입력값, `npm run verify:isolated` 통과.
+- 결과: `lib/fx/transaction-amounts.ts`에 `calculateTransactionAmounts` 추가(VND 입력은 `amount_vnd`=입력값, 그 외는 KRW 경유). 검사 함수는 VND 입력이면 KRW만 환산 검사하고 `amount_vnd`는 입력값 또는 10-14~11-02 왕복값을 인정. 새 입력(`use-spending-form.ts`)·수정 시트(`transaction-edit-sheet.tsx`)·오프라인 동기화(`offline-sync.ts`)가 같은 함수를 사용. 엑셀 가져오기도 같은 검사 함수를 쓰므로 옛 VND 행이 같은 이유로 거부되지 않음. 과거 거래 재계산·DB 변경 없음.
+- 검증: `npm run verify:isolated` exit 0(lint, 도메인 58개 — 신규 "VND transactions keep the typed VND amount and old rows stay editable": 옛 거래·왕복값 거래 통과, 틀린 VND/KRW 거부, 환율 3종×500금액 전부 통과, USD·KRW 검사 유지 — PWA 문법, build, 인증 설정, Origin 47개, route 25개).
+- 미실행: 운영 DB에서 영향받는 옛 VND 거래 건수 조회, 운영에서 실제 옛 거래 수정 확인(배포 후), 커밋·push(승인 대기).
