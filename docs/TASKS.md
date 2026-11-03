@@ -844,3 +844,23 @@
 - 검증: 실제 카드 결제(끝자리 60) 1건 후 운영 `bank_notifications`를 읽기 전용으로 조회. 1행 저장: kind `card_approval`, status `pending`, amount_vnd `22000`, spent_date `2026-11-03`, memo `Shopee`, received_at `2026-11-03 08:55:27+00`(베트남 15:55:27, 본문 시각 15:55와 일치). 단축어가 자동 실행되어 POST까지 보내는 것을 확인했다(이때 잠금 상태였는지는 기록하지 않았다).
 - 미실행: 계좌 출금 알림, 중복 접수(`duplicate`), 잠금 상태에서의 POST 전송, 승인취소·입금 `ignored`는 아직 실제 알림이 없어 확인하지 못했다. 트리거(거래 저장 → registered)는 Task 49에서 확인한다.
 - 추가 검증(2026-11-03): 같은 가맹점·같은 금액으로 다른 카드(끝자리 04) 결제 1건. 별도 행으로 저장됨(card_approval, pending, 22000, 2026-11-03, `Shopee`, received_at 09:00:01+00). 두 알림은 본문의 시각·출금가능금액이 달라 원문이 다르므로 중복으로 잘못 걸러지지 않았다. 같은 알림 재접수(`duplicate`)는 여전히 미확인.
+
+### Task 49: 달력 탭 "분류 대기" 화면 (2026-11-03)
+
+- 배경: Task 50으로 실제 SOL VN 알림이 `bank_notifications`(pending)에 쌓이기 시작했다(2026-11-03 2건). 사용자가 카테고리만 골라 거래로 등록하거나 무시할 화면이 필요하다. 기존 UI/UX와 맞춘다(사용자 요청).
+- 범위:
+  - `GET /api/bank-notifications`(세션 필요): 대기 알림 목록(수신 순).
+  - `PATCH /api/bank-notifications/[id]`(세션 필요): `{ status: "dismissed" }`만 받는다. 대기 상태일 때만 바꾸고, 아니면 409.
+  - `POST /api/transactions`: 선택 입력 `bankNotificationId`(UUID)를 `bank_notification_id`에 넣는다. DB 트리거 예외(`Bank notification is not pending`)·연결 중복·없는 알림은 409 `BANK_NOTIFICATION_NOT_PENDING`으로 바꾼다.
+  - 달력 탭: 대기 알림이 있을 때만 월 헤더 아래에 "분류 대기 N건" 카드(선택 날짜 내역 목록과 같은 모양의 행). 행을 누르면 기존 소비 입력 시트가 금액(VND)·소비일자·메모가 채워진 채 열리고, 알림 원문을 함께 보여준다. 저장 / 알림 무시(확인 대화상자). 앱으로 돌아오면(화면 다시 보임) 목록을 다시 읽는다.
+  - 알림 등록은 온라인에서만 한다(오프라인 보관함에 넣지 않는다). 입력 통화는 설정 통화와 관계없이 VND로 고정한다.
+  - localStorage 캐시는 늘리지 않는다.
+- 완료 기준: `npm run verify:isolated` 통과. 도메인 테스트로 거래 저장의 409 변환·`bank_notification_id` 저장, 무시 PATCH의 대기 상태 조건·409, 목록 응답 변환을 확인. route 테스트로 새 경로의 세션 필요(401)·입력 검증(400)을 확인.
+- 결과:
+  - 새 파일: `lib/bank-notification/pending.ts`(목록 형태·변환, 오류 코드, 알림 연결 DB 오류 판별), `app/api/bank-notifications/route.ts`(GET), `app/api/bank-notifications/[id]/route.ts`(PATCH 무시), `components/calendar/use-bank-notifications.ts`(목록 조회·무시, 화면 다시 보일 때 재조회, 캐시 없음).
+  - `POST /api/transactions`: `bankNotificationId` 검증(UUID)·저장. 트리거 예외(P0001)·없는 알림(23503)·다른 거래가 이미 연결(23505이면서 같은 ID 거래 없음)은 409 `BANK_NOTIFICATION_NOT_PENDING`. 같은 요청 재전송은 기존처럼 저장된 거래를 돌려준다. 일반 저장은 `bank_notification_id`를 건드리지 않는다.
+  - `use-spending-form.ts`: 선택 옵션(초기 금액·메모, 고정 입력 통화, 알림 ID, 409 콜백). 알림 모드는 VND 고정, 오프라인이면 저장하지 않고 안내, 오프라인 보관함으로 넘기지 않는다. 일반 입력 동작은 그대로다.
+  - `calendar-quick-add-sheet.tsx`: 알림 모드에서 머리글 "알림 등록", 알림 종류·원문 표시, 하단 [저장][알림 무시](수정 시트의 [수정 저장][항목 삭제]와 같은 배치·색), 무시 전 기존 확인 대화상자.
+  - `calendar-view.tsx`: 대기 알림이 있을 때만 월 헤더 아래 "분류 대기 N건" 카드(선택 날짜 내역과 같은 행 모양, 3건 넘으면 "모두 보기"). 저장하면 기존과 같이 해당 날짜 선택·"저장 완료" 팝업, 무시하면 상단 안내 문구. 이미 처리된 알림이면 시트를 닫고 안내 후 목록을 다시 읽는다. 알림 시트가 열려 있으면 당겨서 새로고침을 막는다.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 67개(63 → 67, 새 4개: 거래 저장의 알림 연결·409 변환·재전송·일반 저장 무영향, 무시 PATCH의 pending 조건·409·입력 검증, 목록의 pending 필터·금액 문자열 변환, 시트·폼의 VND 고정·오프라인 제외·캐시 없음), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, 분류 대기 경로 세션 필요(토큰으로 열리지 않음), route 31개(25 → 31).
+- 미실행: 실제 DB 트리거 동작(저장 → registered, 처리된 알림 저장 거부)과 운영 화면은 배포 후 대기 중인 Shopee 2건으로 확인한다. 화면 배치는 헤드리스 렌더링 테스트가 없어 소스 구조 테스트로만 확인했다. iPhone Safari·PWA 실기기 미검증.
