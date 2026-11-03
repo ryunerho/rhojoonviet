@@ -2556,7 +2556,7 @@ test("settings tab shows memo rules from an uncached request without touching /a
   assert.match(view, /<BankMemoRulesSection \/>/);
   assert.match(section, /fetch\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/);
   assert.doesNotMatch(section, /localStorage|persistent-cache|response-cache|\/api\/settings/);
-  assert.match(section, /data-pull-refresh-draft=\{Boolean\(keyword \|\| memo \|\| edit \|\| confirmingDelete\)\}/);
+  assert.match(section, /data-pull-refresh-draft=\{Boolean\(addDirty \|\| editDirty \|\| confirmingDelete \|\| confirmingDiscard\)\}/);
   // 규칙마다 카테고리를 고른다. 기본 선택은 입력 시트 기본값과 같은 식비.
   assert.match(section, /useState<SpendingCategory>\("식비"\)/);
   assert.match(section, /<CategoryChips value=\{category\}/);
@@ -2620,19 +2620,21 @@ test("memo rule PATCH validates input, keeps the rule order and maps duplicates 
 
 test("settings rule rows edit in place from a pencil button next to the trash button", () => {
   const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
-  assert.match(section, /import \{ Pencil, Plus, Trash2 \} from "lucide-react"/);
+  assert.match(section, /import \{ ChevronRight, Pencil, Plus, Trash2, X \} from "lucide-react"/);
   // 수정 버튼이 휴지통 버튼 바로 앞(옆)에 있다.
   assert.match(section, /aria-label=\{`\$\{rule\.keyword\} 규칙 수정`\}[\s\S]*?<Pencil[\s\S]*?<\/button>\s*<button[\s\S]*?aria-label=\{`\$\{rule\.keyword\} 규칙 삭제`\}[\s\S]*?<Trash2/);
   assert.match(section, /fetch\(`\/api\/bank-memo-rules\/\$\{edit\.id\}`, \{\s*method: "PATCH"/);
   assert.match(section, /category: rule\.category \?\? "식비"/);
   assert.match(section, /<CategoryChips value=\{edit\.category\}/);
   assert.match(section, /수정 저장/);
-  assert.match(section, /data-pull-refresh-busy=\{adding \|\| rowBusy\}/);
+  assert.match(section, /const busy = adding \|\| rowBusy;/);
+  assert.match(section, /data-pull-refresh-busy=\{busy\}/);
 });
 
 test("settings rules confirm before deleting, show a save-complete popup after adding or editing, and are titled customize", () => {
   const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
-  assert.match(section, /<p className="font-semibold text-slate-950">customize<\/p>/);
+  assert.match(section, /<span className="font-semibold text-slate-950">customize<\/span>/);
+  assert.match(section, /<h2 id=\{`\$\{fieldId\}-title`\} className="text-xl font-semibold text-slate-950">customize<\/h2>/);
   assert.doesNotMatch(section, />알림 메모 바꾸기</);
   // 휴지통은 바로 지우지 않고 확인 대화상자를 연다. 삭제는 대화상자의 확인에서만 한다.
   assert.match(section, /onClick=\{\(\) => setConfirmingDelete\(rule\)\}/);
@@ -2643,6 +2645,38 @@ test("settings rules confirm before deleting, show a save-complete popup after a
   assert.equal((section.match(/setShowSavedPopup\(true\)/g) ?? []).length, 2);
   assert.match(section, /<TransactionSaveCompletePopup\s+title="저장 완료"/);
   assert.doesNotMatch(section, /규칙을 추가했습니다|규칙을 수정했습니다/);
+});
+
+test("settings tab shows customize as one row with the rule count and edits rules in a sheet", () => {
+  const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
+  const parent = section.slice(section.indexOf("export function BankMemoRulesSection"), section.indexOf("function BankMemoRulesSheet"));
+  const sheet = section.slice(section.indexOf("function BankMemoRulesSheet"));
+  // 설정 탭에는 한 줄 버튼만: 제목, 규칙 개수(불러오는 중·불러오지 못함), 누르면 시트.
+  assert.match(parent, /fetch\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/);
+  assert.match(parent, /const summary = loading \? "불러오는 중" : loadError \? "불러오지 못함" : `규칙 \$\{rules\.length\}개`;/);
+  assert.match(parent, /onClick=\{\(\) => setOpen\(true\)\}[\s\S]*?aria-haspopup="dialog"/);
+  assert.match(parent, /\{open && \(\s*<BankMemoRulesSheet/);
+  assert.doesNotMatch(parent, /<form|<CategoryChips|<ConfirmDialog|<TransactionSaveCompletePopup/);
+  // 시트는 소비 수정 시트와 같은 방식(포커스 가두기, 키보드 영역 맞춤, 시트 안 스크롤)이다.
+  assert.match(sheet, /<div data-app-overlay style=\{overlayStyle\} className="absolute inset-0 z-40 flex items-end bg-slate-950\/35">/);
+  assert.match(sheet, /role="dialog"\s+aria-modal="true"/);
+  assert.match(sheet, /useModalDialogFocus\(\{ closeDisabled: busy, onClose: requestClose \}\)/);
+  assert.match(sheet, /useKeepFocusedFieldVisible\(scrollBodyRef\)/);
+  assert.match(sheet, /const \{ keyboardOpen, overlayStyle \} = useKeyboardViewport\(\);/);
+  assert.match(sheet, /<form className="space-y-2" onSubmit=\{handleAdd\}>/);
+  assert.match(sheet, /<ul className="space-y-2" aria-label="메모 바꾸기 규칙">/);
+  // 닫기: 저장·삭제 중에는 닫지 않고, 저장하지 않은 입력이 있으면 버릴지 확인한다.
+  assert.match(sheet, /function requestClose\(\) \{\s*if \(busy\) return;\s*if \(addDirty \|\| editDirty\) \{\s*setConfirmingDiscard\(true\);\s*return;\s*\}\s*onClose\(\);\s*\}/);
+  assert.match(sheet, /aria-label="닫기"[\s\S]*?disabled=\{busy\}[\s\S]*?onClick=\{requestClose\}/);
+  assert.match(sheet, /const addDirty = Boolean\(keyword\.trim\(\) \|\| memo\.trim\(\)\);/);
+  assert.match(sheet, /edit\.category !== \(editingRule\.category \?\? "식비"\)/);
+  assert.match(sheet, /<ConfirmDialog[\s\S]*?title="입력한 내용을 버릴까요\?"[\s\S]*?confirmLabel="버리기"[\s\S]*?onConfirm=\{\(\) => \{\s*setConfirmingDiscard\(false\);\s*onClose\(\);/);
+  // 삭제 확인·저장 완료·버림 확인은 시트 대화상자 밖(오버레이 안)에 떠서 시트 위에 보인다.
+  const dialogEnd = sheet.indexOf("      </div>\n\n      {confirmingDelete && (");
+  assert.ok(dialogEnd > 0, "dialogs render after the sheet dialog closes");
+  for (const marker of ["{confirmingDelete && (", "{showSavedPopup && (", "{confirmingDiscard && ("]) {
+    assert.ok(sheet.indexOf(marker) > dialogEnd, marker);
+  }
 });
 
 test("a pending notification with a rule category opens the quick-add sheet on that category", () => {
