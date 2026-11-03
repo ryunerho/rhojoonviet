@@ -119,12 +119,7 @@ export function BankMemoRulesSection() {
       data-pull-refresh-draft={Boolean(keyword || memo)}
       data-pull-refresh-busy={adding || deletingId !== null}
     >
-      <div>
-        <p className="font-semibold text-slate-950">알림 메모 바꾸기</p>
-        <p className="mt-1 text-xs leading-5 text-slate-500">
-          카드 결제 알림의 가맹점 이름에 포함 문구가 있으면 지정한 메모로 넣습니다. 대소문자는 구분하지 않고, 여러 규칙이 맞으면 위에 있는 규칙을 씁니다. 이미 들어온 알림과 저장된 소비 내역은 바뀌지 않습니다.
-        </p>
-      </div>
+      <p className="font-semibold text-slate-950">알림 메모 바꾸기</p>
 
       <form className="space-y-2" onSubmit={handleAdd}>
         <div className="grid grid-cols-2 gap-2">
@@ -135,7 +130,6 @@ export function BankMemoRulesSection() {
               value={keyword}
               maxLength={MEMO_RULE_KEYWORD_MAX_LENGTH}
               onChange={(event) => setKeyword(event.target.value)}
-              placeholder="예: shopee"
               autoCapitalize="none"
               autoCorrect="off"
               className="h-11 w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
@@ -148,7 +142,6 @@ export function BankMemoRulesSection() {
               value={memo}
               maxLength={MEMO_MAX_LENGTH}
               onChange={(event) => setMemo(event.target.value)}
-              placeholder="예: 쇼피"
               className="h-11 w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
             />
           </label>
