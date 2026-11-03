@@ -22,6 +22,9 @@ export function CategoryChips({ value, disabled = false, onChange }: CategoryChi
               type="button"
               aria-pressed={selected}
               disabled={disabled}
+              // 칩을 눌러도 금액·메모 칸의 포커스를 뺏지 않는다. 포커스가 빠지면 iPhone 키보드가 닫힌다.
+              // 선택은 onClick에서 처리하고, Tab 키로 칩에 이동하는 키보드 사용은 그대로 둔다.
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => onChange(category)}
               className={[
                 "h-11 min-w-0 rounded-md border text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50",

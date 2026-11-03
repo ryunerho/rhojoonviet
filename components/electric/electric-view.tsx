@@ -63,7 +63,8 @@ export function ElectricView() {
   const [pendingReplacement, setPendingReplacement] = useState<PendingReplacement | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ElectricMeterReading | null>(null);
   // 수정 폼은 목록 아래쪽에 있어 위쪽 상태 문구가 보이지 않는다. 날짜 중복은 팝업으로 알린다.
-  const [duplicateDateNotice, setDuplicateDateNotice] = useState(false);
+  // 수정 저장 오류는 수정 폼이 목록 아래에 있어 위쪽 상태 문구가 보이지 않으므로 팝업으로 띄운다.
+  const [editNotice, setEditNotice] = useState<{ title: string; description: string } | null>(null);
   const mutationPendingRef = useRef(false);
   const electricQuery = useElectricReadings();
   const { data, loading } = electricQuery;
@@ -233,12 +234,12 @@ export function ElectricView() {
     setSaveState({ type: "idle", message: "" });
 
     if (!editReadingDate) {
-      setSaveState({ type: "error", message: "일자를 입력해 주세요." });
+      setEditNotice({ title: "수정할 수 없습니다", description: "일자를 입력해 주세요." });
       return;
     }
 
     if (!editMeterValue) {
-      setSaveState({ type: "error", message: "계량기 수치를 입력해 주세요." });
+      setEditNotice({ title: "수정할 수 없습니다", description: "계량기 수치를 입력해 주세요." });
       return;
     }
 
@@ -260,7 +261,10 @@ export function ElectricView() {
       if (!response.ok) {
         const payload = (await response.json()) as { error?: string; code?: string };
         if (response.status === 409 && payload.code === "ELECTRIC_READING_DATE_EXISTS") {
-          setDuplicateDateNotice(true);
+          setEditNotice({
+            title: "이미 기록이 존재합니다",
+            description: "선택한 날짜에 이미 계량기 기록이 있습니다. 날짜를 확인해 주세요.",
+          });
           return;
         }
         throw new Error(payload.error ?? "수정에 실패했습니다.");
@@ -273,9 +277,9 @@ export function ElectricView() {
       setEditMeterValue("");
       setSaveCompleteAction("updated");
     } catch (error) {
-      setSaveState({
-        type: "error",
-        message: error instanceof Error ? error.message : "수정에 실패했습니다.",
+      setEditNotice({
+        title: "수정할 수 없습니다",
+        description: error instanceof Error ? error.message : "수정에 실패했습니다.",
       });
     } finally {
       mutationPendingRef.current = false;
@@ -320,7 +324,7 @@ export function ElectricView() {
   }
 
   return (
-    <div className="space-y-5" data-pull-refresh-draft={Boolean(meterValue || editingReadingId || pendingReplacement || pendingDelete || duplicateDateNotice || isEditingRate || readingDate !== today())} data-pull-refresh-busy={saving || rateSaving || Boolean(mutatingId)}>
+    <div className="space-y-5" data-pull-refresh-draft={Boolean(meterValue || editingReadingId || pendingReplacement || pendingDelete || editNotice || isEditingRate || readingDate !== today())} data-pull-refresh-busy={saving || rateSaving || Boolean(mutatingId)}>
       <section className="space-y-2 rounded-md border border-[var(--border)] bg-white p-3">
         <p className="text-sm font-semibold text-slate-900">Electricity Price</p>
         <div className="flex min-w-0 items-center gap-2">
@@ -632,11 +636,11 @@ export function ElectricView() {
         />
       )}
 
-      {duplicateDateNotice && (
+      {editNotice && (
         <NoticeDialog
-          title="이미 기록이 존재합니다"
-          description="선택한 날짜에 이미 계량기 기록이 있습니다. 날짜를 확인해 주세요."
-          onClose={() => setDuplicateDateNotice(false)}
+          title={editNotice.title}
+          description={editNotice.description}
+          onClose={() => setEditNotice(null)}
         />
       )}
 

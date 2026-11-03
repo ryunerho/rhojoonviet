@@ -724,8 +724,52 @@ test("electric update reports a duplicate date with a code the edit form shows a
   assert.equal(otherMonth.rpcCalls.length, 0);
 
   const view = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
-  assert.match(view, /payload\.code === "ELECTRIC_READING_DATE_EXISTS"/);
-  assert.match(view, /<NoticeDialog[\s\S]*?이미 기록이 존재합니다/);
+  assert.match(view, /payload\.code === "ELECTRIC_READING_DATE_EXISTS"[\s\S]*?setEditNotice\(\{[\s\S]*?이미 기록이 존재합니다/);
+  assert.match(view, /<NoticeDialog[\s\S]*?title=\{editNotice\.title\}/);
+});
+
+test("other electric update errors also reach the edit popup instead of the top status line", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const currentRow = electricRow(id, "2026-05-10", "120");
+  const lower = await invokeElectricUpdate(id, { meterValue: "90", readingDate: "2026-05-10" }, {
+    currentRow,
+    rpcError: { message: "Electric reading is lower than previous reading" },
+  });
+  assert.equal(lower.status, 400);
+  assert.match(lower.payload.error, /작습니다/);
+
+  const view = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
+  const update = view.slice(view.indexOf("async function handleUpdateReading"), view.indexOf("async function handleDeleteReading"));
+  assert.ok(update.length > 0, "handleUpdateReading must exist before handleDeleteReading");
+  assert.doesNotMatch(update, /setSaveState\(\{\s*type: "error"/, "edit errors must not go only to the top status line");
+  assert.match(update, /catch \(error\) \{\s*setEditNotice\(\{[\s\S]*?error\.message/);
+});
+
+test("category chips keep the focused field so the iPhone keyboard stays open", () => {
+  const context = vm.createContext({ exports: {}, require: (name) => {
+    if (name === "react/jsx-runtime") return require(name);
+    if (name === "@/types/transactions") return { SPENDING_CATEGORIES: ["식비", "교통"] };
+    throw new Error(`Unexpected category chips import: ${name}`);
+  } });
+  const file = "components/ui/category-chips.tsx";
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, file), "utf8"), {
+    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: file,
+  }).outputText, context);
+  const chosen = [];
+  const tree = context.exports.CategoryChips({ value: "식비", onChange: (category) => chosen.push(category) });
+  const buttons = tree.props.children[1].props.children;
+  assert.equal(buttons.length, 2);
+  for (const button of buttons) {
+    let prevented = false;
+    button.props.onMouseDown({ preventDefault() { prevented = true; } });
+    assert.equal(prevented, true, "mousedown on a chip must not move focus away from the input");
+  }
+  buttons[1].props.onClick();
+  assert.deepEqual(chosen, ["교통"]);
+
+  for (const sheet of ["components/calendar/calendar-quick-add-sheet.tsx", "components/transactions/transaction-edit-sheet.tsx"]) {
+    assert.match(fs.readFileSync(path.join(rootDir, sheet), "utf8"), /<CategoryChips\b/, `${sheet} uses the shared chips`);
+  }
 });
 
 test("electric save blocks unconfirmed, stale, and invalid replacements before writing", async () => {
