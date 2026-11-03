@@ -1004,3 +1004,23 @@
   - 규칙을 읽지 못했으면 시트 안에 오류를 계속 보여주고 "등록된 규칙이 없습니다."는 띄우지 않는다.
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 77개(76 → 77, 새 1개: 한 줄 버튼·개수 문구, 부모에 폼·대화상자 없음, 시트 구조·포커스·키보드 처리, 닫기 조건과 버림 확인, 대화상자·팝업이 시트 위에 뜨는 위치 / 기존 Task 56–58 테스트를 새 구조에 맞게 고침), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 화면 배치와 시트 열고 닫기는 소스 구조 테스트로만 확인(헤드리스 렌더링 없음). iPhone Safari·PWA 실기기에서 키보드가 열렸을 때 시트 동작은 검증하지 않았다.
+- 배포(2026-11-03, 사용자 승인): `517ae48`(앱)·`49f4ce1`(docs) push. CI Quality run `41642097144` success, Vercel `dpl_7EWbpAm1UoEWct2AeDQ5n3yFjngJ` Ready·production, `49f4ce1` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+
+### Task 61: customize 저장 팝업 설명 문구 삭제·설정 탭 맨 위로 이동 (2026-11-04)
+
+- 배경: 사용자 요청. customize 규칙 추가·수정 저장 팝업의 "규칙이 저장되었습니다. 다음에 들어오는 알림부터 적용됩니다." 문구를 지우고, 설정 탭에서 customize 줄을 메모 검색 자리(탭 맨 위)로 옮긴다.
+- 범위: `bank-memo-rules-section.tsx`(팝업 설명 없음, 맨 위라 위쪽 구분선 제거), `transaction-save-complete-popup.tsx`(설명을 `null`로 주면 설명 줄을 그리지 않음, 기본값·다른 화면은 그대로), `database-view.tsx`(customize → 메모 검색 순서, 메모 검색에 위쪽 구분선). API·DB 변경 없음.
+- 완료 기준: `npm run verify:isolated` 통과. 소스 구조 테스트로 팝업 문구 없음, 설정 탭 첫 칸이 customize인지 확인.
+- 결과: customize 저장 팝업은 체크 아이콘과 "저장 완료" 제목만 보인다(`description={null}`). `TransactionSaveCompletePopup`은 설명이 `null`이면 설명 줄을 그리지 않고, 생략하면 기본 문구("소비 내역이 기록되었습니다.")를 그대로 쓴다(달력·전기 탭은 변화 없음). 설정 탭 순서는 customize → 메모 검색 → 거래 데이터 관리 …, customize 위쪽 구분선을 빼고 메모 검색에 구분선을 붙였다.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 77개(기존 Task 58 테스트에 팝업 문구 없음·`description={null}`·팝업의 설명 생략 처리·설정 탭 첫 칸 customize 확인 추가), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 화면 배치는 소스 구조 테스트로만 확인. iPhone Safari·PWA 실기기 미검증.
+
+### Task 62: 설정 탭 "특정 기간" 시작일·종료일 칸이 iPhone에서 겹치는 문제 (2026-11-04)
+
+- 배경: 사용자 제보. 설정 탭 거래 데이터 관리에서 "특정 기간"을 고르면 iPhone에서 시작일과 종료일 칸이 겹쳐 보인다.
+- 원인: iPhone Safari의 기본 날짜 칸(`<input type="date">`)은 기본 모양(`appearance`)일 때 글자 폭만큼의 최소 너비를 가지고 `w-full`보다 좁아지지 않는다. 두 칸을 담은 `label`도 최소 너비가 자동(`min-width: auto`)이라 2열 격자 칸(약 170px)보다 넓어져 옆 칸 위로 넘친다. 휴대폰 화면에서는 입력칸 글자가 16px로 고정돼(`app/globals.css`) 더 넓어진다. 같은 모양으로 두 날짜 칸을 나란히 둔 전기 탭과 달력·수정 시트의 날짜 칸은 `appearance-none`·`min-w-0`가 있어 겹치지 않는데, 설정 탭 두 칸에만 빠져 있었다.
+- 범위: `components/database/database-view.tsx`의 시작일·종료일 `label`에 `min-w-0`, `input`에 `min-w-0 appearance-none`. 2열 격자는 전기 탭과 같이 `grid-cols-[minmax(0,1fr)_minmax(0,1fr)]`로 명시. 동작·값은 그대로.
+- 완료 기준: `npm run verify:isolated` 통과. 소스 구조 테스트로 앱의 모든 날짜 칸이 `appearance-none`·`min-w-0`를 가지는지, 설정 탭 두 칸의 `label`이 `min-w-0`인지 확인.
+- 결과: 설정 탭 시작일·종료일 칸에 전기 탭 날짜 칸과 같은 처리를 넣었다(`label` `block min-w-0`, `input` `min-w-0 appearance-none`, 격자 `grid-cols-[minmax(0,1fr)_minmax(0,1fr)]`). 이제 두 칸은 각자 열 너비 안에서 줄어든다. 날짜 선택 방식·저장 값·기간 검증은 그대로.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 78개(77 → 78, 새 1개: 앱의 날짜 칸 6개 모두 `appearance-none`·`w-full`, 설정 탭 두 칸의 `label`·`input`·격자), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: iPhone Safari·PWA 실기기에서 겹침이 사라졌는지는 확인하지 않았다(같은 처리의 전기 탭 칸이 겹치지 않는 것을 근거로 함). 헤드리스 렌더링 테스트 없음.
