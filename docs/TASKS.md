@@ -746,6 +746,8 @@
 - 결과: 위 범위대로 수정. 팝업은 "이미 기록이 존재합니다 / 선택한 날짜에 이미 계량기 기록이 있습니다. 날짜를 확인해 주세요." 확인 버튼을 누르면 닫히고 수정 폼은 그대로 남는다.
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 58개(57 → 58, 새 테스트: PATCH 날짜 중복이 409와 코드를 돌려주는지, 다른 달 날짜는 400이고 RPC를 부르지 않는지, 수정 폼이 이 코드에서 팝업을 띄우도록 연결됐는지), PWA 문법, build, 인증 설정, Origin 47개, route 25개.
 - 미실행: 실제 브라우저에서 팝업을 렌더링하는 테스트(저장소에 브라우저 테스트 도구가 없다), iPhone 실기기 확인. 다른 수정 오류(이전 값보다 작음 등)도 같은 이유로 화면에 보이지 않을 수 있지만 이번 범위에서는 제외했다.
+- 배포(`61c6c75` 앱, `c95665b` docs): Quality CI run `41465251880` success, Vercel production Ready, 운영 smoke 5개 통과.
+- 운영 확인(2026-11-03, 사용자): 일자 중복 수정 시 팝업 표시, 확인 후 수정 폼 유지, 정상 날짜 수정 성공. 다른 수정 오류도 팝업으로 → Task 43.
 
 ### Task 42: 옛 2인자 `update_electric_reading` 함수 삭제 (2026-11-02)
 
@@ -754,3 +756,23 @@
 - 완료 기준: 저장소 코드에서 2인자 호출 0건, 운영 적용 후 `migration list` 로컬·운영 일치, 3인자 함수만 남고 service_role만 실행 가능, `supabase-access-smoke-test.mjs` 통과.
 - 결과: 앱 코드의 RPC 호출은 3인자 1곳뿐(`app/api/electric-readings/[id]/route.ts`). `npm run verify:isolated` exit 0(Task 41과 함께 실행). 운영 dry-run: 대기 migration은 이 파일 1개.
 - 미실행: 운영 DB 적용(`db push`)이 Claude Code 자동 권한 검사에서 막혀 실행하지 못했다. 사용자 확인 후 적용한다. 적용 전까지 이 migration 파일은 커밋하지 않는다.
+- 운영 DB 적용(사용자 승인 후, 2026-11-03): dry-run 대기 migration 1개 확인 뒤 `npx --yes supabase@2.113.0 db push --linked`로 `20261102010000` 적용. `migration list` 로컬·운영 12개 일치. `pg_proc` 조회: `update_electric_reading(uuid,numeric,date)` 1개만 남음, service_role 실행 가능, authenticated·anon 실행 불가. `node scripts/supabase-access-smoke-test.mjs` 통과(`update_electric_reading` 익명 거부, service_role 검증 경로 도달).
+- 미실행: 적용 후 운영 화면에서 수정 저장 재확인(앱은 Task 40부터 3인자 함수만 호출하므로 영향 없음으로 판단).
+
+### Task 43: 전기 기록 수정 오류를 모두 팝업으로 (2026-11-03)
+
+- 배경: Task 41은 일자 중복만 팝업으로 띄웠다. "이전 값보다 작음" 같은 다른 수정 오류는 페이지 위쪽에만 표시돼, 목록 아래에 있는 수정 폼에서는 보이지 않는다.
+- 범위: `components/electric/electric-view.tsx`의 `handleUpdateReading`에서 생기는 모든 오류(입력 누락, 서버 400/404/409/500, 네트워크 오류)를 같은 `NoticeDialog`로 띄운다. 일자 중복은 기존 제목·문구를 그대로 쓰고, 나머지는 제목 "수정할 수 없습니다"에 서버 문구를 보여 준다. 새 입력·삭제 오류 표시는 바꾸지 않는다.
+- 완료 기준: `npm run verify:isolated` 통과, 수정 오류가 위쪽 상태 문구로만 가지 않는지 확인하는 도메인 테스트 추가.
+- 결과: `duplicateDateNotice`(참/거짓)를 `editNotice`(제목·설명)로 바꿨다. 입력 누락·서버 오류·네트워크 오류 모두 팝업으로 뜨고, 확인을 누르면 수정 폼이 그대로 남는다.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 60개(58 → 60, Task 43·44 각 1개), PWA 문법, build, 인증 설정, Origin 47개, route 25개. Task 41 테스트는 새 구조에 맞게 고쳤다.
+- 미실행: 실제 브라우저 렌더링 테스트(저장소에 도구 없음), iPhone 실기기 확인.
+
+### Task 44: 카테고리를 눌러도 iPhone 키보드 유지 (2026-11-03)
+
+- 배경: iPhone에서 소비 입력·수정 시트의 카테고리 칩을 누르면 금액 칸의 포커스가 빠지면서 키보드가 닫힌다.
+- 범위: 공용 `components/ui/category-chips.tsx`의 칩 버튼에서 `mousedown` 기본 동작(포커스 이동)을 막는다. 선택은 지금처럼 `onClick`에서 한다. 이 컴포넌트를 소비 입력 시트(`calendar-quick-add-sheet.tsx`)와 수정 시트(`transaction-edit-sheet.tsx`)가 함께 쓰므로 두 곳에 같이 적용된다.
+- 완료 기준: `npm run verify:isolated` 통과, 칩의 `mousedown`이 기본 동작을 막는지와 클릭하면 선택되는지 확인하는 도메인 테스트 추가. iPhone 실기기 키보드 유지는 배포 후 사용자가 확인한다.
+- 결과: 칩 버튼에 `onMouseDown={(event) => event.preventDefault()}` 추가. Tab 키로 칩에 이동해 Enter·Space로 고르는 동작은 그대로다.
+- 검증: `npm run verify:isolated` exit 0(Task 43과 함께 실행). 새 테스트는 칩 컴포넌트를 직접 실행해 모든 칩의 `mousedown`이 기본 동작을 막는지, 클릭하면 해당 카테고리가 선택되는지, 두 시트가 공용 칩을 쓰는지 확인한다.
+- 미실행: iPhone Safari·PWA에서 키보드가 실제로 열린 채 남는지(헤드리스로 iOS 키보드를 재현할 수 없음, 배포 후 사용자 확인).
