@@ -3,6 +3,7 @@
 import { Download, FileSpreadsheet, Search, Upload } from "lucide-react";
 import { useId, useMemo, useRef, useState } from "react";
 
+import { BankMemoRulesSection } from "@/components/database/bank-memo-rules-section";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
@@ -605,6 +606,8 @@ export function DatabaseView() {
           </div>
         )}
       </section>
+
+      <BankMemoRulesSection />
 
       <section className="space-y-3 border-t border-slate-100 pt-4">
         <div className="flex items-center gap-2 text-slate-950">

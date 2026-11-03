@@ -2399,6 +2399,139 @@ test("calendar opens bank notifications in the shared quick-add sheet as an onli
   assert.match(hook, /visibilitychange/);
 });
 
+test("memo rules replace a card merchant by the first matching keyword, ignoring case and spacing", () => {
+  const { applyMemoRules, validateMemoRuleInput } = requireProject("lib/bank-notification/memo-rules.ts");
+  const rules = [
+    { keyword: "shopee", memo: "쇼피" },
+    { keyword: "Shopee  Food", memo: "쇼피 음식" },
+    { keyword: "GRAB", memo: "그랩" },
+  ];
+  assert.equal(applyMemoRules("Shopee", rules), "쇼피");
+  assert.equal(applyMemoRules("SHOPEEPAY*HCM", rules), "쇼피");
+  assert.equal(applyMemoRules("Shopee Food", rules), "쇼피", "the first created rule wins");
+  assert.equal(applyMemoRules("grab*ride", rules), "그랩");
+  assert.equal(applyMemoRules("METRO LINE", rules), "METRO LINE", "no match keeps the merchant text");
+  assert.equal(applyMemoRules("Shopee", []), "Shopee");
+
+  assert.deepEqual(validateMemoRuleInput("  shopee   pay ", " 쇼피 "), { ok: true, keyword: "shopee pay", memo: "쇼피" });
+  for (const [keyword, memo] of [["", "쇼피"], ["   ", "쇼피"], ["shopee", ""], ["shopee", "  "], [1, "쇼피"], ["shopee", null], ["a".repeat(101), "쇼피"], ["shopee", "가".repeat(201)]]) {
+    assert.equal(validateMemoRuleInput(keyword, memo).ok, false, JSON.stringify([keyword, memo]));
+  }
+});
+
+async function postIntake(body) {
+  const { POST } = requireProject("app/api/bank-notifications/intake/route.ts");
+  const token = "t".repeat(40);
+  const previous = process.env.BANK_NOTIFICATION_TOKEN;
+  process.env.BANK_NOTIFICATION_TOKEN = token;
+  try {
+    return await POST(new Request("http://localhost/api/bank-notifications/intake", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+    }));
+  } finally {
+    if (previous === undefined) delete process.env.BANK_NOTIFICATION_TOKEN;
+    else process.env.BANK_NOTIFICATION_TOKEN = previous;
+  }
+}
+
+test("intake stores the rule memo for a matching card approval and keeps the raw notification text", async () => {
+  const card = "Debit정상승인 SAMPLE USER님(**02) 03-11-2026/15:55/22,000/Shopee,출금가능금액 1,000(VND)";
+  const receivedAt = "2026-11-03T15:55:27+07:00";
+
+  const replaced = await invokeWithSupabase([
+    { data: [{ keyword: "shopee", memo: "쇼피" }], error: null },
+    { data: null, error: null },
+  ], () => postIntake({ text: card, receivedAt }));
+  assert.equal(replaced.status, 201);
+  assert.equal(replaced.calls[0].table, "bank_memo_rules");
+  assert.ok(replaced.calls[0].ops.some(([op, column, options]) => op === "order" && column === "created_at" && options.ascending === true));
+  const insert = replaced.calls[1].ops.find(([op]) => op === "insert")[1];
+  assert.equal(replaced.calls[1].table, "bank_notifications");
+  assert.equal(insert.memo, "쇼피");
+  assert.equal(insert.raw_text, card);
+  assert.equal(insert.amount_vnd, "22000");
+
+  const unmatched = await invokeWithSupabase([
+    { data: [{ keyword: "grab", memo: "그랩" }], error: null },
+    { data: null, error: null },
+  ], () => postIntake({ text: card, receivedAt }));
+  assert.equal(unmatched.calls[1].ops.find(([op]) => op === "insert")[1].memo, "Shopee");
+
+  const rulesFailed = await invokeWithSupabase([
+    { data: null, error: { code: "42P01", message: "relation does not exist" } },
+    { data: null, error: null },
+  ], () => postIntake({ text: card, receivedAt }));
+  assert.equal(rulesFailed.status, 201, "a rule lookup failure must not lose the notification");
+  assert.equal(rulesFailed.calls[1].ops.find(([op]) => op === "insert")[1].memo, "Shopee");
+
+  const withdrawal = await invokeWithSupabase([{ data: null, error: null }], () => postIntake({
+    text: "계좌번호 **1234 출금- VND 100,000. 사용 가능한 잔액. VND 200,000.",
+    receivedAt,
+  }));
+  assert.equal(withdrawal.status, 201);
+  assert.deepEqual(withdrawal.calls.map((call) => call.table), ["bank_notifications"], "withdrawals have no merchant, so rules are not read");
+});
+
+test("memo rule API validates input, maps duplicates to 409 and deletes by id", async () => {
+  const { GET, POST } = requireProject("app/api/bank-memo-rules/route.ts");
+  const { DELETE } = requireProject("app/api/bank-memo-rules/[id]/route.ts");
+  const post = (body) => POST(new Request("http://localhost/api/bank-memo-rules", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  }));
+  const remove = (id) => DELETE(new Request(`http://localhost/api/bank-memo-rules/${id}`, { method: "DELETE" }), { params: Promise.resolve({ id }) });
+
+  const listed = await invokeWithSupabase([{ data: [{ id: BANK_ID, keyword: "shopee", memo: "쇼피" }], error: null }], () => GET());
+  assert.equal(listed.status, 200);
+  assert.deepEqual(listed.payload.rules, [{ id: BANK_ID, keyword: "shopee", memo: "쇼피" }]);
+  assert.ok(listed.calls[0].ops.some(([op, column]) => op === "order" && column === "created_at"));
+
+  const created = await invokeWithSupabase([
+    { count: 0, data: null, error: null },
+    { data: { id: BANK_ID, keyword: "shopee pay", memo: "쇼피" }, error: null },
+  ], () => post({ keyword: " shopee  pay ", memo: "쇼피 " }));
+  assert.equal(created.status, 201);
+  assert.deepEqual(created.calls[1].ops.find(([op]) => op === "insert")[1], { user_id: null, keyword: "shopee pay", memo: "쇼피" });
+
+  const duplicate = await invokeWithSupabase([
+    { count: 1, data: null, error: null },
+    { data: null, error: { code: "23505", message: "duplicate key" } },
+  ], () => post({ keyword: "SHOPEE", memo: "쇼피" }));
+  assert.equal(duplicate.status, 409);
+
+  const full = await invokeWithSupabase([{ count: 100, data: null, error: null }], () => post({ keyword: "grab", memo: "그랩" }));
+  assert.equal(full.status, 400);
+  assert.equal(full.calls.length, 1);
+
+  for (const body of ["{broken", { keyword: "", memo: "쇼피" }, { keyword: "shopee", memo: "" }, { keyword: 1, memo: "쇼피" }]) {
+    const rejected = await invokeWithSupabase([], () => post(body));
+    assert.equal(rejected.status, 400, JSON.stringify(body));
+    assert.equal(rejected.calls.length, 0);
+  }
+
+  const deleted = await invokeWithSupabase([{ data: [{ id: BANK_ID }], error: null }], () => remove(BANK_ID));
+  assert.equal(deleted.status, 200);
+  assert.ok(deleted.calls[0].ops.some(([op]) => op === "delete"));
+  assert.ok(deleted.calls[0].ops.some(([op, column, value]) => op === "eq" && column === "id" && value === BANK_ID));
+  const missing = await invokeWithSupabase([{ data: [], error: null }], () => remove(BANK_ID));
+  assert.equal(missing.status, 404);
+  const badId = await invokeWithSupabase([], () => remove("bad-id"));
+  assert.equal(badId.status, 400);
+  assert.equal(badId.calls.length, 0);
+});
+
+test("settings tab shows memo rules from an uncached request without touching /api/settings", () => {
+  const view = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
+  const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
+  assert.match(view, /<BankMemoRulesSection \/>/);
+  assert.match(section, /fetch\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/);
+  assert.doesNotMatch(section, /localStorage|persistent-cache|response-cache|\/api\/settings/);
+  assert.match(section, /data-pull-refresh-draft=\{Boolean\(keyword \|\| memo\)\}/);
+});
+
 (async () => {
   for (const { name, run } of tests) {
     await run();

@@ -270,6 +270,44 @@ const routeCases = [
     error: "Supabase 환경변수가 설정되지 않았습니다.",
   },
   {
+    name: "GET /api/bank-memo-rules lists no rules without a database",
+    method: "GET",
+    path: "/api/bank-memo-rules",
+    status: 200,
+    error: undefined,
+  },
+  {
+    name: "POST /api/bank-memo-rules rejects malformed JSON",
+    method: "POST",
+    path: "/api/bank-memo-rules",
+    raw: "{broken",
+    status: 400,
+    error: "요청 형식을 확인해 주세요.",
+  },
+  {
+    name: "POST /api/bank-memo-rules requires a keyword",
+    method: "POST",
+    path: "/api/bank-memo-rules",
+    json: { keyword: " ", memo: "쇼피" },
+    status: 400,
+    error: "포함 문구를 입력해 주세요.",
+  },
+  {
+    name: "POST /api/bank-memo-rules reaches storage for a valid rule",
+    method: "POST",
+    path: "/api/bank-memo-rules",
+    json: { keyword: "shopee", memo: "쇼피" },
+    status: 503,
+    error: "Supabase 환경변수가 설정되지 않았습니다.",
+  },
+  {
+    name: "DELETE /api/bank-memo-rules/:id validates id",
+    method: "DELETE",
+    path: "/api/bank-memo-rules/route-smoke-id",
+    status: 400,
+    error: "규칙 식별자를 확인해 주세요.",
+  },
+  {
     name: "POST /api/transactions validates the bank notification link",
     method: "POST",
     path: "/api/transactions",
@@ -554,13 +592,13 @@ async function assertBankNotificationIntake() {
 
 async function assertBankNotificationQueueRequiresSession() {
   // 분류 대기 목록·무시는 앱 세션이 필요하다. 단축어 토큰으로는 열리지 않는다.
-  for (const [method, path] of [["GET", "/api/bank-notifications"], ["PATCH", `/api/bank-notifications/${SMOKE_UUID}`]]) {
+  for (const [method, path] of [["GET", "/api/bank-notifications"], ["PATCH", `/api/bank-notifications/${SMOKE_UUID}`], ["GET", "/api/bank-memo-rules"], ["POST", "/api/bank-memo-rules"], ["DELETE", `/api/bank-memo-rules/${SMOKE_UUID}`]]) {
     for (const headers of [{}, { Authorization: `Bearer ${bankNotificationToken}` }]) {
       const response = await fetch(`${baseUrl}${path}`, {
         method,
         redirect: "manual",
         headers: { "Content-Type": "application/json", ...headers },
-        ...(method === "PATCH" ? { body: JSON.stringify({ status: "dismissed" }) } : {}),
+        ...(method === "PATCH" ? { body: JSON.stringify({ status: "dismissed" }) } : method === "POST" ? { body: JSON.stringify({ keyword: "shopee", memo: "쇼피" }) } : {}),
       });
       const payload = await response.json();
 
