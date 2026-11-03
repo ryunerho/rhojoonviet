@@ -947,3 +947,26 @@
 - 운영 migration(2026-11-04, 사용자 직접 실행): 첫 `db push`는 pooler 접속 시간 초과(`auth_query secret check timed out`)로 실패, 적용되지 않음을 `migration list`로 확인. 재실행으로 `20261104000000` 적용, `migration list`에서 local·remote 일치. 두 테이블에 `category`(null 허용) 칸 확인. `node scripts/supabase-access-smoke-test.mjs` 통과(`bank_memo_rules` anonymous=denied:42501, `bank_notifications` anonymous=denied:42501). `db advisors` 경고 없음.
 - 미실행: 실제 알림으로 카테고리 확인, 화면 배치는 소스 구조 테스트로만 확인. iPhone Safari·PWA 실기기 미검증.
 - **배포 순서: migration을 반드시 먼저 적용한다.** 앱을 먼저 배포하면 알림 접수가 없는 `category` 칸에 쓰다가 500이 나서 알림을 잃는다. 분류 대기 목록과 설정 칸도 오류가 난다.
+
+### Task 57: 알림 메모 바꾸기 규칙 수정 (2026-11-04)
+
+- 배경: 규칙은 추가·삭제만 돼서, 기존 규칙에 카테고리를 붙이거나 문구를 고치려면 지우고 다시 만들어야 했다. 사용자가 휴지통 아이콘 옆에 수정 아이콘을 두어 규칙을 고칠 수 있게 해 달라고 요청했다.
+- 범위:
+  - `PATCH /api/bank-memo-rules/[id]`(세션 필요): 포함 문구·바꿀 메모·카테고리를 받아 바꾼다. 검증은 추가와 같다(400). 같은 포함 문구(대소문자 무시)는 409, 없는 규칙은 404. `created_at`은 바꾸지 않아 규칙 우선순위(먼저 만든 규칙 우선)는 그대로다.
+  - 설정 탭 "알림 메모 바꾸기": 각 규칙 줄의 휴지통 버튼 왼쪽에 수정(연필) 버튼. 누르면 그 줄이 포함 문구·바꿀 메모 입력칸과 카테고리 칩, [수정 저장][취소]로 바뀐다. 카테고리가 없는 기존 규칙은 식비가 골라진 채 열린다. 한 번에 한 규칙만 고친다.
+  - 규칙은 접수할 때만 적용하므로 이미 들어온 대기 알림·저장된 거래는 바뀌지 않는다. DB 구조는 바꾸지 않는다(migration 없음).
+- 완료 기준: `npm run verify:isolated` 통과. 도메인 테스트로 PATCH 저장 값·우선순위 유지(created_at 미변경)·409·404·입력 검증 400, 설정 칸의 수정 버튼 위치·PATCH 호출. route 테스트로 PATCH 입력 검증(400)·세션 필요(401).
+- 결과:
+  - `app/api/bank-memo-rules/[id]/route.ts`: PATCH 추가(`validateMemoRuleInput` 재사용, `user_id is null` 조건, 23505 → 409, 0행 → 404, 응답 `{ rule }`).
+  - `components/database/bank-memo-rules-section.tsx`: 연필 버튼(`Pencil`, 휴지통 왼쪽), 줄 안에서 고치는 입력칸·카테고리 칩·[수정 저장][취소]. 저장 중에는 다른 줄의 수정·삭제 버튼을 막는다. 수정 중이면 당겨서 새로고침을 막는다. 404면 목록에서 빼고 안내한다. 입력칸 class를 상수로 묶었다(모양은 그대로).
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 74개(72 → 74, 새 2개: PATCH 저장 값·created_at 미변경·`user_id` 조건·409·404·400 5종 / 설정 칸 연필 버튼이 휴지통 바로 앞·PATCH 호출·카테고리 없는 규칙은 식비로 열림·수정 칩), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, 새 PATCH 경로 세션 필요(토큰으로 열리지 않음), route 41개(37 → 41).
+- 미실행: 운영 DB에서 실제 수정·대소문자만 다른 문구로 바꿀 때 409. 화면 배치는 소스 구조 테스트로만 확인. iPhone Safari·PWA 실기기 미검증.
+
+### Task 58: customize 규칙 삭제 확인·저장 완료 팝업·제목 변경 (2026-11-04)
+
+- 배경: 사용자 요청. 규칙 삭제 전에 확인을 받고, 규칙 추가·수정 저장이 끝나면 "저장 완료" 팝업을 띄우고, 설정 탭 칸 제목 "알림 메모 바꾸기"를 "customize"로 바꾼다.
+- 범위: `components/database/bank-memo-rules-section.tsx`만. 휴지통 → 기존 `ConfirmDialog`(포함 문구·바꿀 메모·카테고리 표시, 기본 포커스 취소). 추가·수정 저장 성공 → 기존 `TransactionSaveCompletePopup`(제목 "저장 완료", 둘 다 같은 팝업). 성공 안내 문구(StatusMessage)는 팝업으로 대체, 오류 안내는 그대로. API·DB 변경 없음.
+- 완료 기준: `npm run verify:isolated` 통과. 소스 구조 테스트로 제목, 휴지통이 확인 대화상자를 열고 삭제는 확인에서만 하는지, 추가·수정 모두 같은 팝업을 띄우는지 확인.
+- 결과: 칸 제목 "customize". 휴지통을 누르면 "이 규칙을 삭제할까요?" 확인 대화상자(삭제해도 이미 들어온 알림·저장된 거래는 바뀌지 않음 안내), [삭제]를 눌러야 지운다. 규칙 추가·수정 저장 성공 시 "저장 완료" 팝업(누르면 닫힘). 확인 대화상자가 열려 있으면 당겨서 새로고침을 막는다. 삭제 성공 안내("규칙을 지웠습니다.")와 오류 안내는 그대로.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 75개(74 → 75, 새 1개: 제목·삭제 확인 경로·두 저장의 같은 팝업), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 화면 배치(대화상자·팝업 위치)는 소스 구조 테스트로만 확인. 같은 방식의 전기 탭 대화상자·팝업과 같은 위치(앱 화면 전체)에 뜨는 구조다. iPhone Safari·PWA 실기기 미검증.
