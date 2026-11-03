@@ -2,9 +2,10 @@
 
 ## 인수인계서 위치 (항상 적용)
 
-- 현재 인수인계서는 **`docs/NEXT_STEPS.md`** 하나다 (로컬 전용, 커밋 금지).
-- 사용자가 "인수인계서 읽어"라고 하면 이 파일을 먼저 읽고 다음 작업을 정리해서 답한다. `HANDOFF-CLAUDE-CODE.md`, `docs/HANDOFF*.md`는 과거 기록이므로 현재 상태 판단에 쓰지 않는다.
-- 새 인수인계서를 요청받으면 `docs/NEXT_STEPS.md`를 덮어쓴다.
+- 현재 인수인계서는 **`HANDOVER.md`** (프로젝트 루트) 하나다 (로컬 전용, 커밋 금지). 예전의 `docs/NEXT_STEPS.md`를 대체한다.
+- 인수인계서는 `/handover` 스킬로 작성·갱신한다.
+- 사용자가 "인수인계서 읽어"라고 하면 `HANDOVER.md`를 먼저 읽고 다음 작업을 정리해서 답한다. `docs/NEXT_STEPS.md`, `HANDOFF-CLAUDE-CODE.md`, `docs/HANDOFF*.md`는 과거 기록이므로 현재 상태 판단에 쓰지 않는다.
+- 새 인수인계서를 요청받으면 `/handover`를 실행해 `HANDOVER.md`를 덮어쓴다.
 
 ## 새 컴퓨터 재개 안내 (2026-10-02)
 

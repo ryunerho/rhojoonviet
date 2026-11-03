@@ -7,14 +7,15 @@ Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · V
 
 ## 0. 이 파일의 지위
 
-- **이 파일이 현재 규칙의 기준이다.** `AGENTS.md`, `docs/HANDOFF*.md`, `docs/TASKS.md`의 지난 항목은 과거 기록이다. 배경을 알아야 할 때만 참고한다. 예외: 현재 인수인계서는 `docs/NEXT_STEPS.md`뿐이다(아래 0-1).
+- **이 파일이 현재 규칙의 기준이다.** `AGENTS.md`, `docs/HANDOFF*.md`, `docs/TASKS.md`의 지난 항목은 과거 기록이다. 배경을 알아야 할 때만 참고한다. 예외: 현재 인수인계서는 `HANDOVER.md`뿐이다(아래 0-1).
 
-### 0-1. 인수인계서 읽기
+### 0-1. 인수인계서
 
-- **현재 인수인계서 위치: `docs/NEXT_STEPS.md`** (로컬 전용, `.gitignore` 대상, 커밋하지 않는다).
-- 사용자가 "인수인계서 읽어", "인수인계", "다음 작업 정리" 등을 말하면 **반드시 `docs/NEXT_STEPS.md`를 먼저 읽고**, 다음 작업을 정리해서 답한다. `HANDOFF-CLAUDE-CODE.md`나 `docs/HANDOFF*.md`는 읽지 않는다.
-- 정리할 때는 `docs/NEXT_STEPS.md`에 적힌 순서와 승인 필요 표시를 그대로 따른다. 파일 내용이 `git log`·`docs/TASKS.md`와 어긋나 보이면 어긋난 사실을 함께 알린다.
-- 사용자가 새 인수인계서를 요청하면 `docs/NEXT_STEPS.md` 하나를 덮어쓴다. 다른 이름의 인수인계 파일을 새로 만들지 않는다.
+- **현재 인수인계서 위치: `HANDOVER.md`** (프로젝트 루트, 로컬 전용, `.gitignore` 대상, 커밋하지 않는다). 예전의 `docs/NEXT_STEPS.md`를 대체한다.
+- 인수인계서 작성·갱신은 **`/handover` 스킬**로만 한다. 스킬이 실제 파일·`git status`·`git diff`를 확인해 `HANDOVER.md`를 쓴다. 손으로 다른 인수인계 파일을 만들지 않는다.
+- 사용자가 "인수인계서 읽어", "인수인계", "다음 작업 정리" 등을 말하면 **반드시 `HANDOVER.md`를 먼저 읽고**, 다음 작업을 정리해서 답한다. `docs/NEXT_STEPS.md`, `HANDOFF-CLAUDE-CODE.md`, `docs/HANDOFF*.md`는 읽지 않는다.
+- 정리할 때는 `HANDOVER.md`에 적힌 순서와 승인 필요 표시를 그대로 따른다. 파일 내용이 `git log`·`docs/TASKS.md`와 어긋나 보이면 어긋난 사실을 함께 알린다.
+- `/handover`를 다시 실행하면 `HANDOVER.md`를 현재 상태 기준으로 덮어쓴다. 날짜별 사본이나 다른 이름의 파일을 만들지 않는다.
 - 다른 문서가 이 파일과 다르면 이 파일을 따른다. 단, `docs/DECISIONS.md`의 확정 결정(D-xxx)과 다르면 **멈추고 사용자에게 확인**한다.
 - 이 파일 내용이 코드 실제 상태와 다르면 그 사실을 사용자에게 알리고 이 파일 갱신을 제안한다.
 - 규칙이 바뀌면 이 파일을 고친다. 날짜별 이력은 여기에 쌓지 않는다.

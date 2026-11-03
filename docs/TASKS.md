@@ -776,3 +776,12 @@
 - 결과: 칩 버튼에 `onMouseDown={(event) => event.preventDefault()}` 추가. Tab 키로 칩에 이동해 Enter·Space로 고르는 동작은 그대로다.
 - 검증: `npm run verify:isolated` exit 0(Task 43과 함께 실행). 새 테스트는 칩 컴포넌트를 직접 실행해 모든 칩의 `mousedown`이 기본 동작을 막는지, 클릭하면 해당 카테고리가 선택되는지, 두 시트가 공용 칩을 쓰는지 확인한다.
 - 미실행: iPhone Safari·PWA에서 키보드가 실제로 열린 채 남는지(헤드리스로 iOS 키보드를 재현할 수 없음, 배포 후 사용자 확인).
+
+### Task 45: 인수인계서를 `/handover` 스킬 기준 `HANDOVER.md`로 전환 (2026-11-03)
+
+- 배경: 사용자가 `/handover` 스킬을 만들어 인수인계서를 프로젝트 루트 `HANDOVER.md`로 작성하기로 했다. 기존 `docs/NEXT_STEPS.md`는 대체된다.
+- 범위: `CLAUDE.md` 0·0-1항, `AGENTS.md` 인수인계서 항목을 `HANDOVER.md` 기준으로 고친다. `.gitignore`에 `/HANDOVER.md`를 추가한다. 로컬 전용 `docs/NEXT_STEPS.md`는 삭제한다(git 추적 대상 아님). 앱 코드·의존성·DB는 건드리지 않는다.
+- 완료 기준: 규칙 문서 세 곳이 같은 파일명을 가리키고, `HANDOVER.md`가 커밋되지 않도록 ignore에 들어간다.
+- 결과: 위 문서·설정 변경 완료. `docs/NEXT_STEPS.md` 삭제 완료.
+- 검증: 문서·설정 변경만 있어 `npm run verify:isolated`는 실행하지 않았다. `git check-ignore`로 `HANDOVER.md`가 무시됨을 확인했다.
+- 미실행: 없음. `/handover` 스킬의 실제 실행은 사용자가 필요할 때 직접 한다.
