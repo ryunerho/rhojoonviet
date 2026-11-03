@@ -309,6 +309,38 @@ const routeCases = [
     error: "Supabase 환경변수가 설정되지 않았습니다.",
   },
   {
+    name: "PATCH /api/bank-memo-rules/:id validates id",
+    method: "PATCH",
+    path: "/api/bank-memo-rules/route-smoke-id",
+    json: { keyword: "shopee", memo: "쇼피", category: "생활" },
+    status: 400,
+    error: "규칙 식별자를 확인해 주세요.",
+  },
+  {
+    name: "PATCH /api/bank-memo-rules/:id rejects malformed JSON",
+    method: "PATCH",
+    path: `/api/bank-memo-rules/${SMOKE_UUID}`,
+    raw: "{broken",
+    status: 400,
+    error: "요청 형식을 확인해 주세요.",
+  },
+  {
+    name: "PATCH /api/bank-memo-rules/:id rejects an unknown category",
+    method: "PATCH",
+    path: `/api/bank-memo-rules/${SMOKE_UUID}`,
+    json: { keyword: "shopee", memo: "쇼피", category: "교통" },
+    status: 400,
+    error: "카테고리를 확인해 주세요.",
+  },
+  {
+    name: "PATCH /api/bank-memo-rules/:id reaches storage for a valid edit",
+    method: "PATCH",
+    path: `/api/bank-memo-rules/${SMOKE_UUID}`,
+    json: { keyword: "shopee", memo: "쇼피", category: "생활" },
+    status: 503,
+    error: "Supabase 환경변수가 설정되지 않았습니다.",
+  },
+  {
     name: "DELETE /api/bank-memo-rules/:id validates id",
     method: "DELETE",
     path: "/api/bank-memo-rules/route-smoke-id",
@@ -600,7 +632,7 @@ async function assertBankNotificationIntake() {
 
 async function assertBankNotificationQueueRequiresSession() {
   // 분류 대기 목록·무시는 앱 세션이 필요하다. 단축어 토큰으로는 열리지 않는다.
-  for (const [method, path] of [["GET", "/api/bank-notifications"], ["PATCH", `/api/bank-notifications/${SMOKE_UUID}`], ["GET", "/api/bank-memo-rules"], ["POST", "/api/bank-memo-rules"], ["DELETE", `/api/bank-memo-rules/${SMOKE_UUID}`]]) {
+  for (const [method, path] of [["GET", "/api/bank-notifications"], ["PATCH", `/api/bank-notifications/${SMOKE_UUID}`], ["GET", "/api/bank-memo-rules"], ["POST", "/api/bank-memo-rules"], ["PATCH", `/api/bank-memo-rules/${SMOKE_UUID}`], ["DELETE", `/api/bank-memo-rules/${SMOKE_UUID}`]]) {
     for (const headers of [{}, { Authorization: `Bearer ${bankNotificationToken}` }]) {
       const response = await fetch(`${baseUrl}${path}`, {
         method,

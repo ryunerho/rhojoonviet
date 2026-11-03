@@ -2556,11 +2556,75 @@ test("settings tab shows memo rules from an uncached request without touching /a
   assert.match(view, /<BankMemoRulesSection \/>/);
   assert.match(section, /fetch\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/);
   assert.doesNotMatch(section, /localStorage|persistent-cache|response-cache|\/api\/settings/);
-  assert.match(section, /data-pull-refresh-draft=\{Boolean\(keyword \|\| memo\)\}/);
+  assert.match(section, /data-pull-refresh-draft=\{Boolean\(keyword \|\| memo \|\| edit \|\| confirmingDelete\)\}/);
   // 규칙마다 카테고리를 고른다. 기본 선택은 입력 시트 기본값과 같은 식비.
   assert.match(section, /useState<SpendingCategory>\("식비"\)/);
   assert.match(section, /<CategoryChips value=\{category\}/);
   assert.match(section, /JSON\.stringify\(\{ keyword, memo, category \}\)/);
+});
+
+test("memo rule PATCH validates input, keeps the rule order and maps duplicates and missing rules", async () => {
+  const { PATCH } = requireProject("app/api/bank-memo-rules/[id]/route.ts");
+  const patch = (id, body) => PATCH(new Request(`http://localhost/api/bank-memo-rules/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  }), { params: Promise.resolve({ id }) });
+
+  const updated = await invokeWithSupabase([
+    { data: [{ id: BANK_ID, keyword: "shopee food", memo: "쇼피 음식", category: "식비" }], error: null },
+  ], () => patch(BANK_ID, { keyword: " shopee  food ", memo: " 쇼피 음식", category: "식비" }));
+  assert.equal(updated.status, 200);
+  assert.deepEqual(updated.payload.rule, { id: BANK_ID, keyword: "shopee food", memo: "쇼피 음식", category: "식비" });
+  const ops = updated.calls[0].ops;
+  assert.equal(updated.calls[0].table, "bank_memo_rules");
+  assert.deepEqual(ops.find(([op]) => op === "update")[1], { keyword: "shopee food", memo: "쇼피 음식", category: "식비" }, "created_at is not touched, so the rule order stays");
+  assert.ok(ops.some(([op, column, value]) => op === "eq" && column === "id" && value === BANK_ID));
+  assert.ok(ops.some(([op, column, value]) => op === "is" && column === "user_id" && value === null));
+
+  const duplicate = await invokeWithSupabase([{ data: null, error: { code: "23505", message: "duplicate key" } }], () => patch(BANK_ID, { keyword: "GRAB", memo: "그랩", category: "생활" }));
+  assert.equal(duplicate.status, 409);
+  const missing = await invokeWithSupabase([{ data: [], error: null }], () => patch(BANK_ID, { keyword: "grab", memo: "그랩", category: "생활" }));
+  assert.equal(missing.status, 404);
+
+  for (const [id, body] of [
+    ["bad-id", { keyword: "grab", memo: "그랩" }],
+    [BANK_ID, "{broken"],
+    [BANK_ID, { keyword: " ", memo: "그랩" }],
+    [BANK_ID, { keyword: "grab", memo: "" }],
+    [BANK_ID, { keyword: "grab", memo: "그랩", category: "교통" }],
+  ]) {
+    const rejected = await invokeWithSupabase([], () => patch(id, body));
+    assert.equal(rejected.status, 400, JSON.stringify([id, body]));
+    assert.equal(rejected.calls.length, 0);
+  }
+});
+
+test("settings rule rows edit in place from a pencil button next to the trash button", () => {
+  const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
+  assert.match(section, /import \{ Pencil, Plus, Trash2 \} from "lucide-react"/);
+  // 수정 버튼이 휴지통 버튼 바로 앞(옆)에 있다.
+  assert.match(section, /aria-label=\{`\$\{rule\.keyword\} 규칙 수정`\}[\s\S]*?<Pencil[\s\S]*?<\/button>\s*<button[\s\S]*?aria-label=\{`\$\{rule\.keyword\} 규칙 삭제`\}[\s\S]*?<Trash2/);
+  assert.match(section, /fetch\(`\/api\/bank-memo-rules\/\$\{edit\.id\}`, \{\s*method: "PATCH"/);
+  assert.match(section, /category: rule\.category \?\? "식비"/);
+  assert.match(section, /<CategoryChips value=\{edit\.category\}/);
+  assert.match(section, /수정 저장/);
+  assert.match(section, /data-pull-refresh-busy=\{adding \|\| rowBusy\}/);
+});
+
+test("settings rules confirm before deleting, show a save-complete popup after adding or editing, and are titled customize", () => {
+  const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
+  assert.match(section, /<p className="font-semibold text-slate-950">customize<\/p>/);
+  assert.doesNotMatch(section, />알림 메모 바꾸기</);
+  // 휴지통은 바로 지우지 않고 확인 대화상자를 연다. 삭제는 대화상자의 확인에서만 한다.
+  assert.match(section, /onClick=\{\(\) => setConfirmingDelete\(rule\)\}/);
+  assert.doesNotMatch(section, /onClick=\{\(\) => void handleDelete/);
+  assert.match(section, /<ConfirmDialog[\s\S]*?title="이 규칙을 삭제할까요\?"[\s\S]*?onConfirm=\{\(\) => \{[\s\S]*?void handleDelete\(rule\);/);
+  assert.equal((section.match(/handleDelete\(/g) ?? []).length, 2, "handleDelete is declared once and called only from the dialog");
+  // 추가와 수정 저장이 같은 "저장 완료" 팝업을 띄운다.
+  assert.equal((section.match(/setShowSavedPopup\(true\)/g) ?? []).length, 2);
+  assert.match(section, /<TransactionSaveCompletePopup\s+title="저장 완료"/);
+  assert.doesNotMatch(section, /규칙을 추가했습니다|규칙을 수정했습니다/);
 });
 
 test("a pending notification with a rule category opens the quick-add sheet on that category", () => {
