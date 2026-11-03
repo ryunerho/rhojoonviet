@@ -369,8 +369,8 @@ export function ElectricView() {
             <DateInput
               disabled={saving || Boolean(pendingReplacement)}
               value={readingDate}
-              onChange={(event) => {
-                setReadingDate(event.target.value);
+              onValueChange={(nextDate) => {
+                setReadingDate(nextDate);
                 setSaveState({ type: "idle", message: "" });
               }}
               className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-1.5 text-[11px] text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
@@ -532,8 +532,8 @@ export function ElectricView() {
                               min={getMonthBounds(reading.readingDate).min}
                               max={getMonthBounds(reading.readingDate).max}
                               value={editReadingDate}
-                              onChange={(event) => {
-                                setEditReadingDate(event.target.value);
+                              onValueChange={(nextDate) => {
+                                setEditReadingDate(nextDate);
                                 setSaveState({ type: "idle", message: "" });
                               }}
                               className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"

@@ -200,7 +200,7 @@ export function TransactionEditSheet({
             <DateInput
               {...dateFieldSkip}
               value={form.spentDate}
-              onChange={(event) => setForm((prev) => ({ ...prev, spentDate: event.target.value }))}
+              onValueChange={(nextDate) => setForm((prev) => ({ ...prev, spentDate: nextDate }))}
               className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--accent)]"
             />
           </label>

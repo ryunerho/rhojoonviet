@@ -644,8 +644,8 @@ export function DatabaseView() {
                 value={from}
                 aria-invalid={Boolean(rangeError)}
                 aria-describedby={rangeError ? `${fieldId}-range-error` : undefined}
-                onChange={(event) => {
-                  setFrom(event.target.value);
+                onValueChange={(nextDate) => {
+                  setFrom(nextDate);
                   resetPreview();
                 }}
                 className="h-11 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
@@ -657,8 +657,8 @@ export function DatabaseView() {
                 value={to}
                 aria-invalid={Boolean(rangeError)}
                 aria-describedby={rangeError ? `${fieldId}-range-error` : undefined}
-                onChange={(event) => {
-                  setTo(event.target.value);
+                onValueChange={(nextDate) => {
+                  setTo(nextDate);
                   resetPreview();
                 }}
                 className="h-11 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"

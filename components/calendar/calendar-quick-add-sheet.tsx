@@ -225,7 +225,7 @@ export function CalendarQuickAddSheet({
               aria-labelledby={`${fieldId}-date-label`}
               aria-invalid={Boolean(errors.spentDate)}
               aria-describedby={errors.spentDate ? `${fieldId}-date-error` : undefined}
-              onChange={(event) => handleSpentDateChange(event.target.value)}
+              onValueChange={(nextDate) => handleSpentDateChange(nextDate)}
               className="h-11 w-full appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none focus:border-[var(--accent)]"
             />
             {errors.spentDate && <p id={`${fieldId}-date-error`} className="mt-1 text-xs font-medium text-red-600">{errors.spentDate}</p>}

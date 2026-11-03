@@ -1,59 +1,147 @@
-import type { CSSProperties, InputHTMLAttributes, Ref } from "react";
+"use client";
 
-// 날짜 칸 (Task 51). iOS 기본 날짜 칸은 기기 언어에 따라 "Nov 3, 2026"처럼 보인다.
-// 기본 선택기(iOS 휠)는 그대로 쓰고, 기본 칸의 글자만 투명하게 한 뒤 같은 자리에 yyyy-mm-dd를 겹쳐 보여준다.
-// 값은 브라우저가 언제나 yyyy-mm-dd로 주므로 그대로 표시한다.
+import { CalendarDays } from "lucide-react";
+import { useRef, useState, useSyncExternalStore, type FocusEvent, type InputHTMLAttributes } from "react";
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-export const DATE_INPUT_PLACEHOLDER = "yyyy-mm-dd";
+import { DATE_TEXT_PLACEHOLDER, formatDateTextInput, parseDateText } from "@/lib/input/date-text";
 
-type DateInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value"> & {
+// 날짜 칸 (Task 52). 기본 날짜 칸은 표시 형식을 정할 수 없고 기기 언어에 따라 "Nov 3, 2026"처럼 보인다.
+// 보이는 칸은 언제나 실제 글자 입력칸이라 다른 입력칸과 같은 글꼴·크기(휴대폰 16px)로 yyyy-mm-dd를 보여준다.
+// - 터치 기기: 칸을 누르면 지금처럼 기본 날짜 선택기(iOS 휠)가 뜬다. 투명한 기본 날짜 칸을 글자칸 위에 둔다.
+// - 마우스 기기: 글자칸에 숫자를 입력한다(하이픈 자동). 오른쪽 버튼으로 기본 선택기를 연다.
+
+type DateInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "onChange" | "min" | "max"> & {
   value: string;
-  inputRef?: Ref<HTMLInputElement>;
+  onValueChange: (value: string) => void;
+  min?: string;
+  max?: string;
 };
 
-// 기본 칸의 글자(값·세그먼트)를 숨긴다. 선택기 아이콘·테두리·포커스 표시는 그대로 둔다.
-const HIDDEN_TEXT_STYLE: CSSProperties = {
-  color: "transparent",
-  WebkitTextFillColor: "transparent",
-};
+const COARSE_POINTER_QUERY = "(pointer: coarse)";
 
-// 겹친 글자 상자는 칸과 같은 class를 받아 같은 여백·글자 크기로 맞춘다. 테두리·배경은 칸의 것만 보이게 지운다.
-const OVERLAY_BOX_STYLE: CSSProperties = {
-  background: "transparent",
-  borderColor: "transparent",
-  boxShadow: "none",
-};
-
-export function formatDateInputDisplay(value: string) {
-  return ISO_DATE.test(value) ? value : DATE_INPUT_PLACEHOLDER;
+function subscribePointer(onChange: () => void) {
+  const query = window.matchMedia(COARSE_POINTER_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
 }
 
-export function DateInput({ className = "", disabled, inputRef, style, value, ...props }: DateInputProps) {
-  const filled = ISO_DATE.test(value);
+function getCoarsePointer() {
+  return window.matchMedia(COARSE_POINTER_QUERY).matches;
+}
+
+export function useCoarsePointer() {
+  // 서버 렌더에서는 마우스 기기로 그린다. 화면이 붙으면 실제 기기에 맞게 바뀐다.
+  return useSyncExternalStore(subscribePointer, getCoarsePointer, () => false);
+}
+
+export function DateInput(props: DateInputProps) {
+  return useCoarsePointer() ? <TouchDateInput {...props} /> : <TypedDateInput {...props} />;
+}
+
+/** 터치 기기: 투명한 기본 날짜 칸이 터치·포커스를 받고, 아래 글자칸이 yyyy-mm-dd를 보여준다. */
+export function TouchDateInput({ className = "", disabled, max, min, onValueChange, value, ...props }: DateInputProps) {
+  return (
+    <span className="relative block w-full min-w-0">
+      <input
+        {...props}
+        type="date"
+        data-date-input-native
+        value={value}
+        min={min}
+        max={max}
+        disabled={disabled}
+        onChange={(event) => onValueChange(event.target.value)}
+        className="peer absolute inset-0 z-10 h-full w-full appearance-none opacity-0"
+      />
+      <input
+        type="text"
+        data-date-input-display
+        readOnly
+        tabIndex={-1}
+        aria-hidden="true"
+        value={value}
+        placeholder={DATE_TEXT_PLACEHOLDER}
+        disabled={disabled}
+        className={`${className} pointer-events-none peer-focus:border-[var(--accent)]`}
+      />
+    </span>
+  );
+}
+
+/** 마우스 기기: 글자칸에 직접 입력하고, 달력 버튼으로 기본 선택기를 연다. */
+export function TypedDateInput({ className = "", disabled, max, min, onBlur, onValueChange, value, ...props }: DateInputProps) {
+  const pickerRef = useRef<HTMLInputElement>(null);
+  // 입력 중인 글자. 부모 값(base)이 바뀌면(선택기로 고름 등) 버리고 부모 값을 보여준다.
+  const [draft, setDraft] = useState<{ text: string; base: string } | null>(null);
+  const text = draft && draft.base === value ? draft.text : value;
+
+  function handleTextChange(nextText: string) {
+    const formatted = formatDateTextInput(nextText);
+    const parsed = parseDateText(formatted, min, max);
+
+    if (parsed !== null && parsed !== value) {
+      onValueChange(parsed);
+    }
+
+    setDraft({ text: formatted, base: parsed ?? value });
+  }
+
+  function handleBlur(event: FocusEvent<HTMLInputElement>) {
+    // 미완성·잘못된 글자는 마지막으로 반영된 날짜로 되돌린다.
+    setDraft(null);
+    onBlur?.(event);
+  }
+
+  function openPicker() {
+    const picker = pickerRef.current;
+    if (!picker || disabled) return;
+
+    try {
+      picker.showPicker();
+    } catch {
+      // 선택기를 열 수 없는 브라우저는 글자 입력으로 고른다.
+      picker.parentElement?.querySelector<HTMLInputElement>("[data-date-input-text]")?.focus();
+    }
+  }
 
   return (
     <span className="relative block w-full min-w-0">
       <input
         {...props}
-        ref={inputRef}
-        type="date"
-        value={value}
+        type="text"
+        data-date-input-text
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={10}
+        value={text}
+        placeholder={DATE_TEXT_PLACEHOLDER}
         disabled={disabled}
-        className={className}
-        style={{ ...style, ...HIDDEN_TEXT_STYLE }}
+        onChange={(event) => handleTextChange(event.target.value)}
+        onBlur={handleBlur}
+        className={`${className} pr-10`}
       />
-      <span
-        aria-hidden="true"
-        data-date-input-display
-        className={`${className} pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-nowrap`}
-        style={{
-          ...OVERLAY_BOX_STYLE,
-          color: !filled ? "#94a3b8" : disabled ? "#64748b" : "#020617",
-        }}
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="달력에서 날짜 선택"
+        disabled={disabled}
+        onClick={openPicker}
+        className="absolute inset-y-0 right-0 grid w-10 place-items-center text-slate-500 disabled:opacity-50"
       >
-        {formatDateInputDisplay(value)}
-      </span>
+        <CalendarDays aria-hidden="true" className="h-4 w-4" />
+      </button>
+      <input
+        ref={pickerRef}
+        type="date"
+        tabIndex={-1}
+        aria-hidden="true"
+        value={value}
+        min={min}
+        max={max}
+        disabled={disabled}
+        onChange={(event) => onValueChange(event.target.value)}
+        className="pointer-events-none absolute inset-y-0 right-0 w-10 opacity-0"
+      />
     </span>
   );
 }
