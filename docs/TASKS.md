@@ -916,3 +916,12 @@
 - 운영 migration(2026-11-03, 사용자 승인·직접 실행): `db push`로 `20261103010000` 적용, `migration list`에서 local·remote 일치. `node scripts/supabase-access-smoke-test.mjs` 통과(`bank_memo_rules`: anonymous=denied:42501, service_role_count=0). `db advisors`에 새 테이블 관련 경고 없음.
 - 미실행: 실제 DB의 대소문자 무시 중복 막기(`lower(keyword)` 고유 인덱스). 실제 알림으로 치환 확인. 화면 배치는 소스 구조 테스트로만 확인. iPhone Safari·PWA 실기기 미검증.
 - 배포 순서: migration 먼저 적용하고 앱을 배포한다. 반대로 하면 설정 칸은 오류를 보여주고, 알림 접수는 원래 문구로 저장된다(알림은 잃지 않는다).
+
+### Task 55: 알림 메모 바꾸기 칸의 설명·예시 문구 삭제 (2026-11-03)
+
+- 배경: 사용자가 설정 탭 "알림 메모 바꾸기"의 설명 문구와 입력칸 예시 문구(`예: shopee`, `예: 쇼피`)를 지워 달라고 요청했다.
+- 범위: `components/database/bank-memo-rules-section.tsx`에서 제목 아래 설명 문단과 두 입력칸의 `placeholder`만 지운다. 제목·입력칸 이름표(포함 문구·바꿀 메모)·동작은 그대로.
+- 완료 기준: `npm run verify:isolated` 통과.
+- 결과: 설명 문단과 두 입력칸의 예시 문구를 지웠다. 제목 "알림 메모 바꾸기", 이름표 "포함 문구"·"바꿀 메모", 추가·삭제 동작은 그대로다.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 71개, PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 36개.
+- 미실행: 화면 확인(소스 변경만, 헤드리스 렌더링 테스트 없음). iPhone Safari·PWA 실기기 미검증.
