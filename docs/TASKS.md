@@ -925,3 +925,25 @@
 - 결과: 설명 문단과 두 입력칸의 예시 문구를 지웠다. 제목 "알림 메모 바꾸기", 이름표 "포함 문구"·"바꿀 메모", 추가·삭제 동작은 그대로다.
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 71개, PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 36개.
 - 미실행: 화면 확인(소스 변경만, 헤드리스 렌더링 테스트 없음). iPhone Safari·PWA 실기기 미검증.
+
+### Task 56: 알림 메모 바꾸기 규칙에 카테고리 지정 (2026-11-04)
+
+- 배경: 단축어로 들어온 알림은 입력 시트가 기본 카테고리(식비)로 열린다. 사용자가 메모 바꾸기 규칙에 카테고리도 지정해, 규칙에 걸린 알림은 그 카테고리로 입력되게 해 달라고 요청했다.
+- 범위:
+  - 새 migration `20261104000000_bank_rule_category.sql`: `bank_memo_rules.category`, `bank_notifications.category`(둘 다 null 허용, 6개 카테고리 CHECK). 기존 행은 null(= 식비 기본). 적용은 승인 후.
+  - 규칙 API: POST가 선택 입력 `category`를 받는다(없으면 null, 정해진 카테고리가 아니면 400). GET·POST 응답에 `category`.
+  - 접수(`intake`): 카드 승인 알림이 규칙에 걸리면 규칙의 메모와 카테고리를 함께 저장한다. 규칙에 카테고리가 없거나, 걸리지 않거나, 규칙 조회가 실패하면 null.
+  - 분류 대기 목록 GET이 `category`를 돌려주고, 입력 시트는 값이 있으면 그 카테고리로, 없으면 식비로 열린다(사용자가 바꿀 수 있다).
+  - 설정 탭 "알림 메모 바꾸기": 포함 문구·바꿀 메모 아래 카테고리 칩(기본 식비), 목록에 카테고리 표시.
+  - 이미 들어온 대기 알림·저장된 거래·기존 규칙은 바꾸지 않는다. `/api/settings`·localStorage 캐시는 건드리지 않는다.
+- 완료 기준: `npm run verify:isolated` 통과. 도메인 테스트로 규칙 적용 결과의 카테고리, 접수 시 카테고리 저장(일치·미일치·조회 실패·출금), 규칙 API 카테고리 검증·저장, 대기 목록 변환, 시트의 초기 카테고리를 확인. route 테스트로 잘못된 카테고리 400.
+- 결과:
+  - 새 파일: `supabase/migrations/20261104000000_bank_rule_category.sql`(미적용).
+  - `lib/bank-notification/memo-rules.ts`: `applyMemoRules`가 `{ memo, category }`를 돌려준다(저장된 값이 정해진 카테고리가 아니면 null). `validateMemoRuleInput`이 선택 입력 카테고리를 검증, `isSpendingCategory` 추가.
+  - `app/api/bank-memo-rules/route.ts`: 카테고리 읽기·저장. `app/api/bank-notifications/intake/route.ts`: 규칙의 카테고리를 알림에 저장. `app/api/bank-notifications/route.ts`·`lib/bank-notification/pending.ts`: 대기 목록에 `category`.
+  - `use-spending-form.ts`: 선택 옵션 `initialCategory`(기본 식비). `calendar-quick-add-sheet.tsx`: 알림에 카테고리가 있으면 그 값으로 연다.
+  - `bank-memo-rules-section.tsx`: 카테고리 칩(기본 식비, 추가 후 식비로 되돌림), 목록에 `포함 문구 → 메모 · 카테고리`(카테고리 없는 기존 규칙은 표시 없음).
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 72개(71 → 72, 새 1개: 대기 알림 카테고리 변환·시트 초기 카테고리 / 기존 테스트 보강: 규칙 적용 카테고리·잘못된 저장값 무시, 입력 검증, 접수 시 카테고리 저장·미일치·조회 실패·출금은 null, 규칙 API 카테고리 저장·생략 시 null·잘못된 값 400, 대기 목록이 category를 읽음, 설정 칸 칩), PWA 문법, build, 인증 설정, Origin, intake 15개, route 37개(36 → 37).
+- 운영 migration(2026-11-04, 사용자 직접 실행): 첫 `db push`는 pooler 접속 시간 초과(`auth_query secret check timed out`)로 실패, 적용되지 않음을 `migration list`로 확인. 재실행으로 `20261104000000` 적용, `migration list`에서 local·remote 일치. 두 테이블에 `category`(null 허용) 칸 확인. `node scripts/supabase-access-smoke-test.mjs` 통과(`bank_memo_rules` anonymous=denied:42501, `bank_notifications` anonymous=denied:42501). `db advisors` 경고 없음.
+- 미실행: 실제 알림으로 카테고리 확인, 화면 배치는 소스 구조 테스트로만 확인. iPhone Safari·PWA 실기기 미검증.
+- **배포 순서: migration을 반드시 먼저 적용한다.** 앱을 먼저 배포하면 알림 접수가 없는 `category` 칸에 쓰다가 500이 나서 알림을 잃는다. 분류 대기 목록과 설정 칸도 오류가 난다.
