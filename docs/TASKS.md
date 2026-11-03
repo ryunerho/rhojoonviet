@@ -785,3 +785,45 @@
 - 결과: 위 문서·설정 변경 완료. `docs/NEXT_STEPS.md` 삭제 완료.
 - 검증: 문서·설정 변경만 있어 `npm run verify:isolated`는 실행하지 않았다. `git check-ignore`로 `HANDOVER.md`가 무시됨을 확인했다.
 - 미실행: 없음. `/handover` 스킬의 실제 실행은 사용자가 필요할 때 직접 한다.
+
+### Task 46: 은행(SOL VN) 결제 알림 해석 함수 (2026-11-03)
+
+- 배경: iOS 27 단축어가 SOL VN 알림 본문을 받아 서버로 보내면, 앱이 금액·소비일자·메모를 자동으로 채우고 사용자는 카테고리만 고르는 흐름을 만든다(Task 47~50 예정). 이번 task는 그 첫 단계로 알림 문장을 해석하는 순수 함수만 만든다. 2026-11-03 사용자 iPhone 시험에서 단축어가 확인 없이·잠금 상태에서도 실행되고 본문 원문을 그대로 받는 것을 확인했다. Zalo는 쓰지 않는다.
+- 범위: `lib/bank-notification/parse.ts`의 `parseBankNotification(text, receivedAt)`. 서버 API·DB·화면은 바꾸지 않는다.
+  - `Debit정상승인 …` (카드 결제): 등록 대상. 금액(VND 정수 문자열), 메모 = 가맹점 이름(예: `SAMPLE FOOD MARKET`).
+  - `계좌번호 … 출금- VND …` (출금·이체): 등록 대상. 금액만 채우고 메모는 빈 값(끝의 참조코드는 버린다).
+  - 소비일자: 두 종류 모두 **알림 수신 시각을 `Asia/Ho_Chi_Minh` 날짜로 바꾼 값**(사용자 지정). 카드 본문의 날짜는 쓰지 않는다. 카드 끝자리는 확인하지 않는다.
+  - `Debit승인취소`, `계좌번호 … 입금 +`: 제외.
+  - 그 밖의 문장, 금액이 0이거나 형식이 다른 경우: 해석 불가(금액을 추측하지 않는다).
+  - 빈 본문, 시간대 없는 수신 시각, 없는 날짜: 입력 오류(이후 API에서 400).
+- 완료 기준: `npm run verify:isolated` 통과. 실제 알림 샘플 9개(등록 7, 제외 2)와 경계 경우(공백·줄바꿈, 금액 0, 쉼표 형식 오류, 알 수 없는 문구, 빈 본문, 잘못된 수신 시각, 베트남 날짜 넘어감)를 도메인 테스트로 고정.
+- 결과: `parseBankNotification(text, receivedAt)`가 `accepted`(종류·`amountVnd`·`spentOn`·`memo`) / `ignored`(승인취소·입금) / `unparsed` / `invalid`(`text`·`received_at`) 중 하나를 돌려준다. 수신 시각은 시간대(`Z` 또는 `±hh:mm`)가 붙은 ISO 8601만 받는다. 금액은 쉼표 자리가 맞는 정수만 받고(`15,48,00`·소수·0은 해석 불가), 메모는 가맹점 이름(공백 정리, 최대 200자). 가맹점 이름에 쉼표·슬래시가 있어도 `,출금가능금액` 앞까지를 메모로 쓴다.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 63개(60 → 63, 새 테스트 3개: 실제 샘플 9개와 공백·줄바꿈·참조코드 유무, 제외·해석 불가 11개, 베트남 날짜 경계(UTC 16:59:59 / 17:00, +09:00)와 잘못된 수신 시각·본문), PWA 문법, build, 인증 설정, Origin 47개, route 25개.
+- 미실행: 이 함수는 아직 어디에서도 호출되지 않는다(API·DB·화면은 Task 47~49). 단축어가 실제로 보내는 수신 시각 형식은 확인하지 않았다(Task 50에서 ISO 8601로 지정). 카드 끝자리 60의 승인 알림은 과거 샘플 1건으로만 확인했다.
+
+### Task 47: 은행 알림 "분류 대기" 테이블 migration (2026-11-03)
+
+- 배경: Task 46의 해석 결과를 단축어 접수 API(Task 48)가 저장하고, 달력 탭(Task 49)에서 카테고리를 골라 거래로 등록한다. 그 저장소와 "거래 저장 = 등록 처리"를 한 번에 묶는 장치가 필요하다.
+- 범위: `supabase/migrations/20261103000000_bank_notifications.sql`. `scripts/supabase-access-smoke-test.mjs` 확인 대상에 `bank_notifications` 추가. 앱 코드는 바꾸지 않는다.
+  - `bank_notifications`: 공백 정리한 원문(고유값으로 중복 접수 차단), 종류(`card_approval`/`account_withdrawal`/`unparsed`), 금액(VND 정수, 해석 불가면 비움), 소비일자(수신 시각의 베트남 날짜), 메모(가맹점 또는 빈 값), 수신 시각, 상태(`pending`/`registered`/`dismissed`). RLS 켜고 service_role만 접근.
+  - `transactions.bank_notification_id`(선택, 알림 하나당 거래 하나, 알림 삭제 시 연결만 끊음).
+  - 거래 insert 트리거: 연결된 알림이 `pending`이면 `registered`로 바꾸고, 아니면 예외로 거래 저장까지 되돌린다. 거래를 나중에 지워도 알림은 다시 대기로 돌아오지 않는다.
+  - 카드 끝자리·참조코드는 저장하지 않는다(사용자 지정).
+- 완료 기준: 운영 적용(승인 후) 뒤 `migration list` 로컬·운영 일치, 익명 접근 거부, `supabase-access-smoke-test.mjs` 통과, 기존 거래 저장·Excel 교체 함수가 그대로 동작(새 열은 선택 입력).
+- 운영 DB 적용(사용자 승인 후, 2026-11-03): dry-run 대기 migration 1개(`20261103000000`) 확인. Claude Code의 `db push`는 자동 권한 검사에서 막혀, 사용자가 `npx --yes supabase@2.113.0 db push --linked --yes`로 직접 적용했다. `migration list` 로컬·운영 13개 일치.
+- 검증: `db query`로 `bank_notifications` RLS 켜짐, anon·authenticated 조회 불가, service_role 쓰기 가능, `transactions.bank_notification_id` 열 존재, 트리거 2개(`set_bank_notifications_updated_at`, `mark_bank_notification_registered`) 존재, 트리거 함수는 service_role만 실행 가능. `node scripts/supabase-access-smoke-test.mjs` 통과(`bank_notifications` 익명 거부 42501, 0행). `db advisors` 문제 없음.
+- 미실행: 트리거의 실제 동작(대기 알림 연결 거래 저장 → 등록, 등록·무시된 알림 연결 시 거래 저장 거부)은 운영에 테스트 데이터를 넣어야 해서 확인하지 않았다. Task 49 route 테스트와 운영 첫 사용 때 확인한다. 앱 코드 변경이 없어 `verify:isolated`는 Task 48과 함께 실행한다.
+
+### Task 48: 단축어 알림 접수 API (2026-11-03)
+
+- 배경: iOS 단축어가 SOL VN 알림 본문을 서버로 보낼 경로가 필요하다. 단축어는 앱 로그인 쿠키가 없으므로 전용 토큰으로 인증한다. 사용자가 경로 작성과 `BANK_NOTIFICATION_TOKEN` 추가를 승인했다(2026-11-03).
+- 범위:
+  - `app/api/bank-notifications/intake/route.ts`(POST). 요청: `Authorization: Bearer <토큰>`, JSON `{ text, receivedAt }`(`receivedAt`은 시간대가 붙은 ISO 8601).
+  - 응답: 토큰 환경변수 없음·32자 미만 503(fail-closed), 토큰 없음·불일치 401, 잘못된 JSON·본문·수신 시각·1000자 초과 400, 승인취소·입금 200 `ignored`(저장 안 함), 등록 대상·해석 불가 201 `pending`(`bank_notifications`에 저장), 같은 원문 재접수 200 `duplicate`. 거래는 만들지 않는다.
+  - `proxy.ts`: `/api/bank-notifications/intake`의 POST만 세션 검사를 건너뛴다. 외부 Origin 차단은 그대로 적용된다. 다른 메서드·다른 경로는 기존처럼 세션이 필요하다.
+  - 토큰 비교는 기존 `passwordsMatch`(SHA-256 후 timingSafeEqual).
+  - `.env.example`에 `BANK_NOTIFICATION_TOKEN` 추가(값은 비움).
+- 완료 기준: `npm run verify:isolated` 통과. route 테스트로 토큰 경계(없음·불일치·Bearer 아님·세션 쿠키만 있음 401), 입력 검증 400, 제외 200, 등록 대상이 세션 없이 저장 단계까지 도달, 외부 Origin 403, 예외가 intake POST에만 적용됨을 확인. 토큰 미설정 시 503을 auth-config 테스트로 확인.
+- 결과: 위 범위대로 작성. 저장 행은 Task 46 해석 결과를 그대로 쓰고, 해석 불가는 금액 없이 수신 날짜·원문만 저장한다.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 63개, PWA 문법, build, 인증 설정(토큰 미설정 시 intake 503 추가), Origin 47개, intake 15개(새로 추가), route 25개.
+- 미실행: 실제 DB 저장·중복 접수(`23505` → `duplicate`)는 테스트 서버에 DB가 없어 확인하지 못했다(배포 후 운영 접수로 확인). Vercel·`.env.local`에 토큰 값 설정, 커밋·배포는 별도 확인 후 진행한다.
