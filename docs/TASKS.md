@@ -1024,3 +1024,13 @@
 - 결과: 설정 탭 시작일·종료일 칸에 전기 탭 날짜 칸과 같은 처리를 넣었다(`label` `block min-w-0`, `input` `min-w-0 appearance-none`, 격자 `grid-cols-[minmax(0,1fr)_minmax(0,1fr)]`). 이제 두 칸은 각자 열 너비 안에서 줄어든다. 날짜 선택 방식·저장 값·기간 검증은 그대로.
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 78개(77 → 78, 새 1개: 앱의 날짜 칸 6개 모두 `appearance-none`·`w-full`, 설정 탭 두 칸의 `label`·`input`·격자), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: iPhone Safari·PWA 실기기에서 겹침이 사라졌는지는 확인하지 않았다(같은 처리의 전기 탭 칸이 겹치지 않는 것을 근거로 함). 헤드리스 렌더링 테스트 없음.
+- 배포(Task 61·62, 2026-11-03, 사용자 승인): `4fc6c78`(Task 61 앱)·`a5ad32c`(Task 62 앱)·`78b481d`(docs) push. CI Quality run `41646319378` success, Vercel `dpl_2dY74WRwgc6SEPuu7vA43A3YArBD` Ready·production, `78b481d` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+
+### Task 63: 설정 탭 customize 이름을 "Customize"로, 규칙 개수를 아이콘 배지로 표시 (2026-11-04)
+
+- 배경: 사용자 요청. 설정 탭 한 줄 버튼의 "customize"를 "Customize"로 바꾸고, 오른쪽 "규칙 N개 ›" 글자를 아이콘으로 바꿔 더 잘 보이게 한다.
+- 범위: `components/database/bank-memo-rules-section.tsx`(설정 탭 줄 제목과 시트 제목 "Customize", 개수 표시를 목록 아이콘 + 개수 배지로, 불러오는 중·실패 상태에도 아이콘), `scripts/domain-smoke-test.cjs`(구조 테스트 갱신). API·DB·`/api/settings`·캐시 변경 없음.
+- 완료 기준: `npm run verify:isolated` 통과. 소스 구조 테스트로 제목 "Customize", 배지 아이콘·개수, 화면 낭독기용 "규칙 N개" 문구, 상태별 표시 확인.
+- 결과: 설정 탭 줄 제목과 시트 제목을 "Customize"로 바꿨다. 오른쪽 "규칙 N개" 글자 대신 초록 배지(목록 아이콘 `ListChecks` + `N개`, 앱 강조색 배경)를 두고, 화살표를 조금 키워 회색으로 바꿨다. 불러오는 중에는 도는 아이콘 + "불러오는 중", 실패하면 경고 아이콘 + 빨간 "불러오지 못함"으로 보인다. 화면 낭독기는 배지를 "규칙 N개"로 읽는다(숨긴 "규칙 " 문구). 동작·API·DB는 그대로.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 78개(기존 Task 57·58·60 테스트를 새 제목·아이콘 import·배지 구조·상태별 아이콘에 맞게 고침, 소문자 "customize" 화면 문구가 남지 않았는지 확인), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 배지 모양은 소스 구조 테스트로만 확인(헤드리스 렌더링 없음). iPhone Safari·PWA 실기기 미검증. 커밋·push는 승인 전.
