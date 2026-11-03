@@ -5,7 +5,8 @@ import { useEffect, useRef } from "react";
 
 type TransactionSaveCompletePopupProps = {
   title?: string;
-  description?: string;
+  // null이면 설명 줄을 그리지 않는다. 생략하면 기본 문구를 쓴다.
+  description?: string | null;
   onClose: () => void;
 };
 
@@ -40,9 +41,11 @@ export function TransactionSaveCompletePopup({
           <Check className="h-8 w-8" strokeWidth={3} />
         </span>
         <span className="block text-xl font-semibold text-slate-950">{title}</span>
-        <span className="mt-2 block text-sm font-medium text-slate-500">
-          {description}
-        </span>
+        {description && (
+          <span className="mt-2 block text-sm font-medium text-slate-500">
+            {description}
+          </span>
+        )}
       </span>
     </button>
   );

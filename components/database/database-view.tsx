@@ -360,7 +360,9 @@ export function DatabaseView() {
     <div className="space-y-5 text-sm text-slate-700"
       data-pull-refresh-draft={Boolean(file || preview || searchQuery || transactionEdit.editingTransaction || scope !== "all" || from !== firstDayOfMonth() || to !== today())}
       data-pull-refresh-busy={downloading || previewing || committing || searching || transactionEdit.saving || transactionEdit.deleting}>
-      <section className="space-y-3">
+      <BankMemoRulesSection />
+
+      <section className="space-y-3 border-t border-slate-100 pt-4">
         <div>
           <label htmlFor={`${fieldId}-search`} className="block font-semibold text-slate-950">메모 검색</label>
           <p className="mt-1 text-xs leading-5 text-slate-500">
@@ -443,8 +445,6 @@ export function DatabaseView() {
           </div>
         )}
       </section>
-
-      <BankMemoRulesSection />
 
       <section className="space-y-3 border-t border-slate-100 pt-4">
         <div className="flex items-center gap-2 text-slate-950">

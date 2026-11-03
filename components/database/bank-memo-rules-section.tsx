@@ -70,7 +70,7 @@ export function BankMemoRulesSection() {
   const summary = loading ? "불러오는 중" : loadError ? "불러오지 못함" : `규칙 ${rules.length}개`;
 
   return (
-    <section className="border-t border-slate-100 pt-4">
+    <section>
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -433,7 +433,7 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
       {showSavedPopup && (
         <TransactionSaveCompletePopup
           title="저장 완료"
-          description="규칙이 저장되었습니다. 다음에 들어오는 알림부터 적용됩니다."
+          description={null}
           onClose={() => setShowSavedPopup(false)}
         />
       )}

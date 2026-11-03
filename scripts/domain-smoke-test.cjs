@@ -2645,6 +2645,17 @@ test("settings rules confirm before deleting, show a save-complete popup after a
   assert.equal((section.match(/setShowSavedPopup\(true\)/g) ?? []).length, 2);
   assert.match(section, /<TransactionSaveCompletePopup\s+title="저장 완료"/);
   assert.doesNotMatch(section, /규칙을 추가했습니다|규칙을 수정했습니다/);
+  // 저장 팝업은 제목만 보인다(Task 61). 설명을 null로 주면 팝업이 설명 줄을 그리지 않는다.
+  assert.doesNotMatch(section, /다음에 들어오는 알림부터 적용됩니다/);
+  assert.match(section, /<TransactionSaveCompletePopup\s+title="저장 완료"\s+description=\{null\}/);
+  const popup = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-save-complete-popup.tsx"), "utf8");
+  assert.match(popup, /description\?: string \| null;/);
+  assert.match(popup, /\{description && \(/);
+  assert.match(popup, /description = "소비 내역이 기록되었습니다\."/);
+  // 설정 탭 첫 칸이 customize이고, 그 다음이 메모 검색이다.
+  const view = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
+  assert.match(view, /data-pull-refresh-busy=\{[^}]*\}>\s*<BankMemoRulesSection \/>\s*<section className="space-y-3 border-t border-slate-100 pt-4">\s*<div>\s*<label htmlFor=\{`\$\{fieldId\}-search`\}/);
+  assert.match(section, /return \(\s*<section>\s*<button/);
 });
 
 test("settings tab shows customize as one row with the rule count and edits rules in a sheet", () => {
