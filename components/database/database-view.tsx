@@ -13,6 +13,7 @@ import { formatCurrencyToKrwRate } from "@/lib/fx/exchange-rate-display";
 import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
 import { useAppSettings, type CurrencyOption } from "@/components/settings/app-settings-provider";
+import { DateInput } from "@/components/ui/date-input";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
 import { filterCurrencyOptions } from "@/lib/settings/currency-search";
 import type { CalendarTransaction } from "@/types/calendar";
@@ -639,8 +640,7 @@ export function DatabaseView() {
           <div className="grid grid-cols-2 gap-3">
             <label>
               <span className="mb-1 block text-xs font-semibold text-slate-500">시작일</span>
-              <input
-                type="date"
+              <DateInput
                 value={from}
                 aria-invalid={Boolean(rangeError)}
                 aria-describedby={rangeError ? `${fieldId}-range-error` : undefined}
@@ -653,8 +653,7 @@ export function DatabaseView() {
             </label>
             <label>
               <span className="mb-1 block text-xs font-semibold text-slate-500">종료일</span>
-              <input
-                type="date"
+              <DateInput
                 value={to}
                 aria-invalid={Boolean(rangeError)}
                 aria-describedby={rangeError ? `${fieldId}-range-error` : undefined}

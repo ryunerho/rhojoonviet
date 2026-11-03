@@ -13,6 +13,7 @@ import { useDateFieldSkip } from "@/components/ui/use-date-field-skip";
 import { keepFocusedFieldVisible, useKeepFocusedFieldVisible } from "@/components/ui/use-keep-focused-field-visible";
 import { useKeyboardViewport } from "@/components/ui/use-keyboard-viewport";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
+import { DateInput } from "@/components/ui/date-input";
 import { formatDateLabel } from "@/lib/calendar/date";
 import { formatCurrencyInput, formatIntegerAmount } from "@/lib/fx/money";
 import { calculateTransactionAmounts } from "@/lib/fx/transaction-amounts";
@@ -196,8 +197,7 @@ export function TransactionEditSheet({
 
           <label className="block w-full min-w-0">
             <span className="mb-1 block text-xs font-semibold text-slate-600">소비일자</span>
-            <input
-              type="date"
+            <DateInput
               {...dateFieldSkip}
               value={form.spentDate}
               onChange={(event) => setForm((prev) => ({ ...prev, spentDate: event.target.value }))}

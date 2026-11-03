@@ -2399,6 +2399,62 @@ test("calendar opens bank notifications in the shared quick-add sheet as an onli
   assert.match(hook, /visibilitychange/);
 });
 
+test("date fields show yyyy-mm-dd regardless of the device language and keep the native picker", () => {
+  const file = "components/ui/date-input.tsx";
+  const context = vm.createContext({ exports: {}, require: (name) => {
+    if (name === "react/jsx-runtime") return require(name);
+    throw new Error(`Unexpected date input import: ${name}`);
+  } });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, file), "utf8"), {
+    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: file,
+  }).outputText, context);
+  const { DateInput, formatDateInputDisplay } = context.exports;
+  const changes = [];
+  const fieldClass = "h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm";
+  const tree = DateInput({ value: "2026-11-03", className: fieldClass, onChange: (event) => changes.push(event.target.value), "aria-label": "소비일자" });
+  const [input, overlay] = tree.props.children;
+
+  // 기본 날짜 칸(iOS 휠 선택기)을 그대로 쓰고 글자만 숨긴다.
+  assert.equal(input.type, "input");
+  assert.equal(input.props.type, "date");
+  assert.equal(input.props.value, "2026-11-03");
+  assert.equal(input.props["aria-label"], "소비일자");
+  assert.equal(input.props.style.color, "transparent");
+  assert.equal(input.props.style.WebkitTextFillColor, "transparent");
+  input.props.onChange({ target: { value: "2026-11-04" } });
+  assert.deepEqual(changes, ["2026-11-04"]);
+
+  // 같은 자리에 같은 여백·글자 크기로 yyyy-mm-dd를 겹쳐 보이고, 터치는 아래 칸으로 보낸다.
+  assert.equal(overlay.props.children, "2026-11-03");
+  assert.equal(overlay.props["aria-hidden"], "true");
+  assert.match(overlay.props.className, /pointer-events-none/);
+  assert.ok(overlay.props.className.startsWith(fieldClass), "overlay shares the field box classes");
+  assert.equal(overlay.props.style.borderColor, "transparent");
+
+  const empty = DateInput({ value: "", className: fieldClass }).props.children[1];
+  assert.equal(empty.props.children, "yyyy-mm-dd");
+  assert.equal(formatDateInputDisplay("Nov 3, 2026"), "yyyy-mm-dd");
+  const disabled = DateInput({ value: "2026-11-03", disabled: true }).props.children;
+  assert.equal(disabled[0].props.disabled, true);
+  assert.notEqual(disabled[1].props.style.color, "#020617", "disabled dates look dimmed");
+
+  // 날짜 칸 5곳이 모두 공용 칸을 쓴다.
+  const users = {
+    "components/calendar/calendar-quick-add-sheet.tsx": 1,
+    "components/transactions/transaction-edit-sheet.tsx": 1,
+    "components/electric/electric-view.tsx": 2,
+    "components/database/database-view.tsx": 2,
+  };
+  for (const [source, count] of Object.entries(users)) {
+    const text = fs.readFileSync(path.join(rootDir, source), "utf8");
+    assert.equal((text.match(/<DateInput\b/g) ?? []).length, count, source);
+    assert.doesNotMatch(text, /type="date"/, `${source} must not render a raw date input`);
+  }
+  for (const sheet of ["components/calendar/calendar-quick-add-sheet.tsx", "components/transactions/transaction-edit-sheet.tsx"]) {
+    assert.match(fs.readFileSync(path.join(rootDir, sheet), "utf8"), /<DateInput\s+\{\.\.\.dateFieldSkip\}/, `${sheet} keeps the keyboard date skip`);
+  }
+});
+
 (async () => {
   for (const { name, run } of tests) {
     await run();
