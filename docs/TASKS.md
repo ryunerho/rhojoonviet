@@ -897,3 +897,22 @@
 - 결과: 날짜 칸 5곳이 다시 기본 `<input type="date">`를 직접 쓴다(표시 형식은 기기 언어·지역 설정을 따른다, 저장 값은 그대로 `YYYY-MM-DD`). `components/ui/date-input.tsx`·`lib/input/date-text.ts` 삭제, Task 51·52 도메인 테스트 제거. `git diff b1a9d57 -- app components lib scripts types`가 비어 있다.
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 67개(69 → 67, Task 49 시점과 같음), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 31개.
 - 미실행: 실기기 화면 확인(코드가 Task 49 배포 시점과 같아 그때와 같은 화면으로 돌아간다). iPhone Safari·PWA 실기기 미검증.
+
+### Task 54: 알림 메모 바꾸기 규칙 (2026-11-03)
+
+- 배경: 카드 승인 알림의 가맹점 문구(예: `Shopee`)가 그대로 메모가 된다. 사용자가 특정 문구가 들어 있으면 지정한 메모(예: `쇼피`)로 넣고 싶다고 요청했다.
+- 범위:
+  - 새 테이블 `bank_memo_rules`(포함 문구·메모, RLS, service role만). migration은 승인 후 적용.
+  - `GET/POST /api/bank-memo-rules`, `DELETE /api/bank-memo-rules/[id]`(세션 필요). 같은 포함 문구(대소문자 무시)는 409.
+  - 단축어 접수(`/api/bank-notifications/intake`): 카드 승인 알림의 가맹점 문구에 포함 문구가 있으면(대소문자·공백 차이 무시) 먼저 만든 규칙의 메모로 저장. 규칙 조회가 실패하면 원래 가맹점 문구로 저장하고 로그만 남긴다. 알림 원문(`raw_text`)은 그대로.
+  - 계좌 출금·해석 불가 알림, 이미 들어온 대기 알림, 저장된 거래에는 적용하지 않는다.
+  - 설정 탭에 "알림 메모 바꾸기" 칸(추가·삭제). `/api/settings`는 건드리지 않는다. localStorage 캐시는 늘리지 않는다.
+- 완료 기준: `npm run verify:isolated` 통과. 도메인 테스트로 규칙 적용(대소문자, 먼저 만든 규칙 우선, 미일치 시 원래 문구), 접수 시 치환 저장·규칙 조회 실패 시 원래 문구, 규칙 API 입력 검증·409를 확인. route 테스트로 새 경로의 세션 필요(401)·입력 검증(400).
+- 결과:
+  - 새 파일: `supabase/migrations/20261103010000_bank_memo_rules.sql`(미적용), `lib/bank-notification/memo-rules.ts`(입력 검증·규칙 적용), `app/api/bank-memo-rules/route.ts`(GET·POST, 최대 100개), `app/api/bank-memo-rules/[id]/route.ts`(DELETE), `components/database/bank-memo-rules-section.tsx`(설정 탭 칸, "메모 검색" 아래).
+  - 접수 경로: 카드 승인 알림일 때만 규칙을 한 번 더 읽는다(계좌 출금·해석 불가·무시 대상은 읽지 않음). 규칙 조회 실패 시 원래 문구로 저장(201).
+  - `scripts/supabase-access-smoke-test.mjs` 확인 테이블에 `bank_memo_rules` 추가.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 71개(67 → 71, 새 4개: 규칙 적용·입력 검증, 접수 시 치환·원문 유지·미일치·규칙 조회 실패·출금 알림 미조회, 규칙 API 400·409·개수 제한·삭제 404, 설정 칸이 캐시 없이 읽고 `/api/settings`를 건드리지 않음), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, 새 경로 세션 필요(토큰으로 열리지 않음), route 36개(31 → 36).
+- 운영 migration(2026-11-03, 사용자 승인·직접 실행): `db push`로 `20261103010000` 적용, `migration list`에서 local·remote 일치. `node scripts/supabase-access-smoke-test.mjs` 통과(`bank_memo_rules`: anonymous=denied:42501, service_role_count=0). `db advisors`에 새 테이블 관련 경고 없음.
+- 미실행: 실제 DB의 대소문자 무시 중복 막기(`lower(keyword)` 고유 인덱스). 실제 알림으로 치환 확인. 화면 배치는 소스 구조 테스트로만 확인. iPhone Safari·PWA 실기기 미검증.
+- 배포 순서: migration 먼저 적용하고 앱을 배포한다. 반대로 하면 설정 칸은 오류를 보여주고, 알림 접수는 원래 문구로 저장된다(알림은 잃지 않는다).
