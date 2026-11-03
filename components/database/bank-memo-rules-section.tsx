@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
+import { AlertCircle, ChevronRight, ListChecks, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
@@ -21,8 +21,8 @@ import { MEMO_MAX_LENGTH, type SpendingCategory } from "@/types/transactions";
 // 설정 탭 "알림 메모 바꾸기" (Task 54). 목록은 캐시하지 않고 화면을 열 때마다 읽는다.
 // 규칙마다 카테고리를 고른다(Task 56). 기본 선택은 입력 시트 기본값과 같은 식비.
 // 휴지통 옆 수정 버튼을 누르면 그 줄에서 바로 고친다(Task 57). 한 번에 한 규칙만 고친다.
-// 삭제는 확인 대화상자를 거치고, 추가·수정 저장이 끝나면 "저장 완료" 팝업을 띄운다(Task 58). 화면 제목은 "customize".
-// 설정 탭에는 "customize · 규칙 N개" 한 줄만 두고, 누르면 아래에서 올라오는 시트에서 편집한다(Task 60).
+// 삭제는 확인 대화상자를 거치고, 추가·수정 저장이 끝나면 "저장 완료" 팝업을 띄운다(Task 58). 화면 제목은 "Customize"(Task 63).
+// 설정 탭에는 "Customize · [목록 아이콘 N개] ›" 한 줄만 두고, 누르면 아래에서 올라오는 시트에서 편집한다(Task 60, 63).
 // 저장하지 않은 입력이 있으면 닫기 전에 버릴지 확인한다.
 
 type Status = { tone: StatusMessageTone; message: string } | null;
@@ -67,8 +67,6 @@ export function BankMemoRulesSection() {
     };
   }, []);
 
-  const summary = loading ? "불러오는 중" : loadError ? "불러오지 못함" : `규칙 ${rules.length}개`;
-
   return (
     <section>
       <button
@@ -77,10 +75,26 @@ export function BankMemoRulesSection() {
         aria-haspopup="dialog"
         className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)]"
       >
-        <span className="font-semibold text-slate-950">customize</span>
-        <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-500">
-          {summary}
-          <ChevronRight aria-hidden="true" className="h-4 w-4" />
+        <span className="font-semibold text-slate-950">Customize</span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          {loading ? (
+            <span className="flex items-center gap-1 text-xs font-semibold text-slate-500">
+              <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+              불러오는 중
+            </span>
+          ) : loadError ? (
+            <span className="flex items-center gap-1 text-xs font-semibold text-red-600">
+              <AlertCircle aria-hidden="true" className="h-3.5 w-3.5" />
+              불러오지 못함
+            </span>
+          ) : (
+            <span className="flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-sm font-semibold text-[var(--accent-strong)]">
+              <ListChecks aria-hidden="true" className="h-4 w-4" />
+              <span className="sr-only">규칙 </span>
+              {rules.length}개
+            </span>
+          )}
+          <ChevronRight aria-hidden="true" className="h-5 w-5 text-slate-400" />
         </span>
       </button>
 
@@ -265,7 +279,7 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
         ].join(" ")}
       >
         <div className="mb-4 flex shrink-0 items-center justify-between">
-          <h2 id={`${fieldId}-title`} className="text-xl font-semibold text-slate-950">customize</h2>
+          <h2 id={`${fieldId}-title`} className="text-xl font-semibold text-slate-950">Customize</h2>
           <button
             ref={initialFocusRef}
             type="button"

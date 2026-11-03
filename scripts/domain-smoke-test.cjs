@@ -2620,7 +2620,7 @@ test("memo rule PATCH validates input, keeps the rule order and maps duplicates 
 
 test("settings rule rows edit in place from a pencil button next to the trash button", () => {
   const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
-  assert.match(section, /import \{ ChevronRight, Pencil, Plus, Trash2, X \} from "lucide-react"/);
+  assert.match(section, /import \{ AlertCircle, ChevronRight, ListChecks, LoaderCircle, Pencil, Plus, Trash2, X \} from "lucide-react"/);
   // 수정 버튼이 휴지통 버튼 바로 앞(옆)에 있다.
   assert.match(section, /aria-label=\{`\$\{rule\.keyword\} 규칙 수정`\}[\s\S]*?<Pencil[\s\S]*?<\/button>\s*<button[\s\S]*?aria-label=\{`\$\{rule\.keyword\} 규칙 삭제`\}[\s\S]*?<Trash2/);
   assert.match(section, /fetch\(`\/api\/bank-memo-rules\/\$\{edit\.id\}`, \{\s*method: "PATCH"/);
@@ -2631,10 +2631,11 @@ test("settings rule rows edit in place from a pencil button next to the trash bu
   assert.match(section, /data-pull-refresh-busy=\{busy\}/);
 });
 
-test("settings rules confirm before deleting, show a save-complete popup after adding or editing, and are titled customize", () => {
+test("settings rules confirm before deleting, show a save-complete popup after adding or editing, and are titled Customize", () => {
   const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
-  assert.match(section, /<span className="font-semibold text-slate-950">customize<\/span>/);
-  assert.match(section, /<h2 id=\{`\$\{fieldId\}-title`\} className="text-xl font-semibold text-slate-950">customize<\/h2>/);
+  assert.match(section, /<span className="font-semibold text-slate-950">Customize<\/span>/);
+  assert.doesNotMatch(section, />customize</);
+  assert.match(section, /<h2 id=\{`\$\{fieldId\}-title`\} className="text-xl font-semibold text-slate-950">Customize<\/h2>/);
   assert.doesNotMatch(section, />알림 메모 바꾸기</);
   // 휴지통은 바로 지우지 않고 확인 대화상자를 연다. 삭제는 대화상자의 확인에서만 한다.
   assert.match(section, /onClick=\{\(\) => setConfirmingDelete\(rule\)\}/);
@@ -2664,7 +2665,10 @@ test("settings tab shows customize as one row with the rule count and edits rule
   const sheet = section.slice(section.indexOf("function BankMemoRulesSheet"));
   // 설정 탭에는 한 줄 버튼만: 제목, 규칙 개수(불러오는 중·불러오지 못함), 누르면 시트.
   assert.match(parent, /fetch\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/);
-  assert.match(parent, /const summary = loading \? "불러오는 중" : loadError \? "불러오지 못함" : `규칙 \$\{rules\.length\}개`;/);
+  // 규칙 개수는 목록 아이콘 배지로 보이고, 화면 낭독기는 "규칙 N개"로 읽는다(Task 63).
+  assert.match(parent, /\{loading \? \([\s\S]*?<LoaderCircle aria-hidden="true"[\s\S]*?불러오는 중[\s\S]*?\) : loadError \? \([\s\S]*?<AlertCircle aria-hidden="true"[\s\S]*?불러오지 못함[\s\S]*?\) : \([\s\S]*?rounded-full bg-\[var\(--accent-soft\)\][\s\S]*?<ListChecks aria-hidden="true"[\s\S]*?<span className="sr-only">규칙 <\/span>\s*\{rules\.length\}개/);
+  assert.match(parent, /<ChevronRight aria-hidden="true" className="h-5 w-5 text-slate-400" \/>/);
+  assert.doesNotMatch(parent, /const summary/);
   assert.match(parent, /onClick=\{\(\) => setOpen\(true\)\}[\s\S]*?aria-haspopup="dialog"/);
   assert.match(parent, /\{open && \(\s*<BankMemoRulesSheet/);
   assert.doesNotMatch(parent, /<form|<CategoryChips|<ConfirmDialog|<TransactionSaveCompletePopup/);
