@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { CalendarQuickAddSheet } from "@/components/calendar/calendar-quick-add-sheet";
+import { useBankNotifications } from "@/components/calendar/use-bank-notifications";
 import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
@@ -28,6 +29,11 @@ import {
   sumColorBasisAmounts,
 } from "@/lib/calendar/transactions";
 import type { DailyAmountTone } from "@/lib/calendar/transactions";
+import {
+  BANK_NOTIFICATION_KIND_LABELS,
+  BANK_NOTIFICATION_NOT_PENDING_MESSAGE,
+  type PendingBankNotification,
+} from "@/lib/bank-notification/pending";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { getTransactionDisplayAmount } from "@/lib/transactions/display-amount";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
@@ -36,6 +42,8 @@ const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 // iPhone은 두 번째 탭의 pointerup 뒤 26~48ms에 dblclick을 보내고, 시트는 그 안에서 연다(Task 32 실기기 기록).
 // 이 타이머는 dblclick이 오지 않는 입력 장치용 예비 경로라 dblclick보다 충분히 늦게 둔다.
 const QUICK_ADD_OPEN_DELAY_MS = 250;
+// 분류 대기가 많아도 달력을 너무 밀어내지 않게 처음에는 이만큼만 보여준다.
+const BANK_NOTIFICATION_PREVIEW_COUNT = 3;
 const DAILY_AMOUNT_TONE_CLASSES: Record<DailyAmountTone, string> = {
   neutral: "text-slate-400",
   low: "bg-emerald-50 text-emerald-600",
@@ -63,6 +71,9 @@ export function CalendarView() {
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
   const [quickAddAutoFocus, setQuickAddAutoFocus] = useState(true);
   const [saveCompleteAction, setSaveCompleteAction] = useState<"saved" | "updated" | null>(null);
+  const [bankNotificationDraft, setBankNotificationDraft] = useState<PendingBankNotification | null>(null);
+  const [showAllBankNotifications, setShowAllBankNotifications] = useState(false);
+  const bankNotifications = useBankNotifications();
   const activeTouchGestureRef = useRef<ActiveTouchGesture | null>(null);
   const longPressTimeoutRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
@@ -284,6 +295,30 @@ export function CalendarView() {
     setEditMessage("");
   }
 
+  function openBankNotification(notification: PendingBankNotification) {
+    clearScheduledQuickAdd();
+    setEditMessage("");
+    setQuickAddDate(null);
+    setBankNotificationDraft(notification);
+  }
+
+  function finishBankNotification(id: string, nextMessage = "") {
+    setBankNotificationDraft(null);
+    bankNotifications.remove(id);
+    void bankNotifications.reload();
+    if (nextMessage) setEditMessage(nextMessage);
+  }
+
+  function handleBankNotificationSaved(id: string, date: string) {
+    handleQuickAddSaved(date);
+    finishBankNotification(id);
+  }
+
+  async function handleBankNotificationDismiss(id: string) {
+    const result = await bankNotifications.dismiss(id);
+    finishBankNotification(id, result === "dismissed" ? "알림을 무시했습니다." : BANK_NOTIFICATION_NOT_PENDING_MESSAGE);
+  }
+
   function handleQuickAddQueued(date: string) {
     setSelectedDate(date);
     const nextMonth = date.slice(0, 7);
@@ -297,7 +332,7 @@ export function CalendarView() {
   }
 
   return (
-    <div className="space-y-4" data-pull-refresh-draft={Boolean(quickAddDate || transactionEdit.editingTransaction)} data-pull-refresh-busy={transactionEdit.saving || transactionEdit.deleting}>
+    <div className="space-y-4" data-pull-refresh-draft={Boolean(quickAddDate || bankNotificationDraft || transactionEdit.editingTransaction)} data-pull-refresh-busy={transactionEdit.saving || transactionEdit.deleting}>
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
         <div className="mb-4 flex items-center justify-between">
           <button
@@ -361,6 +396,57 @@ export function CalendarView() {
         <div className="rounded-md bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700">
           {message}
         </div>
+      )}
+
+      {bankNotifications.notifications.length > 0 && (
+        <section data-bank-notifications className="rounded-md border border-[var(--border)] bg-white p-3">
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-sm font-semibold text-slate-900">분류 대기</p>
+            <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-strong)]">
+              {bankNotifications.notifications.length}건
+            </span>
+          </div>
+          {bankNotifications.error && (
+            <p className="mb-2 text-xs font-medium text-slate-500">{bankNotifications.error}</p>
+          )}
+          <div className="space-y-2">
+            {(showAllBankNotifications
+              ? bankNotifications.notifications
+              : bankNotifications.notifications.slice(0, BANK_NOTIFICATION_PREVIEW_COUNT)
+            ).map((notification) => {
+              const kindLabel = BANK_NOTIFICATION_KIND_LABELS[notification.kind];
+              const amountLabel = notification.amountVnd
+                ? formatFullAmount(notification.amountVnd, "VND")
+                : "금액 확인";
+
+              return (
+                <button
+                  key={notification.id}
+                  type="button"
+                  onClick={() => openBankNotification(notification)}
+                  aria-label={`${formatDateLabel(notification.spentDate)} ${notification.memo || kindLabel} ${amountLabel}. 분류해서 등록하기`}
+                  className="flex w-full items-center justify-between rounded-md bg-slate-50 px-3 py-3 text-left"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900">{notification.memo || kindLabel}</p>
+                    <p className="truncate text-xs text-slate-500">{formatDateLabel(notification.spentDate)} · {kindLabel}</p>
+                  </div>
+                  <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">{amountLabel}</p>
+                </button>
+              );
+            })}
+          </div>
+          {bankNotifications.notifications.length > BANK_NOTIFICATION_PREVIEW_COUNT && (
+            <button
+              type="button"
+              aria-expanded={showAllBankNotifications}
+              onClick={() => setShowAllBankNotifications((current) => !current)}
+              className="mt-2 h-11 w-full rounded-md text-xs font-semibold text-[var(--accent-strong)]"
+            >
+              {showAllBankNotifications ? "접기" : `${bankNotifications.notifications.length}건 모두 보기`}
+            </button>
+          )}
+        </section>
       )}
 
       <section
@@ -562,6 +648,21 @@ export function CalendarView() {
           onClose={() => setQuickAddDate(null)}
           onQueued={handleQuickAddQueued}
           onSaved={handleQuickAddSaved}
+        />
+      )}
+
+      {bankNotificationDraft && (
+        <CalendarQuickAddSheet
+          key={`bank-${bankNotificationDraft.id}`}
+          initialDate={bankNotificationDraft.spentDate}
+          bankNotification={bankNotificationDraft}
+          // 금액이 이미 채워져 있어 카테고리만 고르면 된다. 키보드가 칩을 가리지 않게 포커스를 주지 않는다.
+          autoFocus={false}
+          onClose={() => setBankNotificationDraft(null)}
+          onQueued={handleQuickAddQueued}
+          onSaved={(date) => handleBankNotificationSaved(bankNotificationDraft.id, date)}
+          onDismissBankNotification={() => handleBankNotificationDismiss(bankNotificationDraft.id)}
+          onBankNotificationUnavailable={(nextMessage) => finishBankNotification(bankNotificationDraft.id, nextMessage)}
         />
       )}
 

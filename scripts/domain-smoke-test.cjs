@@ -2200,6 +2200,205 @@ test("bank notification spending date follows the received time in Vietnam and r
   }
 });
 
+// 분류 대기(Task 49) route를 가짜 Supabase로 직접 호출한다. 호출한 메서드와 인자를 기록한다.
+function createRecordingSupabase(results) {
+  const calls = [];
+  const client = {
+    from(table) {
+      const call = { table, ops: [] };
+      calls.push(call);
+      const query = new Proxy({}, {
+        get(_target, prop) {
+          if (prop === "then") {
+            const result = results.shift() ?? { data: null, error: null };
+            return (resolve, reject) => Promise.resolve(result).then(resolve, reject);
+          }
+          return (...args) => {
+            call.ops.push([prop, ...args]);
+            return query;
+          };
+        },
+      });
+      return query;
+    },
+  };
+  return { calls, client };
+}
+
+async function invokeWithSupabase(results, run) {
+  const supabaseModule = requireProject("lib/supabase/server.ts");
+  const originalGetClient = supabaseModule.getSupabaseAdminClient;
+  const originalConsoleError = console.error;
+  const recorder = createRecordingSupabase(results);
+  try {
+    supabaseModule.getSupabaseAdminClient = () => recorder.client;
+    console.error = () => {};
+    const response = await run();
+    return { status: response.status, payload: await response.json(), calls: recorder.calls };
+  } finally {
+    supabaseModule.getSupabaseAdminClient = originalGetClient;
+    console.error = originalConsoleError;
+  }
+}
+
+const BANK_ID = "3097939d-f7ea-4a5a-bd99-180abae53341";
+const CLIENT_TX_ID = "11111111-1111-4111-8111-111111111111";
+const bankDraft = (extra = {}) => ({
+  clientTransactionId: CLIENT_TX_ID,
+  spentDate: "2026-11-03",
+  category: "식비",
+  amountVnd: "22000",
+  amountKrw: "1210",
+  inputCurrency: "VND",
+  inputAmount: "22000",
+  inputToKrw: "0.055",
+  vndToKrw: "0.055",
+  exchangeRateStatus: "정상",
+  memo: "Shopee",
+  bankNotificationId: BANK_ID,
+  ...extra,
+});
+
+function postTransaction(body) {
+  const { POST } = requireProject("app/api/transactions/route.ts");
+  return POST(new Request("http://localhost/api/transactions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }));
+}
+
+test("saving a transaction from a bank notification links it and maps a non-pending notification to 409", async () => {
+  const savedRow = { id: CLIENT_TX_ID, spent_date: "2026-11-03" };
+  const saved = await invokeWithSupabase([{ data: savedRow, error: null }], () => postTransaction(bankDraft()));
+  assert.equal(saved.status, 201);
+  const insert = saved.calls[0].ops.find(([op]) => op === "insert")[1];
+  assert.equal(insert.bank_notification_id, BANK_ID);
+  assert.equal(insert.input_currency, "VND");
+  assert.equal(insert.amount_vnd, "22000");
+
+  const plain = await invokeWithSupabase([{ data: savedRow, error: null }], () => postTransaction(bankDraft({ bankNotificationId: undefined })));
+  assert.equal(plain.status, 201);
+  assert.equal("bank_notification_id" in plain.calls[0].ops.find(([op]) => op === "insert")[1], false, "ordinary saves must not touch the link column");
+
+  const notPending = await invokeWithSupabase(
+    [{ data: null, error: { code: "P0001", message: "Bank notification is not pending" } }],
+    () => postTransaction(bankDraft()),
+  );
+  assert.equal(notPending.status, 409);
+  assert.equal(notPending.payload.code, "BANK_NOTIFICATION_NOT_PENDING");
+
+  const missing = await invokeWithSupabase(
+    [{ data: null, error: { code: "23503", message: "insert or update on table \"transactions\" violates foreign key constraint \"transactions_bank_notification_id_fkey\"" } }],
+    () => postTransaction(bankDraft()),
+  );
+  assert.equal(missing.status, 409);
+
+  // 다른 거래가 이미 이 알림에 연결됨: 같은 ID 거래가 없으므로 성공으로 꾸미지 않는다.
+  const linkedElsewhere = await invokeWithSupabase(
+    [{ data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"transactions_bank_notification_id_key\"" } }, { data: null, error: null }],
+    () => postTransaction(bankDraft()),
+  );
+  assert.equal(linkedElsewhere.status, 409);
+  assert.equal(linkedElsewhere.payload.code, "BANK_NOTIFICATION_NOT_PENDING");
+
+  // 같은 요청의 재전송: 이미 저장된 같은 ID 거래를 돌려준다.
+  const retried = await invokeWithSupabase(
+    [{ data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"transactions_pkey\"" } }, { data: savedRow, error: null }],
+    () => postTransaction(bankDraft()),
+  );
+  assert.equal(retried.status, 200);
+  assert.equal(retried.payload.transaction.id, CLIENT_TX_ID);
+
+  const otherTrigger = await invokeWithSupabase(
+    [{ data: null, error: { code: "P0001", message: "Something else" } }],
+    () => postTransaction(bankDraft()),
+  );
+  assert.equal(otherTrigger.status, 500, "unrelated database errors stay server errors");
+
+  const badId = await invokeWithSupabase([], () => postTransaction(bankDraft({ bankNotificationId: "not-a-uuid" })));
+  assert.equal(badId.status, 400);
+  assert.equal(badId.payload.error, "알림 식별자를 확인해 주세요.");
+  assert.equal(badId.calls.length, 0);
+});
+
+test("dismissing a bank notification only changes a pending one and reports a processed one as 409", async () => {
+  const { PATCH } = requireProject("app/api/bank-notifications/[id]/route.ts");
+  const patch = (id, body) => PATCH(new Request(`http://localhost/api/bank-notifications/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  }), { params: Promise.resolve({ id }) });
+
+  const dismissed = await invokeWithSupabase([{ data: [{ id: BANK_ID }], error: null }], () => patch(BANK_ID, { status: "dismissed" }));
+  assert.equal(dismissed.status, 200);
+  const ops = dismissed.calls[0].ops;
+  assert.equal(dismissed.calls[0].table, "bank_notifications");
+  assert.deepEqual(ops.find(([op]) => op === "update"), ["update", { status: "dismissed" }]);
+  assert.ok(ops.some(([op, column, value]) => op === "eq" && column === "status" && value === "pending"), "only pending rows may be dismissed");
+  assert.ok(ops.some(([op, column, value]) => op === "eq" && column === "id" && value === BANK_ID));
+  assert.ok(ops.some(([op, column, value]) => op === "is" && column === "user_id" && value === null));
+
+  const processed = await invokeWithSupabase([{ data: [], error: null }], () => patch(BANK_ID, { status: "dismissed" }));
+  assert.equal(processed.status, 409);
+  assert.equal(processed.payload.code, "BANK_NOTIFICATION_NOT_PENDING");
+
+  for (const [id, body, error] of [
+    ["bad-id", { status: "dismissed" }, "알림 식별자를 확인해 주세요."],
+    [BANK_ID, { status: "registered" }, "알림 상태를 확인해 주세요."],
+    [BANK_ID, { status: "pending" }, "알림 상태를 확인해 주세요."],
+    [BANK_ID, "{broken", "요청 형식을 확인해 주세요."],
+  ]) {
+    const rejected = await invokeWithSupabase([], () => patch(id, body));
+    assert.equal(rejected.status, 400, `${id} ${JSON.stringify(body)}`);
+    assert.equal(rejected.payload.error, error);
+    assert.equal(rejected.calls.length, 0);
+  }
+});
+
+test("pending bank notification list reads only pending rows and keeps amounts as exact strings", async () => {
+  const { GET } = requireProject("app/api/bank-notifications/route.ts");
+  const listed = await invokeWithSupabase([{
+    data: [
+      { id: BANK_ID, kind: "card_approval", amount_vnd: 22000, spent_date: "2026-11-03", memo: "Shopee", received_at: "2026-11-03T08:55:27+00:00", raw_text: "Debit정상승인 …" },
+      { id: CLIENT_TX_ID, kind: "unparsed", amount_vnd: null, spent_date: "2026-11-03", memo: null, received_at: "2026-11-03T09:00:00+00:00", raw_text: "알 수 없는 알림" },
+    ],
+    error: null,
+  }], () => GET());
+  assert.equal(listed.status, 200);
+  assert.equal(listed.payload.supabaseConfigured, true);
+  assert.deepEqual(listed.payload.notifications.map((item) => [item.kind, item.amountVnd, item.memo]), [
+    ["card_approval", "22000", "Shopee"],
+    ["unparsed", null, ""],
+  ]);
+  const ops = listed.calls[0].ops;
+  assert.ok(ops.some(([op, column, value]) => op === "eq" && column === "status" && value === "pending"));
+  assert.ok(ops.some(([op, column, value]) => op === "is" && column === "user_id" && value === null));
+  assert.ok(ops.some(([op, column, options]) => op === "order" && column === "received_at" && options.ascending === true));
+});
+
+test("calendar opens bank notifications in the shared quick-add sheet as an online-only VND draft", () => {
+  const view = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-view.tsx"), "utf8");
+  const sheet = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-quick-add-sheet.tsx"), "utf8");
+  const form = fs.readFileSync(path.join(rootDir, "components/forms/use-spending-form.ts"), "utf8");
+  const hook = fs.readFileSync(path.join(rootDir, "components/calendar/use-bank-notifications.ts"), "utf8");
+
+  // 같은 입력 시트를 쓰고, 금액이 채워져 있으니 키보드를 자동으로 띄우지 않는다.
+  assert.match(view, /<CalendarQuickAddSheet[\s\S]*?bankNotification=\{bankNotificationDraft\}[\s\S]*?autoFocus=\{false\}/);
+  assert.match(view, /data-pull-refresh-draft=\{Boolean\(quickAddDate \|\| bankNotificationDraft/);
+  assert.match(sheet, /bankNotificationId: bankNotification\.id,\s*fixedInputCurrency: "VND"/);
+  assert.match(sheet, /<ConfirmDialog[\s\S]*?title="이 알림을 무시할까요\?"/);
+  assert.match(sheet, /<CategoryChips\b/);
+  // 오프라인 보관함 경로는 알림 연결을 모르므로 알림 등록을 넣지 않는다.
+  assert.match(form, /const offlineDraft = clientTransactionId && !bankNotificationMode \?/);
+  assert.match(form, /outboxSupported && !bankNotificationMode/);
+  assert.match(form, /\.\.\.\(bankNotificationId \? \{ bankNotificationId \} : \{\}\)/);
+  // 단축어로 들어오는 목록은 캐시하지 않는다(로그아웃 캐시 삭제 경로를 늘리지 않음).
+  assert.match(hook, /fetch\("\/api\/bank-notifications", \{ cache: "no-store" \}\)/);
+  assert.doesNotMatch(hook, /localStorage|persistent-cache|response-cache/);
+  assert.match(hook, /visibilitychange/);
+});
+
 (async () => {
   for (const { name, run } of tests) {
     await run();

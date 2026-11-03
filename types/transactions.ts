@@ -20,6 +20,8 @@ export type TransactionDraft = {
   vndToKrw: string;
   exchangeRateStatus: ExchangeRateStatus;
   memo: string | null;
+  /** 분류 대기 알림에서 등록할 때만. 오프라인 보관함에는 넣지 않는다. */
+  bankNotificationId?: string;
 };
 
 export type OfflineTransactionDraft = {

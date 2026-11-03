@@ -231,6 +231,53 @@ const routeCases = [
     error: "계량기 수치는 0 이상의 숫자이며 소수점 둘째 자리까지만 입력할 수 있습니다.",
   },
   {
+    name: "GET /api/bank-notifications lists an empty queue without a database",
+    method: "GET",
+    path: "/api/bank-notifications",
+    status: 200,
+    error: undefined,
+  },
+  {
+    name: "PATCH /api/bank-notifications/:id validates id",
+    method: "PATCH",
+    path: "/api/bank-notifications/route-smoke-id",
+    json: { status: "dismissed" },
+    status: 400,
+    error: "알림 식별자를 확인해 주세요.",
+  },
+  {
+    name: "PATCH /api/bank-notifications/:id accepts only dismissal",
+    method: "PATCH",
+    path: `/api/bank-notifications/${SMOKE_UUID}`,
+    json: { status: "registered" },
+    status: 400,
+    error: "알림 상태를 확인해 주세요.",
+  },
+  {
+    name: "PATCH /api/bank-notifications/:id rejects malformed JSON",
+    method: "PATCH",
+    path: `/api/bank-notifications/${SMOKE_UUID}`,
+    raw: "{broken",
+    status: 400,
+    error: "요청 형식을 확인해 주세요.",
+  },
+  {
+    name: "PATCH /api/bank-notifications/:id reaches storage for a valid dismissal",
+    method: "PATCH",
+    path: `/api/bank-notifications/${SMOKE_UUID}`,
+    json: { status: "dismissed" },
+    status: 503,
+    error: "Supabase 환경변수가 설정되지 않았습니다.",
+  },
+  {
+    name: "POST /api/transactions validates the bank notification link",
+    method: "POST",
+    path: "/api/transactions",
+    json: { spentDate: "2026-11-03", bankNotificationId: "not-a-uuid" },
+    status: 400,
+    error: "알림 식별자를 확인해 주세요.",
+  },
+  {
     name: "PATCH /api/settings rejects a non-object body",
     method: "PATCH",
     path: "/api/settings",
@@ -246,6 +293,7 @@ try {
   sessionCookie = await login();
   await assertOriginBoundary();
   await assertBankNotificationIntake();
+  await assertBankNotificationQueueRequiresSession();
 
   for (const routeCase of routeCases) {
     await assertRouteCase(routeCase);
@@ -502,6 +550,27 @@ async function assertBankNotificationIntake() {
   await check("token does not open other bank notification APIs", { path: "/api/bank-notifications", headers: bearer, body: body({}) }, 401, { error: "로그인이 필요합니다." });
 
   console.log(`bank notification intake checks passed: ${checks}`);
+}
+
+async function assertBankNotificationQueueRequiresSession() {
+  // 분류 대기 목록·무시는 앱 세션이 필요하다. 단축어 토큰으로는 열리지 않는다.
+  for (const [method, path] of [["GET", "/api/bank-notifications"], ["PATCH", `/api/bank-notifications/${SMOKE_UUID}`]]) {
+    for (const headers of [{}, { Authorization: `Bearer ${bankNotificationToken}` }]) {
+      const response = await fetch(`${baseUrl}${path}`, {
+        method,
+        redirect: "manual",
+        headers: { "Content-Type": "application/json", ...headers },
+        ...(method === "PATCH" ? { body: JSON.stringify({ status: "dismissed" }) } : {}),
+      });
+      const payload = await response.json();
+
+      if (response.status !== 401 || payload?.error !== "로그인이 필요합니다.") {
+        throw new Error(`${method} ${path} without a session must be 401, received ${response.status}`);
+      }
+    }
+  }
+
+  console.log("ok - bank notification queue requires an app session, not the shortcut token");
 }
 
 function assertStatus(response, expected, name) {

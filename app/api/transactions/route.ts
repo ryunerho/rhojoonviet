@@ -1,4 +1,9 @@
-import { badRequest, internalServerError, jsonCreated, serviceUnavailable } from "@/lib/api/errors";
+import { badRequest, internalServerError, jsonCreated, jsonError, serviceUnavailable } from "@/lib/api/errors";
+import {
+  BANK_NOTIFICATION_NOT_PENDING,
+  BANK_NOTIFICATION_NOT_PENDING_MESSAGE,
+  isBankNotificationLinkError,
+} from "@/lib/bank-notification/pending";
 import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
 import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
@@ -42,11 +47,17 @@ export async function POST(request: Request) {
       vnd_to_krw: body.vndToKrw,
       exchange_rate_status: body.exchangeRateStatus,
       memo: body.memo ?? null,
+      // 분류 대기 알림에서 등록하는 거래. DB 트리거가 같은 문장 안에서 알림을 registered로 바꾼다.
+      ...(body.bankNotificationId ? { bank_notification_id: body.bankNotificationId } : {}),
     })
     .select(TRANSACTION_SELECT)
     .single();
 
   if (error) {
+    if (isBankNotificationLinkError(error)) {
+      return bankNotificationNotPending();
+    }
+
     if (error.code === "23505" && body.clientTransactionId) {
       // 같은 요청 ID의 재전송(오프라인 재시도 등)은 unique 제약으로 감지해 기존 행을 돌려준다.
       const existing = await supabase
@@ -59,7 +70,16 @@ export async function POST(request: Request) {
         return Response.json({ transaction: existing.data });
       }
 
+      // 같은 ID의 거래가 없는데 고유값 충돌이 났다면 다른 거래가 이미 이 알림에 연결된 것이다.
+      if (body.bankNotificationId) {
+        return bankNotificationNotPending();
+      }
+
       return Response.json({ transaction: { id: body.clientTransactionId } });
+    }
+
+    if (error.code === "23505" && body.bankNotificationId) {
+      return bankNotificationNotPending();
     }
 
     return internalServerError("소비 내역 저장 중 오류가 발생했습니다.", error);
@@ -68,9 +88,17 @@ export async function POST(request: Request) {
   return jsonCreated({ transaction: data });
 }
 
+function bankNotificationNotPending() {
+  return jsonError(BANK_NOTIFICATION_NOT_PENDING_MESSAGE, 409, { code: BANK_NOTIFICATION_NOT_PENDING });
+}
+
 function validateTransactionDraft(body: Partial<TransactionDraft>) {
   if (body.clientTransactionId && !isUuid(body.clientTransactionId)) {
     return "소비 내역 식별자를 확인해 주세요.";
+  }
+
+  if (body.bankNotificationId !== undefined && body.bankNotificationId !== null && !isUuid(body.bankNotificationId)) {
+    return "알림 식별자를 확인해 주세요.";
   }
 
   if (!body.spentDate || !isIsoDate(body.spentDate)) {

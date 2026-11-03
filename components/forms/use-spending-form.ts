@@ -6,7 +6,8 @@ import { invalidateMonthlyTransactionsCache, applyTransactionToCache } from "@/l
 import { usePwa } from "@/components/pwa/pwa-provider";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { formatCurrencyToKrwRate } from "@/lib/fx/exchange-rate-display";
-import { sanitizeCurrencyAmount } from "@/lib/fx/currency";
+import { BANK_NOTIFICATION_NOT_PENDING } from "@/lib/bank-notification/pending";
+import { sanitizeCurrencyAmount, type CurrencyCode } from "@/lib/fx/currency";
 import { calculateTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import {
   convertCurrencyToKrw,
@@ -22,6 +23,14 @@ type SaveState =
   | { type: "error"; message: string };
 type UseSpendingFormOptions = {
   initialSpentDate?: string;
+  initialAmount?: string;
+  initialMemo?: string;
+  /** 설정 통화 대신 이 통화로 입력·저장한다(은행 알림은 VND). */
+  fixedInputCurrency?: CurrencyCode;
+  /** 분류 대기 알림에서 등록할 때. 온라인에서만 저장하고 오프라인 보관함에 넣지 않는다. */
+  bankNotificationId?: string;
+  /** 알림이 이미 등록·무시됐다는 응답(409)을 받았을 때. */
+  onBankNotificationUnavailable?: (message: string) => Promise<void> | void;
   onSaved?: (spentDate: string) => Promise<void> | void;
   onQueued?: (spentDate: string) => Promise<void> | void;
   showSavedPopupOnSuccess?: boolean;
@@ -42,18 +51,26 @@ function convertToKrwOrEmpty(amount: string, currency: string, currencyToKrw: st
 
 export function useSpendingForm({
   initialSpentDate = today(),
+  initialAmount = "",
+  initialMemo = "",
+  fixedInputCurrency,
+  bankNotificationId,
+  onBankNotificationUnavailable,
   onQueued,
   onSaved,
   showSavedPopupOnSuccess = true,
 }: UseSpendingFormOptions = {}) {
   const { isOnline, outboxSupported, queueTransaction } = usePwa();
-  const { selectedCurrency, ratesToKrw, rateStatus, loadingSettings } = useAppSettings();
+  const { selectedCurrency: settingsCurrency, ratesToKrw, rateStatus, loadingSettings } = useAppSettings();
+  // 이 폼에서 입력·저장하는 통화. 고정 통화가 없으면 설정 통화를 따른다.
+  const selectedCurrency = fixedInputCurrency ?? settingsCurrency;
+  const bankNotificationMode = Boolean(bankNotificationId);
   const submitLockedRef = useRef(false);
   const priorCurrencyRef = useRef(selectedCurrency);
-  const [amountInput, setAmountInput] = useState("");
+  const [amountInput, setAmountInput] = useState(() => sanitizeCurrencyAmount(initialAmount, selectedCurrency));
   const [category, setCategory] = useState<SpendingCategory>("식비");
   const [spentDate, setSpentDate] = useState(initialSpentDate);
-  const [memo, setMemo] = useState("");
+  const [memo, setMemo] = useState(initialMemo);
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
@@ -77,7 +94,7 @@ export function useSpendingForm({
 
   const canSubmit = !saving
     && Boolean(amountInput && spentDate)
-    && (isOnline ? Boolean(quote && inputToKrw && amountKrw) : outboxSupported);
+    && (isOnline ? Boolean(quote && inputToKrw && amountKrw) : outboxSupported && !bankNotificationMode);
   const formattedInput = useMemo(() => formatCurrencyInput(amountInput, selectedCurrency), [amountInput, selectedCurrency]);
   const formattedKrw = useMemo(() => formatIntegerAmount(amountKrw), [amountKrw]);
   const displayRate = useMemo(() => formatCurrencyToKrwRate(inputToKrw), [inputToKrw]);
@@ -125,7 +142,8 @@ export function useSpendingForm({
 
     const clientTransactionId = typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : undefined;
     const savedDate = spentDate;
-    const offlineDraft = clientTransactionId ? {
+    // 알림 등록은 오프라인 보관함으로 보내지 않는다(동기화 경로가 알림 연결을 모른다).
+    const offlineDraft = clientTransactionId && !bankNotificationMode ? {
       clientTransactionId,
       spentDate,
       category,
@@ -140,6 +158,12 @@ export function useSpendingForm({
       clearDraft();
       setSaveState({ type: "success", message: "기기에 보관했습니다. 연결 후 환율을 적용해 자동 저장합니다." });
       await onQueued?.(savedDate);
+    }
+
+    if (bankNotificationMode && (!isOnline || !navigator.onLine)) {
+      submitLockedRef.current = false;
+      setSaveState({ type: "error", message: "알림 등록은 인터넷에 연결된 상태에서 할 수 있습니다." });
+      return;
     }
 
     if (!isOnline || !navigator.onLine) {
@@ -172,6 +196,7 @@ export function useSpendingForm({
       vndToKrw: quote.vndToKrw,
       exchangeRateStatus: quote.status,
       memo: memo.trim() || null,
+      ...(bankNotificationId ? { bankNotificationId } : {}),
     };
     setSaving(true);
     let responseReceived = false;
@@ -183,7 +208,12 @@ export function useSpendingForm({
       });
       responseReceived = true;
       if (!response.ok) {
-        const payload = await response.json() as { error?: string };
+        const payload = await response.json().catch(() => ({})) as { code?: string; error?: string };
+        if (bankNotificationMode && payload.code === BANK_NOTIFICATION_NOT_PENDING) {
+          setSaveState({ type: "idle", message: "" });
+          await onBankNotificationUnavailable?.(payload.error ?? "이미 처리된 알림입니다.");
+          return;
+        }
         throw new Error(payload.error ?? "저장에 실패했습니다.");
       }
       const payload = await response.json() as { transaction?: { id?: string } };

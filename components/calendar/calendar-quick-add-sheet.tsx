@@ -6,13 +6,16 @@ import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
 import { useSpendingForm } from "@/components/forms/use-spending-form";
 import { ActionButton } from "@/components/ui/action-button";
 import { CategoryChips } from "@/components/ui/category-chips";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { MemoField } from "@/components/ui/memo-field";
 import { StatusMessage } from "@/components/ui/status-message";
 import { useDateFieldSkip } from "@/components/ui/use-date-field-skip";
 import { keepFocusedFieldVisible, useKeepFocusedFieldVisible } from "@/components/ui/use-keep-focused-field-visible";
 import { useKeyboardViewport } from "@/components/ui/use-keyboard-viewport";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
+import { BANK_NOTIFICATION_KIND_LABELS, type PendingBankNotification } from "@/lib/bank-notification/pending";
 import { formatDateLabel } from "@/lib/calendar/date";
+import { formatCurrencyAmount } from "@/lib/fx/currency";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 import { focusMemoOnTab } from "@/lib/input/memo-navigation";
 
@@ -20,6 +23,11 @@ type CalendarQuickAddSheetProps = {
   // false면 열릴 때 금액 칸에 자동 포커스를 주지 않는다(여는 쪽이 탭 처리 안에서 직접 준다).
   autoFocus?: boolean;
   initialDate: string;
+  /** 분류 대기 알림에서 열 때. 금액(VND)·날짜·메모를 채우고, 저장하면 알림이 등록 처리된다. */
+  bankNotification?: PendingBankNotification;
+  /** 알림 무시. 실패하면 Error를 던진다(시트에 메시지를 보여준다). */
+  onDismissBankNotification?: () => Promise<void>;
+  onBankNotificationUnavailable?: (message: string) => Promise<void> | void;
   onClose: () => void;
   onQueued: (date: string) => Promise<void> | void;
   onSaved: (date: string) => Promise<void> | void;
@@ -28,6 +36,9 @@ type CalendarQuickAddSheetProps = {
 export function CalendarQuickAddSheet({
   autoFocus = true,
   initialDate,
+  bankNotification,
+  onDismissBankNotification,
+  onBankNotificationUnavailable,
   onClose,
   onQueued,
   onSaved,
@@ -36,6 +47,9 @@ export function CalendarQuickAddSheet({
   const memoRef = useRef<HTMLTextAreaElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const [interactionReady, setInteractionReady] = useState(false);
+  const [confirmingDismiss, setConfirmingDismiss] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
+  const [dismissError, setDismissError] = useState("");
   const {
     activeCurrency,
     canSubmit,
@@ -54,15 +68,24 @@ export function CalendarQuickAddSheet({
     rateStatus,
     saveState,
     selectedCurrency,
-    saving,
+    saving: formSaving,
     setMemo,
     spentDate,
   } = useSpendingForm({
     initialSpentDate: initialDate,
+    ...(bankNotification ? {
+      bankNotificationId: bankNotification.id,
+      fixedInputCurrency: "VND" as const,
+      initialAmount: bankNotification.amountVnd ?? "",
+      initialMemo: bankNotification.memo,
+      onBankNotificationUnavailable,
+    } : {}),
     onQueued,
     onSaved,
     showSavedPopupOnSuccess: false,
   });
+  // 알림 무시 중에도 입력·닫기를 막는다.
+  const saving = formSaving || dismissing;
   // 시트를 열면 바로 금액을 입력할 수 있게 금액 칸에 포커스를 둔다.
   const { dialogRef, initialFocusRef } = useModalDialogFocus<HTMLInputElement>({
     autoFocus,
@@ -80,7 +103,20 @@ export function CalendarQuickAddSheet({
     return () => window.clearTimeout(timer);
   }, []);
 
-  const submitDisabled = !canSubmit || !activeCurrency || !spentDate;
+  const submitDisabled = !canSubmit || !activeCurrency || !spentDate || dismissing;
+
+  async function handleDismiss() {
+    if (!onDismissBankNotification || dismissing) return;
+    setDismissing(true);
+    setDismissError("");
+    try {
+      await onDismissBankNotification();
+    } catch (error) {
+      setDismissError(error instanceof Error ? error.message : "알림을 처리하지 못했습니다.");
+    } finally {
+      setDismissing(false);
+    }
+  }
 
   function blockEarlyInteraction(event: SyntheticEvent) {
     if (interactionReady) return;
@@ -108,7 +144,7 @@ export function CalendarQuickAddSheet({
       >
         <div className="mb-4 flex shrink-0 items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-[var(--accent-strong)]">소비 입력</p>
+            <p className="text-xs font-semibold text-[var(--accent-strong)]">{bankNotification ? "알림 등록" : "소비 입력"}</p>
             <h2 id="calendar-quick-add-title" className="text-xl font-semibold text-slate-950">
               {formatDateLabel(initialDate)}
             </h2>
@@ -131,6 +167,13 @@ export function CalendarQuickAddSheet({
           onFocusCapture={(event) => keepFocusedFieldVisible(event.currentTarget, event.target)}
           className="scrollbar-hidden min-h-0 space-y-3 overflow-y-auto overscroll-contain"
         >
+          {bankNotification && (
+            <div data-bank-notification-source className="rounded-md bg-slate-50 px-3 py-2">
+              <p className="text-xs font-semibold text-slate-600">{BANK_NOTIFICATION_KIND_LABELS[bankNotification.kind]} 알림</p>
+              <p className="mt-1 break-all text-xs text-slate-500">{bankNotification.rawText}</p>
+            </div>
+          )}
+
           <fieldset className="space-y-2">
             <legend className="text-xs font-semibold text-slate-600">사용금액</legend>
             <div className="grid grid-cols-2 gap-2">
@@ -205,18 +248,47 @@ export function CalendarQuickAddSheet({
               {saveState.message}
             </StatusMessage>
           )}
+          {dismissError && (
+            <StatusMessage role="alert" tone="error" size="xs">
+              {dismissError}
+            </StatusMessage>
+          )}
 
           <div className="grid grid-cols-2 gap-2 pt-1">
             <ActionButton type="submit" disabled={submitDisabled} size="md">
-              {saving ? "저장 중" : "저장"}
+              {formSaving ? "저장 중" : "저장"}
             </ActionButton>
-            <ActionButton type="button" disabled={saving} onClick={onClose} size="md" variant="muted">
-              취소
-            </ActionButton>
+            {bankNotification ? (
+              <ActionButton type="button" disabled={saving} onClick={() => setConfirmingDismiss(true)} size="md" variant="danger">
+                {dismissing ? "처리 중" : "알림 무시"}
+              </ActionButton>
+            ) : (
+              <ActionButton type="button" disabled={saving} onClick={onClose} size="md" variant="muted">
+                취소
+              </ActionButton>
+            )}
           </div>
         </div>
         </form>
       </div>
+
+      {bankNotification && confirmingDismiss && (
+        <ConfirmDialog
+          title="이 알림을 무시할까요?"
+          description="소비 내역으로 등록하지 않고 분류 대기에서 지웁니다. 되돌릴 수 없습니다."
+          details={[
+            ["날짜", formatDateLabel(bankNotification.spentDate)],
+            ["금액", bankNotification.amountVnd ? formatCurrencyAmount(bankNotification.amountVnd, "VND") : "알 수 없음"],
+            ...(bankNotification.memo ? [["메모", bankNotification.memo] as [string, string]] : []),
+          ]}
+          confirmLabel="무시"
+          onCancel={() => setConfirmingDismiss(false)}
+          onConfirm={() => {
+            setConfirmingDismiss(false);
+            void handleDismiss();
+          }}
+        />
+      )}
     </div>
   );
 }
