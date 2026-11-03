@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { CalculatorAmountInput } from "@/components/forms/calculator-amount-input";
 import { useExchangeCalculator } from "@/components/forms/use-exchange-calculator";
+import { CurrencySelectionSection } from "@/components/settings/currency-selection-section";
 import { getCurrencyFractionDigits } from "@/lib/fx/currency";
 import type { ExchangeGainLossResult } from "@/lib/fx/exchange-gain-loss";
 import type { ExchangeRateStatus } from "@/lib/fx/exchange-rate";
@@ -219,6 +220,8 @@ export function ExchangeCalculator() {
           </label>
         </div>
       </section>
+
+      <CurrencySelectionSection />
     </div>
   );
 }

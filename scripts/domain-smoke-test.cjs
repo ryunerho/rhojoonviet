@@ -2563,6 +2563,24 @@ test("settings tab shows memo rules from an uncached request without touching /a
   assert.match(section, /JSON\.stringify\(\{ keyword, memo, category \}\)/);
 });
 
+test("currency selection lives at the bottom of the calculator tab, not in the settings tab", () => {
+  const calculator = fs.readFileSync(path.join(rootDir, "components/forms/exchange-calculator.tsx"), "utf8");
+  const view = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
+  const section = fs.readFileSync(path.join(rootDir, "components/settings/currency-selection-section.tsx"), "utf8");
+  // 계산 탭 루트의 마지막 요소가 통화 선택 칸이다.
+  assert.match(calculator, /<CurrencySelectionSection \/>\s*<\/div>\s*\);\s*\}/);
+  const exchangeComponent = calculator.slice(calculator.indexOf("export function ExchangeCalculator"), calculator.indexOf("\n}\n", calculator.indexOf("export function ExchangeCalculator")));
+  assert.ok(exchangeComponent.lastIndexOf("</section>") < exchangeComponent.indexOf("<CurrencySelectionSection />"), "currency selection comes after the gain/loss section");
+  assert.match(section, />통화 선택</);
+  assert.match(section, /updateSelectedCurrency\(currencyDraft\)/);
+  assert.match(section, /aria-label="통화 검색"/);
+  assert.match(section, /data-pull-refresh-draft=\{Boolean\(editingCurrency \|\| currencyDraft !== selectedCurrency\)\}/);
+  assert.match(section, /data-pull-refresh-busy=\{currencySaving\}/);
+  // 설정 탭에는 통화 선택 칸이 없고, 통화가 바뀌면 이전 통화 기준의 미리보기·검색 결과를 비운다.
+  assert.doesNotMatch(view, /통화 선택|CurrencySelectionSection|updateSelectedCurrency|통화 검색/);
+  assert.match(view, /if \(currencyForView !== selectedCurrency\) \{[\s\S]*?setPreview\(null\);[\s\S]*?setConfirmed\(false\);[\s\S]*?setSearchResults\(\[\]\);[\s\S]*?setSearchSubmitted\(false\);[\s\S]*?\}/);
+});
+
 test("memo rule PATCH validates input, keeps the rule order and maps duplicates and missing rules", async () => {
   const { PATCH } = requireProject("app/api/bank-memo-rules/[id]/route.ts");
   const patch = (id, body) => PATCH(new Request(`http://localhost/api/bank-memo-rules/${id}`, {
