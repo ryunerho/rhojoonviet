@@ -12,7 +12,6 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { NoticeDialog } from "@/components/ui/notice-dialog";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
-import { DateInput } from "@/components/ui/date-input";
 import { formatDateLabel } from "@/lib/calendar/date";
 import { formatCurrencyAmount, sanitizeCurrencyAmount, type CurrencyCode } from "@/lib/fx/currency";
 import type { ExchangeRateQuote } from "@/lib/fx/exchange-rate";
@@ -366,11 +365,12 @@ export function ElectricView() {
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
           <label className="block w-full min-w-0">
             <span className="mb-1 block text-sm font-semibold text-slate-900">일자</span>
-            <DateInput
+            <input
+              type="date"
               disabled={saving || Boolean(pendingReplacement)}
               value={readingDate}
-              onValueChange={(nextDate) => {
-                setReadingDate(nextDate);
+              onChange={(event) => {
+                setReadingDate(event.target.value);
                 setSaveState({ type: "idle", message: "" });
               }}
               className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-1.5 text-[11px] text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
@@ -527,13 +527,14 @@ export function ElectricView() {
                         >
                           <label className="block w-full min-w-0">
                             <span className="mb-1 block text-xs font-semibold text-slate-600">일자</span>
-                            <DateInput
+                            <input
+                              type="date"
                               disabled={saving || Boolean(mutatingId)}
                               min={getMonthBounds(reading.readingDate).min}
                               max={getMonthBounds(reading.readingDate).max}
                               value={editReadingDate}
-                              onValueChange={(nextDate) => {
-                                setEditReadingDate(nextDate);
+                              onChange={(event) => {
+                                setEditReadingDate(event.target.value);
                                 setSaveState({ type: "idle", message: "" });
                               }}
                               className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"

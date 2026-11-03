@@ -13,7 +13,6 @@ import { formatCurrencyToKrwRate } from "@/lib/fx/exchange-rate-display";
 import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
 import { useAppSettings, type CurrencyOption } from "@/components/settings/app-settings-provider";
-import { DateInput } from "@/components/ui/date-input";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
 import { filterCurrencyOptions } from "@/lib/settings/currency-search";
 import type { CalendarTransaction } from "@/types/calendar";
@@ -640,12 +639,13 @@ export function DatabaseView() {
           <div className="grid grid-cols-2 gap-3">
             <label>
               <span className="mb-1 block text-xs font-semibold text-slate-500">시작일</span>
-              <DateInput
+              <input
+                type="date"
                 value={from}
                 aria-invalid={Boolean(rangeError)}
                 aria-describedby={rangeError ? `${fieldId}-range-error` : undefined}
-                onValueChange={(nextDate) => {
-                  setFrom(nextDate);
+                onChange={(event) => {
+                  setFrom(event.target.value);
                   resetPreview();
                 }}
                 className="h-11 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
@@ -653,12 +653,13 @@ export function DatabaseView() {
             </label>
             <label>
               <span className="mb-1 block text-xs font-semibold text-slate-500">종료일</span>
-              <DateInput
+              <input
+                type="date"
                 value={to}
                 aria-invalid={Boolean(rangeError)}
                 aria-describedby={rangeError ? `${fieldId}-range-error` : undefined}
-                onValueChange={(nextDate) => {
-                  setTo(nextDate);
+                onChange={(event) => {
+                  setTo(event.target.value);
                   resetPreview();
                 }}
                 className="h-11 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"

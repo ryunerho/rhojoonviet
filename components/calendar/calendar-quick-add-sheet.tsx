@@ -13,7 +13,6 @@ import { useDateFieldSkip } from "@/components/ui/use-date-field-skip";
 import { keepFocusedFieldVisible, useKeepFocusedFieldVisible } from "@/components/ui/use-keep-focused-field-visible";
 import { useKeyboardViewport } from "@/components/ui/use-keyboard-viewport";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
-import { DateInput } from "@/components/ui/date-input";
 import { BANK_NOTIFICATION_KIND_LABELS, type PendingBankNotification } from "@/lib/bank-notification/pending";
 import { formatDateLabel } from "@/lib/calendar/date";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
@@ -219,13 +218,14 @@ export function CalendarQuickAddSheet({
 
           <label className="block min-w-0">
             <span id={`${fieldId}-date-label`} className="mb-1 block text-xs font-semibold text-slate-600">소비일자</span>
-            <DateInput
+            <input
+              type="date"
               {...dateFieldSkip}
               value={spentDate}
               aria-labelledby={`${fieldId}-date-label`}
               aria-invalid={Boolean(errors.spentDate)}
               aria-describedby={errors.spentDate ? `${fieldId}-date-error` : undefined}
-              onValueChange={(nextDate) => handleSpentDateChange(nextDate)}
+              onChange={(event) => handleSpentDateChange(event.target.value)}
               className="h-11 w-full appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none focus:border-[var(--accent)]"
             />
             {errors.spentDate && <p id={`${fieldId}-date-error`} className="mt-1 text-xs font-medium text-red-600">{errors.spentDate}</p>}
