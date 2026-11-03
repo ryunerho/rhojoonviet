@@ -2135,6 +2135,71 @@ test("pull refresh rechecks edits, saving and connectivity begun during its netw
   assert.equal(reloads, 0);
 });
 
+test("bank notification fills amount, date and memo for SOL VN card approvals and withdrawals", () => {
+  const { parseBankNotification } = requireProject("lib/bank-notification/parse.ts");
+  const at = "2026-11-03T13:20:00+07:00";
+  const card = (text, amountVnd, memo) =>
+    assert.deepEqual(parseBankNotification(text, at), { status: "accepted", kind: "card_approval", amountVnd, spentOn: "2026-11-03", memo });
+  const withdrawal = (text, amountVnd) =>
+    assert.deepEqual(parseBankNotification(text, at), { status: "accepted", kind: "account_withdrawal", amountVnd, spentOn: "2026-11-03", memo: "" });
+
+  card("Debit정상승인 SAMPLE USER님(**01) 03-11-2026/09:04/120,000/SAMPLE COFFEE SHOP,출금가능금액 700,000(VND)", "120000", "SAMPLE COFFEE SHOP");
+  card("Debit정상승인 SAMPLE USER님(**01) 02-11-2026/11:47/136,400/VNPAY*SAMPLEMART,출금가능금액 400,000(VND)", "136400", "VNPAY*SAMPLEMART");
+  card("Debit정상승인 SAMPLE USER님(**02) 02-11-2026/01:42/6,000/METRO LINE,출금가능금액 5,000,000(VND)", "6000", "METRO LINE");
+  card("Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:08/80,000/SAMPLE PET CLINIC,출금가능금액 600,000(VND)", "80000", "SAMPLE PET CLINIC");
+  card("Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/154,800/SAMPLE FOOD MARKET,출금가능금액 450,000(VND)", "154800", "SAMPLE FOOD MARKET");
+  withdrawal("계좌번호 **1234 출금- VND 92,000. 사용 가능한 잔액. VND 4,900,000. SAMPLETXREF000000001", "92000");
+  withdrawal("계좌번호 **1234 출금- VND 259,500. 사용 가능한 잔액. VND 2,000,000.\n  REF001", "259500");
+
+  // 줄바꿈·연속 공백, 참조코드 없음, 가맹점 이름 안의 쉼표·슬래시
+  card("  Debit정상승인 SAMPLE USER님(**01)\n03-11-2026/13:17/154,800/SAMPLE  FOOD\nMARKET,출금가능금액\n450,000(VND)  ", "154800", "SAMPLE FOOD MARKET");
+  withdrawal("계좌번호 **1234 출금- VND 1,000,000. 사용 가능한 잔액. VND 5,000.", "1000000");
+  card("Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/50,000/A/B, C,출금가능금액 1,000(VND)", "50000", "A/B, C");
+});
+
+test("bank notification ignores cancellations and deposits and never guesses unknown amounts", () => {
+  const { parseBankNotification } = requireProject("lib/bank-notification/parse.ts");
+  const at = "2026-11-03T13:20:00+07:00";
+
+  assert.deepEqual(parseBankNotification("Debit승인취소 SAMPLE USER님(**01) 02-11-2026/12:26/31,000/.OP*Sample Ride,계좌잔액 350,000(VND)", at), { status: "ignored", kind: "card_cancellation" });
+  assert.deepEqual(parseBankNotification("계좌번호 **1234 입금 + VND 600,000. 사용 가능한 잔액. VND 800,000.", at), { status: "ignored", kind: "account_deposit" });
+
+  for (const text of [
+    "Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/0/SHOP,출금가능금액 1,000(VND)",
+    "Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/15,48,00/SHOP,출금가능금액 1,000(VND)",
+    "Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/154800.5/SHOP,출금가능금액 1,000(VND)",
+    "Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/154,800/ ,출금가능금액 1,000(VND)",
+    "Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/154,800/SHOP,출금가능금액 1,000(USD)",
+    "계좌번호 **1234 출금- VND 0. 사용 가능한 잔액. VND 1,000.",
+    "계좌번호 **1234 출금- USD 92. 사용 가능한 잔액. USD 1,000.",
+    "[SOL] 이벤트 안내: 지금 가입하면 10,000 VND 적립!",
+    "Credit Notice VND 600,000",
+  ]) {
+    assert.deepEqual(parseBankNotification(text, at), { status: "unparsed" }, text);
+  }
+});
+
+test("bank notification spending date follows the received time in Vietnam and rejects bad input", () => {
+  const { parseBankNotification, toVietnamDate } = requireProject("lib/bank-notification/parse.ts");
+  const text = "계좌번호 **1234 출금- VND 92,000. 사용 가능한 잔액. VND 4,900,000.";
+
+  // 카드 본문의 날짜(02-11)가 아니라 수신 시각 기준
+  assert.equal(parseBankNotification("Debit정상승인 SAMPLE USER님(**02) 02-11-2026/23:59/6,000/METRO LINE,출금가능금액 1,000(VND)", "2026-11-03T00:01:00+07:00").spentOn, "2026-11-03");
+  assert.equal(toVietnamDate("2026-11-02T16:59:59Z"), "2026-11-02");
+  assert.equal(toVietnamDate("2026-11-02T17:00:00Z"), "2026-11-03");
+  assert.equal(toVietnamDate("2026-11-03T08:30:00+09:00"), "2026-11-03");
+  assert.equal(toVietnamDate("2026-12-31T23:30:00+07:00"), "2026-12-31");
+  assert.equal(toVietnamDate("2026-11-03T13:20:00.123+07:00"), "2026-11-03");
+
+  for (const receivedAt of [undefined, null, 1762150800000, "", "2026-11-03", "2026-11-03T13:20:00", "2026-02-31T10:00:00+07:00", "2026-11-03T24:00:00+07:00", "03-11-2026 13:20"]) {
+    assert.deepEqual(parseBankNotification(text, receivedAt), { status: "invalid", reason: "received_at" }, String(receivedAt));
+  }
+
+  for (const body of [undefined, null, 42, "", "   \n "]) {
+    assert.deepEqual(parseBankNotification(body, "2026-11-03T13:20:00+07:00"), { status: "invalid", reason: "text" });
+  }
+});
+
 (async () => {
   for (const { name, run } of tests) {
     await run();

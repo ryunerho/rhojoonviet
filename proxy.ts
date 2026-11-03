@@ -20,6 +20,12 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // 단축어 접수 경로는 세션 대신 route가 전용 토큰을 검사한다.
+  // 토큰 환경변수가 없으면 route가 모든 요청을 거부한다(fail-closed).
+  if (isTokenAuthenticatedPath(pathname, request.method)) {
+    return NextResponse.next();
+  }
+
   if (process.env.NODE_ENV !== "production" && !password) {
     return NextResponse.next();
   }
@@ -72,6 +78,10 @@ function isPublicPath(pathname: string) {
     || pathname === "/manifest.webmanifest"
     || pathname.startsWith("/_next/")
     || pathname === "/favicon.ico";
+}
+
+function isTokenAuthenticatedPath(pathname: string, method: string) {
+  return pathname === "/api/bank-notifications/intake" && method.toUpperCase() === "POST";
 }
 
 function configurationErrorResponse(request: NextRequest) {

@@ -9,6 +9,7 @@ const TABLES = [
   "transactions",
   "electric_meter_readings",
   "exchange_rate_logs",
+  "bank_notifications",
 ];
 const env = await readLocalEnv(path.resolve(".env.local"));
 const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL;

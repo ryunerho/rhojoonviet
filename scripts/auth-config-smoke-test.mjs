@@ -18,6 +18,7 @@ const server = spawn(
       ...process.env,
       APP_ACCESS_PASSWORD: "",
       APP_SESSION_SECRET: "",
+      BANK_NOTIFICATION_TOKEN: "",
       NEXT_TELEMETRY_DISABLED: "1",
       PORT: String(port),
     },
@@ -48,6 +49,19 @@ try {
 
   if (pageResponse.status !== 307 || !location.startsWith("/login?error=config")) {
     throw new Error(`misconfigured production page did not redirect to config error: ${pageResponse.status}`);
+  }
+
+  // 토큰이 설정되지 않으면 단축어 접수 경로도 거부한다(fail-closed).
+  const intakeResponse = await fetch(`${baseUrl}/api/bank-notifications/intake`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { Authorization: "Bearer ", "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "x", receivedAt: "2026-11-03T13:20:00+07:00" }),
+  });
+  const intakePayload = await intakeResponse.json();
+
+  if (intakeResponse.status !== 503 || intakePayload?.error !== "알림 접수가 설정되지 않았습니다.") {
+    throw new Error(`bank notification intake without a token did not fail closed: ${intakeResponse.status}`);
   }
 
   console.log("auth configuration smoke test passed");

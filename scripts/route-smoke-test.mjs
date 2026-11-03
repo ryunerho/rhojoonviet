@@ -12,6 +12,7 @@ let serverExit = null;
 let sessionCookie = "";
 // 형식만 맞는 가짜 ID. 테스트 서버에는 DB 연결이 없으므로 실제 행에 닿지 않는다.
 const SMOKE_UUID = "2e5c5470-a194-4a70-98cf-9a38d253c2c3";
+const bankNotificationToken = "route-smoke-bank-notification-token-0123456789";
 
 const server = spawn(
   process.execPath,
@@ -23,6 +24,7 @@ const server = spawn(
       APP_ACCESS_MAX_AGE_DAYS: "1",
       APP_ACCESS_PASSWORD: testPassword,
       APP_SESSION_SECRET: "route-smoke-session-secret-with-sufficient-length",
+      BANK_NOTIFICATION_TOKEN: bankNotificationToken,
       NEXT_TELEMETRY_DISABLED: "1",
       PORT: String(port),
     },
@@ -243,6 +245,7 @@ try {
   await assertAuthenticationBoundary();
   sessionCookie = await login();
   await assertOriginBoundary();
+  await assertBankNotificationIntake();
 
   for (const routeCase of routeCases) {
     await assertRouteCase(routeCase);
@@ -456,6 +459,49 @@ async function assertOriginBoundary() {
     if (!loggedOut.headers.get("set-cookie")?.includes("Max-Age=0") || loggedOut.headers.get("clear-site-data") !== '"cache"') throw new Error("successful logout contract changed");
   }
   console.log(`origin boundary route checks passed: ${checks}`);
+}
+
+// 단축어 접수 경로: 세션 없이 토큰으로만 통과한다. 테스트 서버에는 DB가 없으므로
+// 등록 대상 알림은 저장 직전 503에서 멈춘다(= 인증·검증을 모두 통과했다는 뜻).
+async function assertBankNotificationIntake() {
+  const path = "/api/bank-notifications/intake";
+  const receivedAt = "2026-11-03T13:20:00+07:00";
+  const card = "Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/154,800/SAMPLE FOOD MARKET,출금가능금액 450,000(VND)";
+  const bearer = { Authorization: `Bearer ${bankNotificationToken}`, "Content-Type": "application/json" };
+  let checks = 0;
+
+  async function check(name, init, status, expected) {
+    const response = await fetch(`${baseUrl}${init.path ?? path}`, { method: "POST", redirect: "manual", ...init });
+    const payload = await response.json();
+    assertStatus(response, status, name);
+    for (const [key, value] of Object.entries(expected)) {
+      if (payload?.[key] !== value) throw new Error(`${name}: expected ${key}=${JSON.stringify(value)}, received ${JSON.stringify(payload?.[key])}`);
+    }
+    if (response.headers.get("set-cookie")) throw new Error(`${name}: intake must not create a session`);
+    checks++;
+    console.log(`ok - ${name}`);
+  }
+
+  const body = (value) => JSON.stringify(value);
+  const tokenError = { error: "접수 토큰을 확인해 주세요." };
+
+  await check("intake rejects a missing token", { headers: { "Content-Type": "application/json" }, body: body({ text: card, receivedAt }) }, 401, tokenError);
+  await check("intake rejects a wrong token", { headers: { ...bearer, Authorization: `Bearer ${bankNotificationToken}x` }, body: body({ text: card, receivedAt }) }, 401, tokenError);
+  await check("intake rejects a non-Bearer token", { headers: { ...bearer, Authorization: bankNotificationToken }, body: body({ text: card, receivedAt }) }, 401, tokenError);
+  await check("intake does not accept an app session instead of the token", { headers: { "Content-Type": "application/json", Cookie: sessionCookie }, body: body({ text: card, receivedAt }) }, 401, tokenError);
+  await check("intake rejects malformed JSON", { headers: bearer, body: "{broken" }, 400, { error: "요청 형식을 확인해 주세요." });
+  await check("intake rejects a missing body text", { headers: bearer, body: body({ receivedAt }) }, 400, { error: "알림 본문을 확인해 주세요." });
+  await check("intake rejects a received time without time zone", { headers: bearer, body: body({ text: card, receivedAt: "2026-11-03T13:20:00" }) }, 400, { error: "수신 시각을 확인해 주세요." });
+  await check("intake rejects an oversized body text", { headers: bearer, body: body({ text: "가".repeat(1001), receivedAt }) }, 400, { error: "알림 본문이 너무 깁니다." });
+  await check("intake ignores card cancellations without storing", { headers: bearer, body: body({ text: "Debit승인취소 SAMPLE USER님(**01) 02-11-2026/12:26/31,000/.OP*Sample Ride,계좌잔액 350,000(VND)", receivedAt }) }, 200, { status: "ignored", kind: "card_cancellation" });
+  await check("intake ignores deposits without storing", { headers: bearer, body: body({ text: "계좌번호 **1234 입금 + VND 600,000. 사용 가능한 잔액. VND 800,000.", receivedAt }) }, 200, { status: "ignored", kind: "account_deposit" });
+  await check("intake reaches storage for a card approval without a session", { headers: bearer, body: body({ text: card, receivedAt }) }, 503, { error: "Supabase 환경변수가 설정되지 않았습니다." });
+  await check("intake reaches storage for an unparsed notification", { headers: bearer, body: body({ text: "알 수 없는 알림", receivedAt }) }, 503, { error: "Supabase 환경변수가 설정되지 않았습니다." });
+  await check("intake still blocks external browser origins", { headers: { ...bearer, Origin: "https://foreign.example" }, body: body({ text: card, receivedAt }) }, 403, { error: "같은 출처의 요청만 허용됩니다." });
+  await check("token exception is limited to intake POST", { method: "GET", headers: { Authorization: bearer.Authorization } }, 401, { error: "로그인이 필요합니다." });
+  await check("token does not open other bank notification APIs", { path: "/api/bank-notifications", headers: bearer, body: body({}) }, 401, { error: "로그인이 필요합니다." });
+
+  console.log(`bank notification intake checks passed: ${checks}`);
 }
 
 function assertStatus(response, expected, name) {
