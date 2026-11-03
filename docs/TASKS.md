@@ -827,3 +827,20 @@
 - 결과: 위 범위대로 작성. 저장 행은 Task 46 해석 결과를 그대로 쓰고, 해석 불가는 금액 없이 수신 날짜·원문만 저장한다.
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 63개, PWA 문법, build, 인증 설정(토큰 미설정 시 intake 503 추가), Origin 47개, intake 15개(새로 추가), route 25개.
 - 미실행: 실제 DB 저장·중복 접수(`23505` → `duplicate`)는 테스트 서버에 DB가 없어 확인하지 못했다(배포 후 운영 접수로 확인). Vercel·`.env.local`에 토큰 값 설정, 커밋·배포는 별도 확인 후 진행한다.
+- 토큰 설정(사용자 승인 후, 2026-11-03): 48자 무작위 토큰을 만들어 Vercel production `BANK_NOTIFICATION_TOKEN`(Sensitive)과 로컬 `.env.local`에 넣었다. 값은 출력하지 않았다.
+- 배포(`e39fccd` 앱, `8493233` docs): Quality CI run `41599492840` success, Vercel production `dpl_DtvHvixJH11JnBs8r7S1RNHmK3qu` Ready(GitHub 배포 상태로 SHA `8493233` 일치 확인), 운영 smoke 5개 통과(`/login` 200, `/` 307, `/api/transactions` 401, `/manifest.webmanifest` 200, `/sw.js` 200). 추가: 토큰 없이 intake POST 401(503이 아니므로 운영에 토큰이 설정됨), intake GET 401(로그인 필요).
+- 미실행: 토큰을 넣은 운영 접수(실제 DB 저장·중복 처리)는 운영 데이터를 쓰므로 하지 않았다. Task 50 단축어 설정 후 첫 실제 알림으로 확인한다.
+
+### Task 50: iOS 단축어 → 알림 접수 API 연결 안내 (2026-11-03)
+
+- 배경: Task 48 접수 API가 운영에 배포됐다. 기존 단축어 `rhojoon sol`은 SOL VN 알림 본문을 "알림 보기"로 띄우기만 한다. 실제 알림을 먼저 쌓아 운영 저장·중복 차단·해석을 실데이터로 확인하려고 Task 49(화면)보다 먼저 한다(사용자 결정).
+- 범위: 코드·DB·환경변수 변경 없음. 단축어 설정 안내만 한다.
+  - 필터: 본문에 `Debit` 또는 `계좌번호`가 있을 때만 전송한다(OTP·광고 등 다른 SOL VN 알림이 원문 그대로 DB에 저장되지 않게). 승인취소·입금은 서버가 `ignored`로 버린다.
+  - "URL의 콘텐츠 가져오기": POST `https://rhojoonviet.vercel.app/api/bank-notifications/intake`, 헤더 `Authorization: Bearer <토큰>`, JSON 본문 `text`(알림 본문), `receivedAt`(현재 날짜, ISO 8601·시간 포함).
+  - 토큰은 채팅·로그에 출력하지 않는다. 사용자가 `.env.local`에서 직접 옮긴다.
+  - 처음 며칠은 응답을 "알림 보기"로 띄워 결과(`pending`/`ignored`/`duplicate`/오류)를 확인한다.
+- 완료 기준: 첫 실제 결제 알림 후 `bank_notifications`를 읽기 전용으로 조회해 kind·amount_vnd·spent_date·memo가 알림과 맞는지 확인한다.
+- 결과(2026-11-03): 사용자가 `rhojoon sol` 자동화를 위 구성으로 바꿨다(트리거 SOL VN → If Any: Body contains `Debit`/`계좌번호` → Format Current Date(ISO 8601, 시간 포함) → Get Contents of URL(POST, Authorization 헤더, JSON `text`=Body, `receivedAt`=Formatted Date) → Show Notification(Contents of URL)). 처음에 Date Format이 Short로 되어 있어 ISO 8601로 고쳤다.
+- 검증: 실제 카드 결제(끝자리 60) 1건 후 운영 `bank_notifications`를 읽기 전용으로 조회. 1행 저장: kind `card_approval`, status `pending`, amount_vnd `22000`, spent_date `2026-11-03`, memo `Shopee`, received_at `2026-11-03 08:55:27+00`(베트남 15:55:27, 본문 시각 15:55와 일치). 단축어가 자동 실행되어 POST까지 보내는 것을 확인했다(이때 잠금 상태였는지는 기록하지 않았다).
+- 미실행: 계좌 출금 알림, 중복 접수(`duplicate`), 잠금 상태에서의 POST 전송, 승인취소·입금 `ignored`는 아직 실제 알림이 없어 확인하지 못했다. 트리거(거래 저장 → registered)는 Task 49에서 확인한다.
+- 추가 검증(2026-11-03): 같은 가맹점·같은 금액으로 다른 카드(끝자리 04) 결제 1건. 별도 행으로 저장됨(card_approval, pending, 22000, 2026-11-03, `Shopee`, received_at 09:00:01+00). 두 알림은 본문의 시각·출금가능금액이 달라 원문이 다르므로 중복으로 잘못 걸러지지 않았다. 같은 알림 재접수(`duplicate`)는 여전히 미확인.
