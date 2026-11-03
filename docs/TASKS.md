@@ -888,3 +888,12 @@
 - 결과: `lib/input/date-text.ts`(`formatDateTextInput`, `isCalendarDate`, `parseDateText`) 추가, `components/ui/date-input.tsx`를 `DateInput`(기기 판별) / `TouchDateInput` / `TypedDateInput`으로 다시 썼다. 기기 판별은 `matchMedia("(pointer: coarse)")`(서버 렌더는 마우스 모드). 터치 모드는 투명한 기본 날짜 칸(`opacity-0`, 위에 겹침)이 터치·포커스·`useDateFieldSkip`을 받고, 아래 읽기 전용 글자칸(같은 class, `tabIndex=-1`, `aria-hidden`)이 값을 보여준다. 포커스되면 글자칸 테두리가 강조색이 된다. 마우스 모드는 글자칸(`inputMode="numeric"`, 최대 10자)에 입력하고, 달력 버튼은 숨긴 기본 날짜 칸의 `showPicker()`를 연다(지원하지 않으면 글자칸에 포커스). 호출 5곳은 `onValueChange(nextDate)`로 바꿨다. Task 51의 겹친 글자(`span`)와 글자 투명 처리는 없앴다. 월 선택 칸은 그대로다.
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 69개(68 → 69, Task 51 테스트를 2개로 교체: 날짜 글자 변환·실제 날짜·범위 검사 / 두 모드 렌더 구조·터치 모드 기본 칸이 포커스와 건너뛰기를 받음·보이는 칸이 실제 글자칸·데스크톱 입력은 완성된 올바른 날짜만 반영·범위 밖 거부·칸을 벗어나면 미완성 글자 버림·선택기 반영·5곳 사용·월 선택 칸 유지), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 31개.
 - 미실행: 실제 브라우저 확인(이 환경에 헤드리스 브라우저가 없고, 설치는 의존성·다운로드 변경이라 하지 않았다). 데스크톱 Chrome에서 글자 입력·달력 버튼, iPhone에서 휠 열림·글꼴은 배포 후 확인이 필요하다. iPhone Safari·PWA 실기기 미검증.
+
+### Task 53: 날짜 칸 표시 변경 취소 (Task 51·52 원복, 2026-11-03)
+
+- 배경: 사용자가 날짜 표시 변경을 취소하기로 했다. 기기 언어가 English이면 `Nov 3, 2026`처럼 보이는 기본 날짜 칸(`<input type="date">`)으로 되돌린다.
+- 범위: Task 51(`09a8bdd`)·Task 52(`5abc943`)의 앱·테스트 변경만 되돌린다. 날짜 칸 5곳(소비 입력 시트, 수정 시트, 전기 입력·수정, 설정 탭 Excel 기간 시작·종료)과 `scripts/domain-smoke-test.cjs`를 `09a8bdd` 직전(`84714c5`의 부모 = Task 49 문서 커밋 `b1a9d57`) 상태로 복원하고, `components/ui/date-input.tsx`·`lib/input/date-text.ts`를 지운다. Task 49 기능(분류 대기)은 그대로다. TASKS의 Task 51·52 기록은 이력으로 남긴다.
+- 완료 기준: 앱 코드가 `b1a9d57`과 같다(`git diff b1a9d57 -- app components lib scripts types` 비어 있음). `npm run verify:isolated` 통과.
+- 결과: 날짜 칸 5곳이 다시 기본 `<input type="date">`를 직접 쓴다(표시 형식은 기기 언어·지역 설정을 따른다, 저장 값은 그대로 `YYYY-MM-DD`). `components/ui/date-input.tsx`·`lib/input/date-text.ts` 삭제, Task 51·52 도메인 테스트 제거. `git diff b1a9d57 -- app components lib scripts types`가 비어 있다.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 67개(69 → 67, Task 49 시점과 같음), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 31개.
+- 미실행: 실기기 화면 확인(코드가 Task 49 배포 시점과 같아 그때와 같은 화면으로 돌아간다). iPhone Safari·PWA 실기기 미검증.
