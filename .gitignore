@@ -44,3 +44,4 @@ next-env.d.ts
 # local QA evidence and handoff artifacts (never committed)
 /artifacts/
 /docs/NEXT_STEPS.md
+/HANDOVER.md
