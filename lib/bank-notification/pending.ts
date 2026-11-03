@@ -1,3 +1,6 @@
+import { isSpendingCategory } from "@/lib/bank-notification/memo-rules";
+import type { SpendingCategory } from "@/types/transactions";
+
 // 달력 탭 "분류 대기" 목록에 쓰는 알림 형태와 오류 코드 (Task 49).
 
 export type BankNotificationKind = "card_approval" | "account_withdrawal" | "unparsed";
@@ -9,6 +12,8 @@ export type PendingBankNotification = {
   amountVnd: string | null;
   spentDate: string;
   memo: string;
+  /** 메모 바꾸기 규칙이 정한 카테고리 (Task 56). null이면 입력 시트 기본값(식비). */
+  category: SpendingCategory | null;
   receivedAt: string;
   rawText: string;
 };
@@ -24,6 +29,7 @@ export type BankNotificationRow = {
   amount_vnd: string | number | null;
   spent_date: string;
   memo: string | null;
+  category?: string | null;
   received_at: string;
   raw_text: string;
 };
@@ -46,6 +52,7 @@ export function mapBankNotificationRow(row: BankNotificationRow): PendingBankNot
     amountVnd: row.amount_vnd === null ? null : row.amount_vnd.toString(),
     spentDate: row.spent_date,
     memo: row.memo ?? "",
+    category: isSpendingCategory(row.category) ? row.category : null,
     receivedAt: row.received_at,
     rawText: row.raw_text,
   };

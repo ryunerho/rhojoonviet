@@ -1,7 +1,8 @@
-import { MEMO_MAX_LENGTH } from "@/types/transactions";
+import { MEMO_MAX_LENGTH, SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
 // 알림 메모 바꾸기 규칙 (Task 54).
 // 카드 승인 알림의 가맹점 문구에 포함 문구가 있으면 지정한 메모로 바꾼다.
+// 규칙에 카테고리가 있으면 알림에 함께 저장해 입력 시트가 그 카테고리로 열린다 (Task 56).
 
 export const MEMO_RULE_KEYWORD_MAX_LENGTH = 100;
 export const MEMO_RULES_MAX_COUNT = 100;
@@ -10,6 +11,8 @@ export type BankMemoRule = {
   id: string;
   keyword: string;
   memo: string;
+  /** null이면 입력 시트 기본값(식비)을 쓴다. */
+  category: SpendingCategory | null;
 };
 
 export type BankMemoRulesResponse = {
@@ -21,6 +24,7 @@ export type BankMemoRuleRow = {
   id: string;
   keyword: string;
   memo: string;
+  category: string | null;
 };
 
 function normalizeText(value: string) {
@@ -32,10 +36,15 @@ function foldCase(value: string) {
 }
 
 export type MemoRuleInputResult =
-  | { ok: true; keyword: string; memo: string }
+  | { ok: true; keyword: string; memo: string; category: SpendingCategory | null }
   | { ok: false; error: string };
 
-export function validateMemoRuleInput(keyword: unknown, memo: unknown): MemoRuleInputResult {
+export function isSpendingCategory(value: unknown): value is SpendingCategory {
+  return typeof value === "string" && (SPENDING_CATEGORIES as readonly string[]).includes(value);
+}
+
+/** category를 보내지 않으면(undefined·null) 카테고리 지정 없음. 보냈다면 정해진 카테고리여야 한다. */
+export function validateMemoRuleInput(keyword: unknown, memo: unknown, category?: unknown): MemoRuleInputResult {
   if (typeof keyword !== "string" || typeof memo !== "string") {
     return { ok: false, error: "포함 문구와 메모를 확인해 주세요." };
   }
@@ -59,27 +68,47 @@ export function validateMemoRuleInput(keyword: unknown, memo: unknown): MemoRule
     return { ok: false, error: `메모는 ${MEMO_MAX_LENGTH}자까지 입력할 수 있습니다.` };
   }
 
-  return { ok: true, keyword: cleanKeyword, memo: cleanMemo };
+  if (category !== undefined && category !== null && !isSpendingCategory(category)) {
+    return { ok: false, error: "카테고리를 확인해 주세요." };
+  }
+
+  return { ok: true, keyword: cleanKeyword, memo: cleanMemo, category: category ?? null };
 }
 
+export type MemoRuleMatch = {
+  memo: string;
+  category: SpendingCategory | null;
+};
+
 /**
- * 가맹점 문구에 포함 문구가 있는 첫 규칙의 메모를 돌려준다(대소문자·공백 차이 무시).
- * rules는 만든 순서대로 넘긴다. 걸리는 규칙이 없으면 원래 문구를 그대로 돌려준다.
+ * 가맹점 문구에 포함 문구가 있는 첫 규칙의 메모·카테고리를 돌려준다(대소문자·공백 차이 무시).
+ * rules는 만든 순서대로 넘긴다. 걸리는 규칙이 없으면 원래 문구와 카테고리 없음(null)을 돌려준다.
  */
-export function applyMemoRules(merchant: string, rules: ReadonlyArray<Pick<BankMemoRule, "keyword" | "memo">>) {
+export function applyMemoRules(
+  merchant: string,
+  rules: ReadonlyArray<{ keyword: string; memo: string; category?: string | null }>,
+): MemoRuleMatch {
   const target = foldCase(merchant);
 
   for (const rule of rules) {
     const keyword = foldCase(rule.keyword);
 
     if (keyword && target.includes(keyword) && rule.memo) {
-      return rule.memo.slice(0, MEMO_MAX_LENGTH);
+      return {
+        memo: rule.memo.slice(0, MEMO_MAX_LENGTH),
+        category: isSpendingCategory(rule.category) ? rule.category : null,
+      };
     }
   }
 
-  return merchant;
+  return { memo: merchant, category: null };
 }
 
 export function mapBankMemoRuleRow(row: BankMemoRuleRow): BankMemoRule {
-  return { id: row.id, keyword: row.keyword, memo: row.memo };
+  return {
+    id: row.id,
+    keyword: row.keyword,
+    memo: row.memo,
+    category: isSpendingCategory(row.category) ? row.category : null,
+  };
 }

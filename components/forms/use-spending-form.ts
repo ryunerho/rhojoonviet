@@ -25,6 +25,8 @@ type UseSpendingFormOptions = {
   initialSpentDate?: string;
   initialAmount?: string;
   initialMemo?: string;
+  /** 처음 선택할 카테고리. 없으면 식비. */
+  initialCategory?: SpendingCategory;
   /** 설정 통화 대신 이 통화로 입력·저장한다(은행 알림은 VND). */
   fixedInputCurrency?: CurrencyCode;
   /** 분류 대기 알림에서 등록할 때. 온라인에서만 저장하고 오프라인 보관함에 넣지 않는다. */
@@ -53,6 +55,7 @@ export function useSpendingForm({
   initialSpentDate = today(),
   initialAmount = "",
   initialMemo = "",
+  initialCategory = "식비",
   fixedInputCurrency,
   bankNotificationId,
   onBankNotificationUnavailable,
@@ -68,7 +71,7 @@ export function useSpendingForm({
   const submitLockedRef = useRef(false);
   const priorCurrencyRef = useRef(selectedCurrency);
   const [amountInput, setAmountInput] = useState(() => sanitizeCurrencyAmount(initialAmount, selectedCurrency));
-  const [category, setCategory] = useState<SpendingCategory>("식비");
+  const [category, setCategory] = useState<SpendingCategory>(initialCategory);
   const [spentDate, setSpentDate] = useState(initialSpentDate);
   const [memo, setMemo] = useState(initialMemo);
   const [errors, setErrors] = useState<FormErrors>({});

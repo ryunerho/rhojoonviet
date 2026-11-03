@@ -78,6 +78,7 @@ export function CalendarQuickAddSheet({
       fixedInputCurrency: "VND" as const,
       initialAmount: bankNotification.amountVnd ?? "",
       initialMemo: bankNotification.memo,
+      ...(bankNotification.category ? { initialCategory: bankNotification.category } : {}),
       onBankNotificationUnavailable,
     } : {}),
     onQueued,

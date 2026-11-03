@@ -72,13 +72,14 @@ export async function POST(request: Request) {
     return respond({ error: "Supabase 환경변수가 설정되지 않았습니다." }, 503);
   }
 
-  // 카드 승인 알림만 가맹점 문구가 있다. 규칙을 못 읽으면 원래 문구로 저장한다(사용자가 대기 목록에서 고칠 수 있다).
+  // 카드 승인 알림만 가맹점 문구가 있다. 규칙을 못 읽으면 원래 문구·카테고리 없음으로 저장한다(사용자가 입력 시트에서 고칠 수 있다).
   let memo = result.status === "accepted" ? result.memo : "";
+  let category: string | null = null;
 
   if (result.status === "accepted" && result.kind === "card_approval" && memo) {
     const { data: rules, error: rulesError } = await supabase
       .from("bank_memo_rules")
-      .select("keyword, memo")
+      .select("keyword, memo, category")
       .is("user_id", null)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
@@ -87,13 +88,15 @@ export async function POST(request: Request) {
     if (rulesError) {
       console.error("메모 바꾸기 규칙을 읽지 못해 원래 가맹점 문구로 저장합니다.", rulesError);
     } else {
-      memo = applyMemoRules(memo, (rules ?? []) as Pick<BankMemoRuleRow, "keyword" | "memo">[]);
+      const match = applyMemoRules(memo, (rules ?? []) as Pick<BankMemoRuleRow, "keyword" | "memo" | "category">[]);
+      memo = match.memo;
+      category = match.category;
     }
   }
 
   const row = result.status === "accepted"
-    ? { kind: result.kind, amount_vnd: result.amountVnd, spent_date: result.spentOn, memo }
-    : { kind: "unparsed", amount_vnd: null, spent_date: toVietnamDate(body.receivedAt), memo: "" };
+    ? { kind: result.kind, amount_vnd: result.amountVnd, spent_date: result.spentOn, memo, category }
+    : { kind: "unparsed", amount_vnd: null, spent_date: toVietnamDate(body.receivedAt), memo: "", category: null };
 
   const { error } = await supabase.from("bank_notifications").insert({
     user_id: null,

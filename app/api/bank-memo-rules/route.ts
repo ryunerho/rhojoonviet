@@ -21,7 +21,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from("bank_memo_rules")
-    .select("id, keyword, memo")
+    .select("id, keyword, memo, category")
     .is("user_id", null)
     .order("created_at", { ascending: true })
     .order("id", { ascending: true })
@@ -38,13 +38,13 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const body = await readJsonObject<{ keyword: unknown; memo: unknown }>(request);
+  const body = await readJsonObject<{ keyword: unknown; memo: unknown; category?: unknown }>(request);
 
   if (!body) {
     return badRequest("요청 형식을 확인해 주세요.");
   }
 
-  const input = validateMemoRuleInput(body.keyword, body.memo);
+  const input = validateMemoRuleInput(body.keyword, body.memo, body.category);
 
   if (!input.ok) {
     return badRequest(input.error);
@@ -71,8 +71,8 @@ export async function POST(request: Request) {
 
   const { data, error } = await supabase
     .from("bank_memo_rules")
-    .insert({ user_id: null, keyword: input.keyword, memo: input.memo })
-    .select("id, keyword, memo")
+    .insert({ user_id: null, keyword: input.keyword, memo: input.memo, category: input.category })
+    .select("id, keyword, memo, category")
     .single();
 
   if (error?.code === UNIQUE_VIOLATION) {

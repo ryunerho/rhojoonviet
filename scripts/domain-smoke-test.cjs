@@ -2372,6 +2372,7 @@ test("pending bank notification list reads only pending rows and keeps amounts a
     ["unparsed", null, ""],
   ]);
   const ops = listed.calls[0].ops;
+  assert.ok(ops.some(([op, columns]) => op === "select" && /\bcategory\b/.test(columns)));
   assert.ok(ops.some(([op, column, value]) => op === "eq" && column === "status" && value === "pending"));
   assert.ok(ops.some(([op, column, value]) => op === "is" && column === "user_id" && value === null));
   assert.ok(ops.some(([op, column, options]) => op === "order" && column === "received_at" && options.ascending === true));
@@ -2402,18 +2403,25 @@ test("calendar opens bank notifications in the shared quick-add sheet as an onli
 test("memo rules replace a card merchant by the first matching keyword, ignoring case and spacing", () => {
   const { applyMemoRules, validateMemoRuleInput } = requireProject("lib/bank-notification/memo-rules.ts");
   const rules = [
-    { keyword: "shopee", memo: "쇼피" },
-    { keyword: "Shopee  Food", memo: "쇼피 음식" },
-    { keyword: "GRAB", memo: "그랩" },
+    { keyword: "shopee", memo: "쇼피", category: "생활" },
+    { keyword: "Shopee  Food", memo: "쇼피 음식", category: "식비" },
+    { keyword: "GRAB", memo: "그랩", category: null },
+    { keyword: "metro", memo: "메트로", category: "없는분류" },
   ];
-  assert.equal(applyMemoRules("Shopee", rules), "쇼피");
-  assert.equal(applyMemoRules("SHOPEEPAY*HCM", rules), "쇼피");
-  assert.equal(applyMemoRules("Shopee Food", rules), "쇼피", "the first created rule wins");
-  assert.equal(applyMemoRules("grab*ride", rules), "그랩");
-  assert.equal(applyMemoRules("METRO LINE", rules), "METRO LINE", "no match keeps the merchant text");
-  assert.equal(applyMemoRules("Shopee", []), "Shopee");
+  assert.deepEqual(applyMemoRules("Shopee", rules), { memo: "쇼피", category: "생활" });
+  assert.deepEqual(applyMemoRules("SHOPEEPAY*HCM", rules), { memo: "쇼피", category: "생활" });
+  assert.deepEqual(applyMemoRules("Shopee Food", rules), { memo: "쇼피", category: "생활" }, "the first created rule wins");
+  assert.deepEqual(applyMemoRules("grab*ride", rules), { memo: "그랩", category: null }, "a rule without a category keeps the sheet default");
+  assert.deepEqual(applyMemoRules("METRO LINE", rules), { memo: "메트로", category: null }, "an unknown stored category is ignored");
+  assert.deepEqual(applyMemoRules("LOTTE MART", rules), { memo: "LOTTE MART", category: null }, "no match keeps the merchant text");
+  assert.deepEqual(applyMemoRules("Shopee", []), { memo: "Shopee", category: null });
 
-  assert.deepEqual(validateMemoRuleInput("  shopee   pay ", " 쇼피 "), { ok: true, keyword: "shopee pay", memo: "쇼피" });
+  assert.deepEqual(validateMemoRuleInput("  shopee   pay ", " 쇼피 "), { ok: true, keyword: "shopee pay", memo: "쇼피", category: null });
+  assert.deepEqual(validateMemoRuleInput("shopee", "쇼피", "생활"), { ok: true, keyword: "shopee", memo: "쇼피", category: "생활" });
+  assert.deepEqual(validateMemoRuleInput("shopee", "쇼피", null), { ok: true, keyword: "shopee", memo: "쇼피", category: null });
+  for (const category of ["", "교통", 1, ["생활"]]) {
+    assert.equal(validateMemoRuleInput("shopee", "쇼피", category).ok, false, JSON.stringify(category));
+  }
   for (const [keyword, memo] of [["", "쇼피"], ["   ", "쇼피"], ["shopee", ""], ["shopee", "  "], [1, "쇼피"], ["shopee", null], ["a".repeat(101), "쇼피"], ["shopee", "가".repeat(201)]]) {
     assert.equal(validateMemoRuleInput(keyword, memo).ok, false, JSON.stringify([keyword, memo]));
   }
@@ -2441,7 +2449,7 @@ test("intake stores the rule memo for a matching card approval and keeps the raw
   const receivedAt = "2026-11-03T15:55:27+07:00";
 
   const replaced = await invokeWithSupabase([
-    { data: [{ keyword: "shopee", memo: "쇼피" }], error: null },
+    { data: [{ keyword: "shopee", memo: "쇼피", category: "생활" }], error: null },
     { data: null, error: null },
   ], () => postIntake({ text: card, receivedAt }));
   assert.equal(replaced.status, 201);
@@ -2450,6 +2458,8 @@ test("intake stores the rule memo for a matching card approval and keeps the raw
   const insert = replaced.calls[1].ops.find(([op]) => op === "insert")[1];
   assert.equal(replaced.calls[1].table, "bank_notifications");
   assert.equal(insert.memo, "쇼피");
+  assert.equal(insert.category, "생활", "the rule category is stored with the notification");
+  assert.ok(replaced.calls[0].ops.some(([op, columns]) => op === "select" && /category/.test(columns)));
   assert.equal(insert.raw_text, card);
   assert.equal(insert.amount_vnd, "22000");
 
@@ -2458,6 +2468,7 @@ test("intake stores the rule memo for a matching card approval and keeps the raw
     { data: null, error: null },
   ], () => postIntake({ text: card, receivedAt }));
   assert.equal(unmatched.calls[1].ops.find(([op]) => op === "insert")[1].memo, "Shopee");
+  assert.equal(unmatched.calls[1].ops.find(([op]) => op === "insert")[1].category, null, "no match leaves the category to the sheet default");
 
   const rulesFailed = await invokeWithSupabase([
     { data: null, error: { code: "42P01", message: "relation does not exist" } },
@@ -2465,6 +2476,7 @@ test("intake stores the rule memo for a matching card approval and keeps the raw
   ], () => postIntake({ text: card, receivedAt }));
   assert.equal(rulesFailed.status, 201, "a rule lookup failure must not lose the notification");
   assert.equal(rulesFailed.calls[1].ops.find(([op]) => op === "insert")[1].memo, "Shopee");
+  assert.equal(rulesFailed.calls[1].ops.find(([op]) => op === "insert")[1].category, null);
 
   const withdrawal = await invokeWithSupabase([{ data: null, error: null }], () => postIntake({
     text: "계좌번호 **1234 출금- VND 100,000. 사용 가능한 잔액. VND 200,000.",
@@ -2472,6 +2484,7 @@ test("intake stores the rule memo for a matching card approval and keeps the raw
   }));
   assert.equal(withdrawal.status, 201);
   assert.deepEqual(withdrawal.calls.map((call) => call.table), ["bank_notifications"], "withdrawals have no merchant, so rules are not read");
+  assert.equal(withdrawal.calls[0].ops.find(([op]) => op === "insert")[1].category, null);
 });
 
 test("memo rule API validates input, maps duplicates to 409 and deletes by id", async () => {
@@ -2484,17 +2497,31 @@ test("memo rule API validates input, maps duplicates to 409 and deletes by id", 
   }));
   const remove = (id) => DELETE(new Request(`http://localhost/api/bank-memo-rules/${id}`, { method: "DELETE" }), { params: Promise.resolve({ id }) });
 
-  const listed = await invokeWithSupabase([{ data: [{ id: BANK_ID, keyword: "shopee", memo: "쇼피" }], error: null }], () => GET());
+  const listed = await invokeWithSupabase([{ data: [
+    { id: BANK_ID, keyword: "shopee", memo: "쇼피", category: "생활" },
+    { id: CLIENT_TX_ID, keyword: "grab", memo: "그랩", category: null },
+  ], error: null }], () => GET());
   assert.equal(listed.status, 200);
-  assert.deepEqual(listed.payload.rules, [{ id: BANK_ID, keyword: "shopee", memo: "쇼피" }]);
+  assert.deepEqual(listed.payload.rules, [
+    { id: BANK_ID, keyword: "shopee", memo: "쇼피", category: "생활" },
+    { id: CLIENT_TX_ID, keyword: "grab", memo: "그랩", category: null },
+  ]);
   assert.ok(listed.calls[0].ops.some(([op, column]) => op === "order" && column === "created_at"));
 
   const created = await invokeWithSupabase([
     { count: 0, data: null, error: null },
-    { data: { id: BANK_ID, keyword: "shopee pay", memo: "쇼피" }, error: null },
-  ], () => post({ keyword: " shopee  pay ", memo: "쇼피 " }));
+    { data: { id: BANK_ID, keyword: "shopee pay", memo: "쇼피", category: "생활" }, error: null },
+  ], () => post({ keyword: " shopee  pay ", memo: "쇼피 ", category: "생활" }));
   assert.equal(created.status, 201);
-  assert.deepEqual(created.calls[1].ops.find(([op]) => op === "insert")[1], { user_id: null, keyword: "shopee pay", memo: "쇼피" });
+  assert.deepEqual(created.calls[1].ops.find(([op]) => op === "insert")[1], { user_id: null, keyword: "shopee pay", memo: "쇼피", category: "생활" });
+  assert.deepEqual(created.payload.rule, { id: BANK_ID, keyword: "shopee pay", memo: "쇼피", category: "생활" });
+
+  const withoutCategory = await invokeWithSupabase([
+    { count: 0, data: null, error: null },
+    { data: { id: BANK_ID, keyword: "grab", memo: "그랩", category: null }, error: null },
+  ], () => post({ keyword: "grab", memo: "그랩" }));
+  assert.equal(withoutCategory.status, 201);
+  assert.equal(withoutCategory.calls[1].ops.find(([op]) => op === "insert")[1].category, null);
 
   const duplicate = await invokeWithSupabase([
     { count: 1, data: null, error: null },
@@ -2506,7 +2533,7 @@ test("memo rule API validates input, maps duplicates to 409 and deletes by id", 
   assert.equal(full.status, 400);
   assert.equal(full.calls.length, 1);
 
-  for (const body of ["{broken", { keyword: "", memo: "쇼피" }, { keyword: "shopee", memo: "" }, { keyword: 1, memo: "쇼피" }]) {
+  for (const body of ["{broken", { keyword: "", memo: "쇼피" }, { keyword: "shopee", memo: "" }, { keyword: 1, memo: "쇼피" }, { keyword: "shopee", memo: "쇼피", category: "교통" }]) {
     const rejected = await invokeWithSupabase([], () => post(body));
     assert.equal(rejected.status, 400, JSON.stringify(body));
     assert.equal(rejected.calls.length, 0);
@@ -2530,6 +2557,24 @@ test("settings tab shows memo rules from an uncached request without touching /a
   assert.match(section, /fetch\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/);
   assert.doesNotMatch(section, /localStorage|persistent-cache|response-cache|\/api\/settings/);
   assert.match(section, /data-pull-refresh-draft=\{Boolean\(keyword \|\| memo\)\}/);
+  // 규칙마다 카테고리를 고른다. 기본 선택은 입력 시트 기본값과 같은 식비.
+  assert.match(section, /useState<SpendingCategory>\("식비"\)/);
+  assert.match(section, /<CategoryChips value=\{category\}/);
+  assert.match(section, /JSON\.stringify\(\{ keyword, memo, category \}\)/);
+});
+
+test("a pending notification with a rule category opens the quick-add sheet on that category", () => {
+  const sheet = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-quick-add-sheet.tsx"), "utf8");
+  const form = fs.readFileSync(path.join(rootDir, "components/forms/use-spending-form.ts"), "utf8");
+  assert.match(sheet, /\.\.\.\(bankNotification\.category \? \{ initialCategory: bankNotification\.category \} : \{\}\)/);
+  assert.match(form, /initialCategory = "식비"/);
+  assert.match(form, /useState<SpendingCategory>\(initialCategory\)/);
+
+  const { mapBankNotificationRow } = requireProject("lib/bank-notification/pending.ts");
+  const base = { id: BANK_ID, kind: "card_approval", amount_vnd: "22000", spent_date: "2026-11-03", memo: "쇼피", received_at: "2026-11-03T08:55:27+00:00", raw_text: "Debit정상승인 …" };
+  assert.equal(mapBankNotificationRow({ ...base, category: "생활" }).category, "생활");
+  assert.equal(mapBankNotificationRow({ ...base, category: null }).category, null);
+  assert.equal(mapBankNotificationRow({ ...base, category: "없는분류" }).category, null);
 });
 
 (async () => {

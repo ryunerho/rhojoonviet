@@ -22,7 +22,7 @@ export async function GET() {
 
   const { data, error } = await supabase
     .from("bank_notifications")
-    .select("id, kind, amount_vnd, spent_date, memo, received_at, raw_text")
+    .select("id, kind, amount_vnd, spent_date, memo, category, received_at, raw_text")
     .is("user_id", null)
     .eq("status", "pending")
     .order("received_at", { ascending: true })

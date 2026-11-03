@@ -4,15 +4,17 @@ import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import { ActionButton } from "@/components/ui/action-button";
+import { CategoryChips } from "@/components/ui/category-chips";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
 import {
   MEMO_RULE_KEYWORD_MAX_LENGTH,
   type BankMemoRule,
   type BankMemoRulesResponse,
 } from "@/lib/bank-notification/memo-rules";
-import { MEMO_MAX_LENGTH } from "@/types/transactions";
+import { MEMO_MAX_LENGTH, type SpendingCategory } from "@/types/transactions";
 
 // 설정 탭 "알림 메모 바꾸기" (Task 54). 목록은 캐시하지 않고 화면을 열 때마다 읽는다.
+// 규칙마다 카테고리를 고른다(Task 56). 기본 선택은 입력 시트 기본값과 같은 식비.
 
 type Status = { tone: StatusMessageTone; message: string } | null;
 
@@ -28,6 +30,7 @@ export function BankMemoRulesSection() {
   const [loading, setLoading] = useState(true);
   const [keyword, setKeyword] = useState("");
   const [memo, setMemo] = useState("");
+  const [category, setCategory] = useState<SpendingCategory>("식비");
   const [adding, setAdding] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>(null);
@@ -72,7 +75,7 @@ export function BankMemoRulesSection() {
       const response = await fetch("/api/bank-memo-rules", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keyword, memo }),
+        body: JSON.stringify({ keyword, memo, category }),
       });
 
       if (!response.ok) {
@@ -84,6 +87,7 @@ export function BankMemoRulesSection() {
       setRules((current) => [...current, payload.rule]);
       setKeyword("");
       setMemo("");
+      setCategory("식비");
       setStatus({ tone: "success", message: "규칙을 추가했습니다. 다음에 들어오는 알림부터 적용됩니다." });
     } catch {
       setStatus({ tone: "error", message: "규칙을 저장하지 못했습니다. 연결을 확인해 주세요." });
@@ -146,6 +150,7 @@ export function BankMemoRulesSection() {
             />
           </label>
         </div>
+        <CategoryChips value={category} disabled={adding || loading} onChange={setCategory} />
         <ActionButton type="submit" size="md" variant="dark" disabled={adding || loading}>
           <Plus className="h-4 w-4" />
           {adding ? "추가 중" : "규칙 추가"}
@@ -171,6 +176,13 @@ export function BankMemoRulesSection() {
                 <span className="mx-1.5 text-slate-400" aria-hidden="true">→</span>
                 <span className="sr-only">메모로 바꿈:</span>
                 <span className="font-semibold text-slate-950">{rule.memo}</span>
+                {rule.category && (
+                  <>
+                    <span className="mx-1.5 text-slate-400" aria-hidden="true">·</span>
+                    <span className="sr-only">카테고리:</span>
+                    <span className="font-medium text-[var(--accent-strong)]">{rule.category}</span>
+                  </>
+                )}
               </p>
               <button
                 type="button"
