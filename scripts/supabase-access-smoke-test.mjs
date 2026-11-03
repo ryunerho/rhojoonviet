@@ -77,6 +77,7 @@ const rpcCases = [
     args: {
       p_id: null,
       p_meter_value: null,
+      p_reading_date: null,
     },
   },
 ];
