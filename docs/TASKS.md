@@ -876,3 +876,15 @@
 - 결과: `components/ui/date-input.tsx`(`DateInput`, `formatDateInputDisplay`) 추가. 기본 `<input type="date">`는 그대로 두고 글자색만 투명(`color`, `-webkit-text-fill-color`)으로 했다. 같은 class를 받은 겹침 상자(`aria-hidden`, `pointer-events-none`, 테두리·배경 투명)가 값을 `yyyy-mm-dd`로, 빈 값은 회색 `yyyy-mm-dd`로, 비활성은 흐린 글자로 보여준다. 5곳을 `DateInput`으로 바꿨고 각 칸의 기존 class·속성(`min`/`max`, `aria-*`, `useDateFieldSkip`)은 그대로 넘긴다. 화면을 읽는 기능(VoiceOver)은 기본 칸 값을 읽는다.
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 68개(67 → 68, 새 테스트: 공용 칸 직접 실행으로 기본 칸 유지·글자 투명·값 변경 전달, 겹친 글자의 값·빈 값 안내·비활성·터치 통과·같은 상자 class, 5곳 사용·`type="date"` 직접 사용 없음·날짜 칸 건너뛰기 유지), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 31개.
 - 미실행: 실제 화면에서 겹친 글자 위치가 기본 칸과 정확히 맞는지는 헤드리스 렌더링 테스트가 없어 확인하지 못했다(iPhone Safari·PWA 실기기 미검증). 데스크톱 브라우저에서 키보드로 날짜 세그먼트를 직접 입력할 때는 입력 중인 세그먼트가 보이지 않고, 값이 완성되면 겹친 글자가 바뀐다.
+
+### Task 52: 날짜 칸을 실제 글자 입력칸으로 바꾸기 (Task 51 겹침 방식 교체, 2026-11-03)
+
+- 배경: Task 51 배포 후 사용자 확인. ① 겹친 글자가 어색하다: 휴대폰 화면에서는 `app/globals.css`가 입력칸 글자를 16px로 고정하는데, 겹친 글자는 입력칸이 아닌 일반 글자라 14px(`text-sm`)로 그려졌다. ② 데스크톱에서 키보드로 날짜를 입력할 수 없다(입력 중인 글자가 보이지 않음, 심각). 사용자가 형식을 직접 바꾸는 방법을 물었다. 기본 날짜 칸(`<input type="date">`)은 표시 형식을 정하는 속성이 없고 브라우저·기기 언어가 정한다. 그래서 보이는 칸을 실제 글자 입력칸으로 바꾼다. 월 선택 칸은 기기 설정 표시를 유지한다(사용자 결정).
+- 범위: `components/ui/date-input.tsx`를 다시 쓴다. `lib/input/date-text.ts`(숫자 입력 → `yyyy-mm-dd` 자동 하이픈, 실제 날짜·`min`/`max` 검사) 추가. 호출 5곳은 `onChange(event)` 대신 `onValueChange(value)`로 바꾼다. 저장 값·검증 기준은 그대로다.
+  - 보이는 칸은 항상 실제 `<input type="text">`라 다른 입력칸과 같은 글꼴·크기로 그려진다.
+  - 터치 기기(`pointer: coarse`, iPhone): 지금처럼 칸을 누르면 iOS 날짜 휠이 뜬다(보이는 글자칸 위에 투명한 기본 날짜 칸). 키보드 ∨·∧ 건너뛰기도 기본 날짜 칸에 그대로 붙는다.
+  - 마우스 기기(데스크톱): 글자칸에 숫자를 입력하면 `2026-11-03`처럼 하이픈이 자동으로 들어간다. 완성된 올바른 날짜만 반영하고, 칸을 벗어날 때 미완성이면 마지막 올바른 값으로 되돌린다. 오른쪽 달력 버튼으로 기본 선택기를 연다.
+- 완료 기준: `npm run verify:isolated` 통과. 도메인 테스트: 날짜 글자 변환·검사 함수, 두 모드의 렌더 구조(보이는 칸이 실제 입력칸, 터치 모드의 투명 날짜 칸, 데스크톱 모드의 입력 반영·되돌림), 5곳 사용.
+- 결과: `lib/input/date-text.ts`(`formatDateTextInput`, `isCalendarDate`, `parseDateText`) 추가, `components/ui/date-input.tsx`를 `DateInput`(기기 판별) / `TouchDateInput` / `TypedDateInput`으로 다시 썼다. 기기 판별은 `matchMedia("(pointer: coarse)")`(서버 렌더는 마우스 모드). 터치 모드는 투명한 기본 날짜 칸(`opacity-0`, 위에 겹침)이 터치·포커스·`useDateFieldSkip`을 받고, 아래 읽기 전용 글자칸(같은 class, `tabIndex=-1`, `aria-hidden`)이 값을 보여준다. 포커스되면 글자칸 테두리가 강조색이 된다. 마우스 모드는 글자칸(`inputMode="numeric"`, 최대 10자)에 입력하고, 달력 버튼은 숨긴 기본 날짜 칸의 `showPicker()`를 연다(지원하지 않으면 글자칸에 포커스). 호출 5곳은 `onValueChange(nextDate)`로 바꿨다. Task 51의 겹친 글자(`span`)와 글자 투명 처리는 없앴다. 월 선택 칸은 그대로다.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 69개(68 → 69, Task 51 테스트를 2개로 교체: 날짜 글자 변환·실제 날짜·범위 검사 / 두 모드 렌더 구조·터치 모드 기본 칸이 포커스와 건너뛰기를 받음·보이는 칸이 실제 글자칸·데스크톱 입력은 완성된 올바른 날짜만 반영·범위 밖 거부·칸을 벗어나면 미완성 글자 버림·선택기 반영·5곳 사용·월 선택 칸 유지), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 31개.
+- 미실행: 실제 브라우저 확인(이 환경에 헤드리스 브라우저가 없고, 설치는 의존성·다운로드 변경이라 하지 않았다). 데스크톱 Chrome에서 글자 입력·달력 버튼, iPhone에서 휠 열림·글꼴은 배포 후 확인이 필요하다. iPhone Safari·PWA 실기기 미검증.
