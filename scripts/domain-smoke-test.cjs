@@ -2690,6 +2690,30 @@ test("settings tab shows customize as one row with the rule count and edits rule
   }
 });
 
+test("every date input can shrink on iPhone so side-by-side date fields do not overlap", () => {
+  // iPhone Safari의 기본 날짜 칸은 appearance-none·min-w-0가 없으면 칸보다 넓어져 옆 칸과 겹친다(Task 62).
+  const files = [
+    "components/database/database-view.tsx",
+    "components/electric/electric-view.tsx",
+    "components/calendar/calendar-quick-add-sheet.tsx",
+    "components/transactions/transaction-edit-sheet.tsx",
+  ];
+  let count = 0;
+  for (const file of files) {
+    const source = fs.readFileSync(path.join(rootDir, file), "utf8");
+    for (const match of source.matchAll(/<input\s[^>]*?type="date"[\s\S]*?className="([^"]+)"/g)) {
+      count += 1;
+      assert.match(match[1], /(^|\s)appearance-none(\s|$)/, file);
+      assert.match(match[1], /(^|\s)w-full(\s|$)/, file);
+    }
+  }
+  assert.equal(count, 6, "all six date inputs are checked");
+  const view = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
+  assert.match(view, /<div className="grid grid-cols-\[minmax\(0,1fr\)_minmax\(0,1fr\)\] gap-3">\s*<label className="block min-w-0">\s*<span[^>]*>시작일<\/span>/);
+  assert.match(view, /<label className="block min-w-0">\s*<span[^>]*>종료일<\/span>/);
+  assert.equal((view.match(/type="date"[\s\S]*?className="h-11 w-full min-w-0 appearance-none /g) ?? []).length, 2);
+});
+
 test("a pending notification with a rule category opens the quick-add sheet on that category", () => {
   const sheet = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-quick-add-sheet.tsx"), "utf8");
   const form = fs.readFileSync(path.join(rootDir, "components/forms/use-spending-form.ts"), "utf8");

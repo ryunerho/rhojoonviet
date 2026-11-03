@@ -476,8 +476,8 @@ export function DatabaseView() {
         </div>
 
         {scope === "range" && (
-          <div className="grid grid-cols-2 gap-3">
-            <label>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
+            <label className="block min-w-0">
               <span className="mb-1 block text-xs font-semibold text-slate-500">시작일</span>
               <input
                 type="date"
@@ -488,10 +488,10 @@ export function DatabaseView() {
                   setFrom(event.target.value);
                   resetPreview();
                 }}
-                className="h-11 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+                className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
               />
             </label>
-            <label>
+            <label className="block min-w-0">
               <span className="mb-1 block text-xs font-semibold text-slate-500">종료일</span>
               <input
                 type="date"
@@ -502,7 +502,7 @@ export function DatabaseView() {
                   setTo(event.target.value);
                   resetPreview();
                 }}
-                className="h-11 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+                className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
               />
             </label>
           </div>
