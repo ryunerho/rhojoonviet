@@ -11,9 +11,16 @@ const OUTBOX_STORE = "transaction-outbox";
 
 type QueueInput = Omit<OfflineTransactionDraft, "queuedAt">;
 
+// 서버가 받지 않은 항목(400). 다시 보내도 같으므로 다음 항목 동기화를 막지 않고, 사용자가 확인한 뒤 지울 수 있게 알려 준다.
+export type RejectedOutboxTransaction = {
+  item: OfflineTransactionDraft;
+  reason: string;
+};
+
 export type OutboxSyncResult = {
   error: string | null;
   pending: number;
+  rejected: RejectedOutboxTransaction[];
   synced: number;
 };
 
@@ -59,12 +66,13 @@ export function syncPendingTransactions() {
 
 async function runSync(): Promise<OutboxSyncResult> {
   if (!isTransactionOutboxSupported()) {
-    return { error: "오프라인 저장소를 사용할 수 없습니다.", pending: 0, synced: 0 };
+    return { error: "오프라인 저장소를 사용할 수 없습니다.", pending: 0, rejected: [], synced: 0 };
   }
 
   const items = await getAllTransactions();
   let synced = 0;
   let error: string | null = null;
+  const rejected: RejectedOutboxTransaction[] = [];
 
   for (const item of items) {
     try {
@@ -74,6 +82,13 @@ async function runSync(): Promise<OutboxSyncResult> {
         body: JSON.stringify(item),
       });
       const contentType = response.headers.get("content-type") ?? "";
+
+      // 400은 이 항목 자체를 받을 수 없다는 뜻이다. 남겨 두고 다음 항목을 계속 보낸다.
+      if (response.status === 400 && !response.redirected && contentType.includes("application/json")) {
+        const payload = await response.json().catch(() => ({})) as { error?: string };
+        rejected.push({ item, reason: payload.error || "서버가 이 항목을 받지 않았습니다." });
+        continue;
+      }
 
       if (!response.ok || !contentType.includes("application/json")) {
         error = response.status === 401 || response.redirected
@@ -102,8 +117,14 @@ async function runSync(): Promise<OutboxSyncResult> {
   return {
     error,
     pending: await getPendingTransactionCount(),
+    rejected,
     synced,
   };
+}
+
+// 사용자가 내용을 확인하고 지우기로 한 대기 항목만 지운다.
+export async function discardPendingTransaction(clientTransactionId: string) {
+  await deleteTransaction(clientTransactionId);
 }
 
 async function getAllTransactions() {

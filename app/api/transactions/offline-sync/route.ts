@@ -62,7 +62,24 @@ export async function POST(request: Request) {
     return internalServerError("동기화에 필요한 환율을 조회하지 못했습니다.", error, 503);
   }
 
-  const converted = convertOfflineTransactionDraft(draft, quote.vndToKrw, quote.ratesToKrw, quote.status);
+  // 이 통화의 환율이 지금 없으면 나중에 다시 시도할 수 있게 503, 금액을 계산할 수 없으면(너무 작은 금액 등)
+  // 다시 보내도 같으므로 400으로 답한다. 기기는 400 항목만 건너뛰고 나머지를 계속 동기화한다.
+  if (!quote.ratesToKrw[draft.inputCurrency] || !quote.vndToKrw) {
+    return serviceUnavailable("이 통화의 환율을 지금 조회할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+  }
+
+  let converted;
+
+  try {
+    converted = convertOfflineTransactionDraft(draft, quote.vndToKrw, quote.ratesToKrw, quote.status);
+  } catch {
+    converted = null;
+  }
+
+  if (!converted || !isPositiveIntegerAmount(converted.amountVnd) || !isPositiveIntegerAmount(converted.amountKrw)) {
+    return badRequest("금액을 원화·동으로 환산할 수 없어 저장하지 못했습니다. 금액을 확인해 다시 입력해 주세요.");
+  }
+
   const { error } = await supabase.from("transactions").insert({
     id: draft.clientTransactionId,
     user_id: null,
@@ -93,4 +110,9 @@ export async function POST(request: Request) {
     clientTransactionId: draft.clientTransactionId,
     status: "saved",
   });
+}
+
+// DB의 amount_vnd·amount_krw는 0보다 큰 정수(numeric(18, 0))다.
+function isPositiveIntegerAmount(value: string) {
+  return /^[1-9]\d{0,17}$/.test(value);
 }

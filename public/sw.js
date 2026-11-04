@@ -183,6 +183,7 @@ function isStaticAsset(pathname) {
 async function syncOutbox() {
   const items = await getAllOutboxItems();
   let synced = 0;
+  let rejected = 0;
 
   for (const item of items) {
     const response = await fetch("/api/transactions/offline-sync", {
@@ -191,6 +192,12 @@ async function syncOutbox() {
       body: JSON.stringify(item),
     });
     const contentType = response.headers.get("content-type") || "";
+
+    // 400은 이 항목 자체를 받을 수 없다는 뜻이다. 남겨 두고(화면에서 사유를 보여 준다) 다음 항목을 계속 보낸다.
+    if (response.status === 400 && !response.redirected && contentType.includes("application/json")) {
+      rejected += 1;
+      continue;
+    }
 
     if (!response.ok || !contentType.includes("application/json")) {
       throw new Error(`Offline sync failed with status ${response.status}`);
@@ -211,6 +218,11 @@ async function syncOutbox() {
 
   if (synced > 0) {
     await broadcast({ type: "TRANSACTIONS_SYNCED", synced });
+  }
+
+  if (rejected > 0) {
+    // 화면이 다시 동기화해 받지 않은 사유를 표시하게 한다. 같은 항목을 반복 재시도하지 않도록 오류로 끝내지 않는다.
+    await broadcast({ type: "OUTBOX_REJECTED", rejected });
   }
 }
 

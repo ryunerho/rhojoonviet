@@ -12,10 +12,12 @@ import {
 } from "react";
 
 import {
+  discardPendingTransaction,
   enqueueTransaction,
   getPendingTransactionCount,
   isTransactionOutboxSupported,
   syncPendingTransactions,
+  type RejectedOutboxTransaction,
 } from "@/lib/pwa/transaction-outbox";
 import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 import type { OfflineTransactionDraft } from "@/types/transactions";
@@ -33,11 +35,15 @@ type BeforeInstallPromptEvent = Event & {
 type QueueInput = Omit<OfflineTransactionDraft, "queuedAt">;
 
 type PwaContextValue = {
+  // 사용자가 내용을 확인하고 지우기로 한 저장 불가 항목을 대기열에서 지운다.
+  discardRejectedTransaction: (clientTransactionId: string) => Promise<void>;
   error: string | null;
   isOnline: boolean;
   outboxSupported: boolean;
   pendingCount: number;
   queueTransaction: (input: QueueInput) => Promise<void>;
+  // 서버가 받지 않아(400) 기기에 남아 있는 항목. 다른 항목의 동기화는 막지 않는다.
+  rejectedTransactions: RejectedOutboxTransaction[];
   retryPending: () => Promise<void>;
   syncing: boolean;
 };
@@ -50,6 +56,7 @@ export function PwaProvider({ children }: { children: ReactNode }) {
   const [pendingCount, setPendingCount] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rejectedTransactions, setRejectedTransactions] = useState<RejectedOutboxTransaction[]>([]);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
   const syncingRef = useRef(false);
@@ -73,6 +80,7 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       const result = await syncPendingTransactions();
       setPendingCount(result.pending);
       setError(result.error);
+      setRejectedTransactions(result.rejected);
 
       if (result.synced > 0) {
         invalidateMonthlyTransactionsCache();
@@ -84,6 +92,16 @@ export function PwaProvider({ children }: { children: ReactNode }) {
     } finally {
       syncingRef.current = false;
       setSyncing(false);
+    }
+  }, [refreshPendingCount]);
+
+  const discardRejectedTransaction = useCallback(async (clientTransactionId: string) => {
+    try {
+      await discardPendingTransaction(clientTransactionId);
+      setRejectedTransactions((current) => current.filter((entry) => entry.item.clientTransactionId !== clientTransactionId));
+      await refreshPendingCount();
+    } catch {
+      setError("대기 항목을 지우지 못했습니다. 다시 시도해 주세요.");
     }
   }, [refreshPendingCount]);
 
@@ -172,6 +190,11 @@ export function PwaProvider({ children }: { children: ReactNode }) {
         });
       }
 
+      if (event.data?.type === "OUTBOX_REJECTED") {
+        // 서비스 워커가 받지 않은 항목을 만났다. 화면에서 다시 동기화해 사유를 받아 표시한다.
+        void retryPending();
+      }
+
       if (event.data?.type === "TRANSACTIONS_SYNCED") {
         invalidateMonthlyTransactionsCache();
         void refreshPendingCount().catch(() => {
@@ -203,7 +226,7 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       navigator.serviceWorker.removeEventListener("controllerchange", handleControllerChange);
       navigator.serviceWorker.removeEventListener("message", handleMessage);
     };
-  }, [refreshPendingCount]);
+  }, [refreshPendingCount, retryPending]);
 
   useEffect(() => {
     const standalone = window.matchMedia("(display-mode: standalone)").matches
@@ -242,14 +265,16 @@ export function PwaProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<PwaContextValue>(() => ({
+    discardRejectedTransaction,
     error,
     isOnline,
     outboxSupported,
     pendingCount,
     queueTransaction,
+    rejectedTransactions,
     retryPending,
     syncing,
-  }), [error, isOnline, outboxSupported, pendingCount, queueTransaction, retryPending, syncing]);
+  }), [discardRejectedTransaction, error, isOnline, outboxSupported, pendingCount, queueTransaction, rejectedTransactions, retryPending, syncing]);
 
   async function handleInstall() {
     if (!installPrompt) {

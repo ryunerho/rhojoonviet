@@ -10,6 +10,11 @@ export function getCurrentMonthValue() {
   return toMonthValue(now.getFullYear(), now.getMonth() + 1);
 }
 
+/** 기기 시간대 기준 오늘 날짜("YYYY-MM-DD"). */
+export function getTodayDateValue(now = new Date()) {
+  return toDateValue(now);
+}
+
 export function toMonthValue(year: number, month: number) {
   return `${year}-${`${month}`.padStart(2, "0")}`;
 }
@@ -67,7 +72,8 @@ export function isMonthValue(monthValue: string) {
   return year >= 1900 && month >= 1 && month <= 12;
 }
 
-export function buildCalendarDays(monthValue: string) {
+// today: "오늘" 표시 기준. 앱이 자정을 넘겨 다시 열릴 때 갱신할 수 있게 받는다.
+export function buildCalendarDays(monthValue: string, today = getTodayDateValue()) {
   const [year, month] = parseMonthValue(monthValue);
   const firstDay = new Date(year, month - 1, 1);
   const lastDay = new Date(year, month, 0);
@@ -85,7 +91,7 @@ export function buildCalendarDays(monthValue: string) {
       date: toDateValue(current),
       dayNumber: current.getDate(),
       isCurrentMonth: current.getMonth() === month - 1,
-      isToday: toDateValue(current) === toDateValue(new Date()),
+      isToday: toDateValue(current) === today,
     };
   });
 }

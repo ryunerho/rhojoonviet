@@ -13,7 +13,7 @@ import { useMonthlyTransactions } from "@/components/transactions/use-monthly-tr
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage } from "@/components/ui/status-message";
-import { addMonths, buildCalendarDays, formatDateLabel, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
+import { addMonths, buildCalendarDays, formatDateLabel, getCurrentMonthValue, getMonthLabel, getTodayDateValue, isMonthValue } from "@/lib/calendar/date";
 import {
   hasCalendarTouchMoved,
   isCalendarDoubleTap,
@@ -44,6 +44,8 @@ const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const QUICK_ADD_OPEN_DELAY_MS = 250;
 // 분류 대기가 많아도 달력을 너무 밀어내지 않게 처음에는 이만큼만 보여준다.
 const BANK_NOTIFICATION_PREVIEW_COUNT = 3;
+// 앱이 이보다 오래 가려져 있다가 다시 보이면 이번 달 내역을 다시 불러온다.
+const RESUME_RELOAD_AFTER_MS = 60_000;
 const DAILY_AMOUNT_TONE_CLASSES: Record<DailyAmountTone, string> = {
   neutral: "text-slate-400",
   low: "bg-emerald-50 text-emerald-600",
@@ -62,11 +64,13 @@ type ActiveTouchGesture = {
 export function CalendarView() {
   const { selectedCurrency, selectedCurrencyVersion, ratesToKrw } = useAppSettings();
   const [month, setMonth] = useState(getCurrentMonthValue);
+  // 설치형 앱은 자정을 넘겨 백그라운드에 남을 수 있어 "오늘"을 상태로 두고 다시 보일 때 갱신한다.
+  const [today, setToday] = useState(() => getTodayDateValue());
   const [currencySelection, setCurrencySelection] = useState<{ version: number; currency: CurrencyCode } | null>(null);
   const currency = currencySelection?.version === selectedCurrencyVersion
     ? currencySelection.currency
     : selectedCurrency;
-  const [selectedDate, setSelectedDate] = useState<string | null>(getTodayDateValue);
+  const [selectedDate, setSelectedDate] = useState<string | null>(() => getTodayDateValue());
   const [editMessage, setEditMessage] = useState("");
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
   const [quickAddAutoFocus, setQuickAddAutoFocus] = useState(true);
@@ -108,7 +112,7 @@ export function CalendarView() {
   const message = query.error || editMessage;
   const { loading, supabaseConfigured, transactions } = query;
 
-  const days = useMemo(() => buildCalendarDays(month), [month]);
+  const days = useMemo(() => buildCalendarDays(month, today), [month, today]);
   const byDate = useMemo(() => groupTransactionsByDate(transactions), [transactions]);
   const selectedTransactions = selectedDate ? byDate[selectedDate] ?? [] : [];
   const monthTotal = sumTransactions(transactions, currency, ratesToKrw);
@@ -116,6 +120,36 @@ export function CalendarView() {
       () => buildDailyColorAverageBasis(byDate, currency, ratesToKrw),
     [byDate, currency, ratesToKrw],
   );
+
+  const { reload: reloadMonth } = query;
+  useEffect(() => {
+    let hiddenAt = document.visibilityState === "hidden" ? Date.now() : 0;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
+
+      const hiddenFor = hiddenAt ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
+      const nextToday = getTodayDateValue();
+
+      if (nextToday !== today) {
+        setToday(nextToday);
+        // 보고 있던 달이 "이번 달"이었으면 새 이번 달로, 선택이 "오늘"이었으면 새 오늘로 옮긴다.
+        if (selectedDate === today) setSelectedDate(nextToday);
+        if (month === today.slice(0, 7) && nextToday.slice(0, 7) !== month) {
+          setMonth(nextToday.slice(0, 7));
+          return; // 달이 바뀌면 새 달을 자동으로 불러온다.
+        }
+      }
+
+      if (hiddenFor >= RESUME_RELOAD_AFTER_MS) void reloadMonth();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [month, reloadMonth, selectedDate, today]);
 
   useEffect(() => () => {
     if (longPressTimeoutRef.current) {
@@ -352,6 +386,8 @@ export function CalendarView() {
               type="month"
               value={month}
               onChange={(event) => {
+                // 날짜 선택 창의 "지우기" 등으로 칸이 비면 값이 ""가 된다. 그때는 보던 달을 그대로 둔다.
+                if (!isMonthValue(event.target.value)) return;
                 setSelectedDate(null);
                 setMonth(event.target.value);
               }}
@@ -692,15 +728,6 @@ export function CalendarView() {
 
 function formatFullAmount(value: string, currency: CurrencyCode) {
   return formatCurrencyAmount(value, currency);
-}
-
-function getTodayDateValue() {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
 }
 
 function getDayCellBackgroundClass(isCurrentMonth: boolean, isWeekendColumn: boolean, isToday: boolean) {

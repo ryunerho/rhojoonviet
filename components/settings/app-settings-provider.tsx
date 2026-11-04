@@ -30,11 +30,16 @@ type AppSettingsValue = {
   updateSelectedCurrency: (currency: CurrencyCode) => Promise<void>;
   // 최신 환율을 다시 받아온다. 최신 환율을 받았으면 true, 직전 환율로 대신 응답했거나 실패하면 false.
   refreshRates: () => Promise<boolean>;
+  // 마지막으로 환율을 받은 지 RATE_REFRESH_AFTER_MS가 지났을 때만 다시 받는다(입력 시트를 열 때 사용).
+  refreshRatesIfOld: () => void;
 };
 
 const AppSettingsContext = createContext<AppSettingsValue | null>(null);
 const EXCLUDED_CURRENCIES = new Set(["KPW"]);
 const LOCAL_QA_CURRENCY_KEY = "rhojoonviet.local-qa.selected-currency.v1";
+// 앱이 백그라운드에 오래 남아 있다가 다시 열려도 옛 환율로 저장하지 않게, 이보다 오래된 환율은 다시 받는다.
+// 실측 환율 변동은 하루 약 0.4%라 1분 안의 차이는 무시할 수 있고, 잠깐 다른 앱을 보고 돌아올 때마다 조회하지 않게 한다.
+export const RATE_REFRESH_AFTER_MS = 60_000;
 
 export function AppSettingsProvider({ children }: { children: ReactNode }) {
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>("VND");
@@ -47,6 +52,8 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   const [refreshingRates, setRefreshingRates] = useState(false);
   const [settingsError, setSettingsError] = useState("");
   const refreshRequestRef = useRef<Promise<boolean> | null>(null);
+  // 마지막으로 /api/settings에서 환율을 받은 시각. 0이면 아직 받지 못했다.
+  const ratesReceivedAtRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -63,6 +70,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
             : "VND";
         setSelectedCurrency(selected);
         setRatesToKrw(rates);
+        ratesReceivedAtRef.current = Date.now();
         setRateStatus(payload.status ?? "이상");
         setLocalQaMode(isLocalQaMode);
         setQaRatesSnapshot(false);
@@ -94,6 +102,7 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     const request = fetchSettingsPayload()
       .then((payload) => {
         setRatesToKrw(toRatesToKrw(payload));
+        ratesReceivedAtRef.current = Date.now();
         setRateStatus(payload.status ?? "이상");
         setSettingsError("");
         // 외부 API 실패·지연으로 직전 환율을 받은 경우는 "갱신 완료"가 아니다.
@@ -107,6 +116,22 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     refreshRequestRef.current = request;
     return request;
   }, []);
+
+  const refreshRatesIfOld = useCallback(() => {
+    // 첫 조회가 끝나기 전(0)에는 첫 조회 결과를 기다린다.
+    if (ratesReceivedAtRef.current === 0) return;
+    if (Date.now() - ratesReceivedAtRef.current < RATE_REFRESH_AFTER_MS) return;
+    void refreshRates();
+  }, [refreshRates]);
+
+  // 설치형 앱은 며칠씩 백그라운드에 남아 있다. 다시 보일 때 오래된 환율이면 새로 받는다.
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") refreshRatesIfOld();
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [refreshRatesIfOld]);
 
   const currencyOptions = useMemo(() => {
     const ko = new Intl.DisplayNames(["ko"], { type: "currency" });
@@ -159,7 +184,8 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     settingsError,
     updateSelectedCurrency,
     refreshRates,
-  }), [currencyOptions, loadingSettings, localQaMode, qaRatesSnapshot, rateStatus, ratesToKrw, refreshingRates, refreshRates, selectedCurrency, selectedCurrencyVersion, settingsError, updateSelectedCurrency]);
+    refreshRatesIfOld,
+  }), [currencyOptions, loadingSettings, localQaMode, qaRatesSnapshot, rateStatus, ratesToKrw, refreshingRates, refreshRates, refreshRatesIfOld, selectedCurrency, selectedCurrencyVersion, settingsError, updateSelectedCurrency]);
 
   return <AppSettingsContext.Provider value={value}>{children}</AppSettingsContext.Provider>;
 }

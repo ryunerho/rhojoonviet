@@ -2881,6 +2881,181 @@ test("Task 65: clearing the memo search drops results and Enter saves the electr
   assert.equal((rateForm[1].match(/type="submit"/g) ?? []).length, 1);
 });
 
+test("Task 67: stale rates refresh on resume and sheet open, and saving waits for the new rate", () => {
+  const provider = fs.readFileSync(path.join(rootDir, "components/settings/app-settings-provider.tsx"), "utf8");
+  assert.match(provider, /export const RATE_REFRESH_AFTER_MS = 60_000;/);
+  const ifOld = provider.match(/const refreshRatesIfOld = useCallback\(\(\) => \{([\s\S]*?)\n  \}, \[refreshRates\]\);/);
+  assert.ok(ifOld, "refreshRatesIfOld exists");
+  assert.match(ifOld[1], /if \(ratesReceivedAtRef\.current === 0\) return;/, "waits for the first load");
+  assert.match(ifOld[1], /Date\.now\(\) - ratesReceivedAtRef\.current < RATE_REFRESH_AFTER_MS\) return;/);
+  assert.match(ifOld[1], /void refreshRates\(\);/);
+  assert.match(provider, /document\.visibilityState === "visible"\) refreshRatesIfOld\(\);/, "refreshes when the app becomes visible again");
+  assert.match(provider, /document\.removeEventListener\("visibilitychange", handleVisibilityChange\)/);
+  assert.equal((provider.match(/ratesReceivedAtRef\.current = Date\.now\(\);/g) ?? []).length, 2, "both the first load and refreshes stamp the time");
+
+  const form = fs.readFileSync(path.join(rootDir, "components/forms/use-spending-form.ts"), "utf8");
+  assert.match(form, /const ratePending = loadingSettings \|\| refreshingRates;/);
+  assert.match(form, /useEffect\(\(\) => \{\s*refreshRatesIfOld\(\);\s*\}, \[refreshRatesIfOld\]\);/, "opening the sheet refreshes old rates");
+  assert.match(form, /isOnline \? !ratePending && Boolean\(quote && inputToKrw && amountKrw\)/, "online save is disabled while rates refresh");
+  assert.match(form, /if \(ratePending\) \{\s*submitLockedRef\.current = false;\s*setSaveState\(\{ type: "error", message: "최신 환율을 확인하는 중입니다\./, "Enter submit is also blocked");
+  // 오프라인 저장은 환율을 쓰지 않으므로 막지 않는다: 오프라인 분기가 ratePending 검사보다 앞에 있어야 한다.
+  assert.ok(form.indexOf("await saveToOutbox();\n      } catch") < form.indexOf("if (ratePending) {"));
+  assert.match(form, /\n    ratePending,\n/);
+});
+
+test("Task 67: emptied month inputs keep the current month", () => {
+  for (const file of ["components/calendar/calendar-view.tsx", "components/analytics/analytics-view.tsx"]) {
+    const source = fs.readFileSync(path.join(rootDir, file), "utf8");
+    const monthInput = source.match(/type="month"[\s\S]*?onChange=\{\(event\) => \{([\s\S]*?)\n              \}\}/);
+    assert.ok(monthInput, `${file} month input`);
+    assert.match(monthInput[1], /isMonthValue\(event\.target\.value\)/, `${file} checks the value`);
+    assert.ok(monthInput[1].indexOf("isMonthValue") < monthInput[1].indexOf("setMonth("), `${file} checks before setting`);
+  }
+  const { isMonthValue } = requireProject("lib/calendar/date.ts");
+  assert.equal(isMonthValue(""), false);
+  assert.equal(isMonthValue("2026-11"), true);
+});
+
+test("Task 67: the calendar refreshes today and the month after resuming", () => {
+  const { buildCalendarDays, getTodayDateValue } = requireProject("lib/calendar/date.ts");
+  assert.equal(getTodayDateValue(new Date(2026, 10, 4, 23, 59)), "2026-11-04");
+  const days = buildCalendarDays("2026-11", "2026-11-05");
+  assert.deepEqual(days.filter((day) => day.isToday).map((day) => day.date), ["2026-11-05"]);
+  assert.equal(buildCalendarDays("2026-10", "2026-11-05").filter((day) => day.isToday && day.isCurrentMonth).length, 0);
+
+  const view = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-view.tsx"), "utf8");
+  assert.match(view, /const days = useMemo\(\(\) => buildCalendarDays\(month, today\), \[month, today\]\);/);
+  const resume = view.match(/const handleVisibilityChange = \(\) => \{([\s\S]*?)\n    \};/);
+  assert.ok(resume, "visibility handler");
+  assert.match(resume[1], /if \(nextToday !== today\) \{\s*setToday\(nextToday\);/);
+  assert.match(resume[1], /if \(selectedDate === today\) setSelectedDate\(nextToday\);/);
+  assert.match(resume[1], /if \(month === today\.slice\(0, 7\) && nextToday\.slice\(0, 7\) !== month\) \{\s*setMonth\(nextToday\.slice\(0, 7\)\);/);
+  assert.match(resume[1], /if \(hiddenFor >= RESUME_RELOAD_AFTER_MS\) void reloadMonth\(\);/);
+  assert.match(view, /const RESUME_RELOAD_AFTER_MS = 60_000;/);
+});
+
+test("Task 67: offline sync answers 503 for a missing rate and 400 for an amount it cannot convert", async () => {
+  const fxModule = requireProject("lib/fx/server-exchange-rate.ts");
+  const original = fxModule.getCurrentExchangeRates;
+  const { POST } = requireProject("app/api/transactions/offline-sync/route.ts");
+  const draft = (extra = {}) => ({
+    clientTransactionId: "2e5c5470-a194-4a70-98cf-9a38d253c2c3",
+    spentDate: "2026-11-04",
+    category: "식비",
+    inputCurrency: "VND",
+    inputAmount: "100000",
+    memo: null,
+    queuedAt: "2026-11-04T10:00:00.000Z",
+    ...extra,
+  });
+  const sync = (body) => POST(new Request("http://localhost/api/transactions/offline-sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }));
+  try {
+    fxModule.getCurrentExchangeRates = async () => ({ vndToKrw: "0.055", ratesToKrw: { VND: "0.055", KRW: "1" }, status: "정상" });
+    const missing = await invokeWithSupabase([{ data: null, error: null }], () => sync(draft({ inputCurrency: "USD", inputAmount: "10" })));
+    assert.equal(missing.status, 503);
+    assert.equal(missing.calls.some((call) => call.ops.some(([op]) => op === "insert")), false);
+
+    const tiny = await invokeWithSupabase([{ data: null, error: null }], () => sync(draft({ inputAmount: "1" })));
+    assert.equal(tiny.status, 400, "1 VND rounds to 0 KRW and cannot be stored");
+    assert.match(tiny.payload.error, /환산할 수 없어/);
+    assert.equal(tiny.calls.some((call) => call.ops.some(([op]) => op === "insert")), false);
+
+    const saved = await invokeWithSupabase([{ data: null, error: null }, { data: null, error: null }], () => sync(draft()));
+    assert.equal(saved.status, 201);
+    const insert = saved.calls[1].ops.find(([op]) => op === "insert")[1];
+    assert.equal(insert.amount_vnd, "100000");
+    assert.equal(insert.amount_krw, "5500");
+  } finally {
+    fxModule.getCurrentExchangeRates = original;
+  }
+});
+
+test("Task 67: a rejected offline item does not block the items after it", async () => {
+  const source = fs.readFileSync(path.join(rootDir, "public/sw.js"), "utf8");
+  const listeners = new Map();
+  const messages = [];
+  const store = new Map([
+    ["a", { clientTransactionId: "a", queuedAt: "2026-11-04T01:00:00.000Z" }],
+    ["b", { clientTransactionId: "b", queuedAt: "2026-11-04T02:00:00.000Z" }],
+    ["c", { clientTransactionId: "c", queuedAt: "2026-11-04T03:00:00.000Z" }],
+  ]);
+  const fakeIndexedDb = {
+    open() {
+      const request = {};
+      setTimeout(() => {
+        request.result = {
+          close() {},
+          transaction() {
+            const transaction = {
+              objectStore: () => ({
+                getAll: () => respond(transaction, () => [...store.values()]),
+                delete: (key) => respond(transaction, () => { store.delete(key); }),
+              }),
+            };
+            return transaction;
+          },
+        };
+        request.onsuccess();
+      });
+      return request;
+    },
+  };
+  function respond(transaction, compute) {
+    const request = {};
+    setTimeout(() => {
+      request.result = compute();
+      request.onsuccess?.();
+      transaction.oncomplete?.();
+    });
+    return request;
+  }
+  const posted = [];
+  vm.runInNewContext(source, {
+    Request,
+    Response,
+    URL,
+    caches: {},
+    fetch: async (_url, options) => {
+      const item = JSON.parse(options.body);
+      posted.push(item.clientTransactionId);
+      if (item.clientTransactionId === "a") {
+        return Response.json({ error: "금액을 원화·동으로 환산할 수 없어 저장하지 못했습니다." }, { status: 400 });
+      }
+      return Response.json({ clientTransactionId: item.clientTransactionId, status: "saved" }, { status: 201 });
+    },
+    indexedDB: fakeIndexedDb,
+    self: {
+      addEventListener: (type, listener) => listeners.set(type, listener),
+      clients: { matchAll: async () => [{ postMessage: (message) => messages.push(message) }] },
+      location: { origin: "https://example.test" },
+    },
+  });
+
+  let done;
+  listeners.get("sync")({ tag: "rhojoonviet-sync-transactions", waitUntil: (promise) => { done = promise; } });
+  await done;
+  assert.deepEqual(posted, ["a", "b", "c"]);
+  assert.deepEqual([...store.keys()], ["a"], "the rejected item stays for the user to review");
+  assert.ok(messages.some((message) => message.type === "TRANSACTIONS_SYNCED" && message.synced === 2));
+  assert.ok(messages.some((message) => message.type === "OUTBOX_REJECTED" && message.rejected === 1));
+
+  const outbox = fs.readFileSync(path.join(rootDir, "lib/pwa/transaction-outbox.ts"), "utf8");
+  assert.match(outbox, /if \(response\.status === 400 && !response\.redirected && contentType\.includes\("application\/json"\)\) \{[\s\S]*?rejected\.push\(\{ item, reason:[\s\S]*?continue;\s*\}/);
+  assert.match(outbox, /export async function discardPendingTransaction\(clientTransactionId: string\)/);
+
+  const provider = fs.readFileSync(path.join(rootDir, "components/pwa/pwa-provider.tsx"), "utf8");
+  assert.match(provider, /setRejectedTransactions\(result\.rejected\);/);
+  assert.match(provider, /event\.data\?\.type === "OUTBOX_REJECTED"\) \{[\s\S]*?void retryPending\(\);/);
+
+  const banner = fs.readFileSync(path.join(rootDir, "components/pwa/pwa-status-banner.tsx"), "utf8");
+  assert.match(banner, /window\.confirm\([\s\S]*?\)\) \{\s*void discardRejectedTransaction\(entry\.item\.clientTransactionId\);/, "items are removed only after confirmation");
+  assert.match(banner, /\{entry\.reason\}/, "the server's reason is shown");
+});
+
 (async () => {
   for (const { name, run } of tests) {
     await run();

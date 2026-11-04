@@ -15,7 +15,7 @@ import {
   summarizeByCategory,
   sumCurrencyAmounts,
 } from "@/lib/analytics/summary";
-import { addMonths, getCurrentMonthValue, getMonthLabel } from "@/lib/calendar/date";
+import { addMonths, getCurrentMonthValue, getMonthLabel, isMonthValue } from "@/lib/calendar/date";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
 import type { CategorySummary } from "@/types/analytics";
@@ -94,7 +94,10 @@ export function AnalyticsView() {
             <input
               type="month"
               value={month}
-              onChange={(event) => setMonth(event.target.value)}
+              onChange={(event) => {
+                // 날짜 선택 창의 "지우기" 등으로 칸이 비면 값이 ""가 된다. 그때는 보던 달을 그대로 둔다.
+                if (isMonthValue(event.target.value)) setMonth(event.target.value);
+              }}
               className="h-11 w-full max-w-40 min-w-0 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-[11px] font-semibold leading-none text-white outline-none"
             />
           </label>

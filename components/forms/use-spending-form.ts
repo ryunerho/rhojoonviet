@@ -64,7 +64,16 @@ export function useSpendingForm({
   showSavedPopupOnSuccess = true,
 }: UseSpendingFormOptions = {}) {
   const { isOnline, outboxSupported, queueTransaction } = usePwa();
-  const { selectedCurrency: settingsCurrency, ratesToKrw, rateStatus, loadingSettings } = useAppSettings();
+  const {
+    selectedCurrency: settingsCurrency,
+    ratesToKrw,
+    rateStatus,
+    loadingSettings,
+    refreshingRates,
+    refreshRatesIfOld,
+  } = useAppSettings();
+  // 환율을 다시 받는 동안에는 옛 환율로 저장하지 않는다(새 환율은 파생값으로 바로 반영된다).
+  const ratePending = loadingSettings || refreshingRates;
   // 이 폼에서 입력·저장하는 통화. 고정 통화가 없으면 설정 통화를 따른다.
   const selectedCurrency = fixedInputCurrency ?? settingsCurrency;
   const bankNotificationMode = Boolean(bankNotificationId);
@@ -87,6 +96,11 @@ export function useSpendingForm({
     [amountInput, inputToKrw, selectedCurrency],
   );
 
+  // 입력 시트를 열 때 환율이 오래됐으면 새로 받는다.
+  useEffect(() => {
+    refreshRatesIfOld();
+  }, [refreshRatesIfOld]);
+
   useEffect(() => {
     if (priorCurrencyRef.current !== selectedCurrency) {
       priorCurrencyRef.current = selectedCurrency;
@@ -97,7 +111,7 @@ export function useSpendingForm({
 
   const canSubmit = !saving
     && Boolean(amountInput && spentDate)
-    && (isOnline ? Boolean(quote && inputToKrw && amountKrw) : outboxSupported && !bankNotificationMode);
+    && (isOnline ? !ratePending && Boolean(quote && inputToKrw && amountKrw) : outboxSupported && !bankNotificationMode);
   const formattedInput = useMemo(() => formatCurrencyInput(amountInput, selectedCurrency), [amountInput, selectedCurrency]);
   const formattedKrw = useMemo(() => formatIntegerAmount(amountKrw), [amountKrw]);
   const displayRate = useMemo(() => formatCurrencyToKrwRate(inputToKrw), [inputToKrw]);
@@ -179,6 +193,11 @@ export function useSpendingForm({
         setSaving(false);
         submitLockedRef.current = false;
       }
+      return;
+    }
+    if (ratePending) {
+      submitLockedRef.current = false;
+      setSaveState({ type: "error", message: "최신 환율을 확인하는 중입니다. 잠시 후 다시 저장해 주세요." });
       return;
     }
     if (!quote || !inputToKrw || !amountKrw) {
@@ -279,7 +298,7 @@ export function useSpendingForm({
     handleSubmit,
     memo,
     offlineMode: !isOnline,
-    ratePending: loadingSettings,
+    ratePending,
     rateStatus,
     saveState,
     saving,
