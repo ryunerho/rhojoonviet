@@ -1060,4 +1060,5 @@
   4. 새 파일 `lib/transactions/memo-search.ts`: `toMemoLikePattern`이 `\`·`%`·`_`를 역슬래시로 이스케이프하고 `*`를 `_`로 바꾼다. 검색어에 `*`가 있으면 `memoMatchesKeyword`(대소문자 무시 포함 검사)로 결과를 다시 거른다.
   5. 메모 검색에서 `input_currency` 조건과 `currency` 검사를 뺐다. 설정 탭은 `memo`만 보낸다. 결과 줄은 거래마다 원래 입력 통화로 금액을 보여준다(기존 표시 그대로).
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 82개(78 → 82, 새 4개: VND·JPY·USD 전기 단가 저장과 자릿수 초과 400, 수정 시 요청 환율 무시·다른 환율 금액 400·통화 변경 400·옛 VND 거래, 재전송 확인 실패 500·정상 재전송 200, 검색어 이스케이프·`*` 재필터·통화 조건 없음), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
-- 미실행: 운영 DB에서 이스케이프한 검색어(`50\%`)가 PostgREST·Postgres ILIKE에서 글자 그대로 동작하는지는 mock으로만 확인(Postgres 기본 이스케이프 문자가 `\`인 것을 근거로 함). `*`가 들어간 검색은 50건을 가져온 뒤 거르므로 결과가 50건보다 적게 나올 수 있다. 운영에서 전기 단가 저장은 배포 후 사용자가 직접 확인해야 한다. 커밋·push는 승인 전.
+- 미실행: 운영 DB에서 이스케이프한 검색어(`50\%`)가 PostgREST·Postgres ILIKE에서 글자 그대로 동작하는지는 mock으로만 확인(Postgres 기본 이스케이프 문자가 `\`인 것을 근거로 함). `*`가 들어간 검색은 50건을 가져온 뒤 거르므로 결과가 50건보다 적게 나올 수 있다. 운영에서 전기 단가 저장(VND), 특수문자·다른 통화 메모 검색은 사용자 QA 전.
+- 배포(2026-11-04, 사용자 승인): `97c9c52`(앱)·`f95e3b5`(docs) push. CI Quality run `41758225153` success, Vercel `dpl_p3kKYZg9H5mYJLgn4e1wVMX5pNqQ` Ready·production, `f95e3b5` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
