@@ -1089,3 +1089,22 @@
 - 결과: `next`·`eslint-config-next`를 16.4.5(정확한 버전 고정 유지), `@supabase/supabase-js`를 ^2.118.0으로 올렸다. 앱 코드는 바꾸지 않았다.
 - 검증: `npm run verify:isolated` exit 0(build는 Next.js 16.4.5로 실행). lint, 도메인 83개, PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개. `npm audit --omit=dev` 0건.
 - 미실행: 운영 Supabase와 실제로 연결해 새 supabase-js로 읽기·쓰기하는 확인은 배포 후에만 가능하다(로컬 테스트는 mock 사용). `npm install` 중 `unrs-resolver` postinstall 스크립트가 허용 목록에 없다는 경고가 나왔다(eslint 계열 개발 의존성, 동작에는 영향 없음).
+- 배포(2026-11-04, 사용자 승인): `a727466`(의존성)·`f680e9b`(docs) push. CI Quality run `41761877954` success, Vercel `dpl_eVrNzHRifcbZChrQYr9B9pZrRWT1` Ready·production, `f680e9b` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+
+### Task 67: 앱 복귀 시 환율·달력 갱신, 월 칸 비우기 방어, 오프라인 대기열 막힘 해소 (2026-11-04)
+
+- 배경: 사용자 요청. 화면 코드 검토 제안 1~4번(5번 달력 1000행 확인은 하지 않음).
+- 범위:
+  1. `components/settings/app-settings-provider.tsx`, `components/forms/use-spending-form.ts`: 앱이 다시 보이거나 입력 시트를 열 때, 환율을 받은 지 1분이 넘었으면 다시 받는다. 다시 받는 동안에는 온라인 저장을 막는다(옛 환율로 저장 방지).
+  2. `components/calendar/calendar-view.tsx`, `components/analytics/analytics-view.tsx`: 월 칸 값이 `YYYY-MM`이 아니면(비우기 등) 무시한다.
+  3. `lib/pwa/transaction-outbox.ts`, `public/sw.js`, `app/api/transactions/offline-sync/route.ts`, `components/pwa/*`: 서버가 받지 않는 항목(400)은 건너뛰고 나머지를 계속 동기화한다. 서버는 환율 없음은 503, 금액 계산 불가는 400으로 답한다. 저장할 수 없는 항목은 내용과 함께 보여 주고 사용자가 확인한 뒤 지울 수 있게 한다.
+  4. `components/calendar/calendar-view.tsx`, `lib/calendar/date.ts`: 앱이 다시 보일 때 날짜가 바뀌었으면 "오늘" 표시를 갱신하고, 이번 달 내역을 다시 불러온다.
+  - DB·migration·`/api/settings` 서버 처리 변경 없음.
+- 완료 기준: `npm run verify:isolated` 통과. 도메인 테스트로 각 항목 확인.
+- 결과:
+  1. 환율: 설정 provider가 마지막으로 환율을 받은 시각을 기억한다. 앱이 다시 보일 때(`visibilitychange`)와 달력 입력·알림 등록 시트를 열 때, 받은 지 1분(`RATE_REFRESH_AFTER_MS`)이 넘었으면 `/api/settings`를 다시 부른다. 다시 받는 동안은 저장 버튼이 꺼지고 환율 칸이 "조회 중"으로 보이며, Enter로 제출해도 "최신 환율을 확인하는 중입니다."로 막는다. 새 환율이 오면 원화 금액은 파생값이라 바로 바뀐다. 오프라인 보관은 환율을 쓰지 않으므로 막지 않는다. 첫 조회 전과 로컬 QA 스냅샷 모드에서는 다시 부르지 않는다.
+  2. 달력·분석 탭 월 칸: 값이 `YYYY-MM`이 아니면(지우기 등으로 빈 값) 무시하고 보던 달을 그대로 둔다. 예전에는 달력이 그리는 중 오류로 멈추고, 분석은 "년 NaN월"과 400 요청을 보냈다.
+  3. 오프라인 대기열: 서버는 그 통화의 환율이 없으면 503(다음에 다시 시도), 금액을 원화·동 정수로 환산할 수 없으면(예: 1동 → 0원) 400으로 답한다(예전에는 처리하지 못한 예외·DB 오류로 500). 화면·서비스 워커 동기화는 400 항목을 남겨 둔 채 다음 항목을 계속 보낸다(401·5xx·네트워크 오류는 예전처럼 멈추고 다음에 다시 시도). 저장하지 못한 항목은 상단 안내에 날짜·카테고리·금액·메모와 서버 사유를 보여 주고, "지우기"를 누르고 확인 창에서 승인해야만 기기에서 지운다. 서비스 워커가 400 항목을 만나면 `OUTBOX_REJECTED`를 보내 화면이 다시 동기화해 사유를 받는다.
+  4. 달력 "오늘": `today`를 상태로 두고, 앱이 다시 보일 때 날짜가 바뀌었으면 갱신한다. 보던 달이 이전 "이번 달"이었으면 새 이번 달로, 선택이 이전 "오늘"이었으면 새 오늘로 옮긴다. 1분 넘게 가려졌다가 다시 보이면 이번 달 내역을 다시 불러온다. `buildCalendarDays`는 오늘 날짜를 인자로 받는다(기본값은 그대로 현재 날짜).
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 88개(83 → 88, 새 5개: 환율 재조회·저장 차단 구조, 빈 월 값 무시, 오늘 갱신과 `buildCalendarDays` 오늘 인자, offline-sync 503·400·201(mock 환율), 서비스 워커가 400 항목을 남기고 뒤 항목 2건을 저장(가짜 IndexedDB로 실제 실행)·화면 대기열 구조·확인 후 지우기), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: iPhone 설치형 앱에서 백그라운드 복귀 시 `visibilitychange`가 오는지, 월 칸 "지우기" 동작은 실기기에서 확인하지 않았다(헤드리스 렌더링 없음). 화면 쪽 대기열 동기화(`transaction-outbox.ts`)는 IndexedDB가 없어 소스 구조 테스트로만 확인했다(같은 처리의 서비스 워커는 실제 실행). 운영 `/api/settings` 호출이 복귀마다(1분 넘게 가려진 경우) 1번 늘고, 그만큼 `exchange_rate_logs` 행도 늘어난다.
