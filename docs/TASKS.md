@@ -845,6 +845,7 @@
 - 미실행: 계좌 출금 알림, 중복 접수(`duplicate`), 잠금 상태에서의 POST 전송, 승인취소·입금 `ignored`는 아직 실제 알림이 없어 확인하지 못했다. 트리거(거래 저장 → registered)는 Task 49에서 확인한다.
 - 추가 검증(2026-11-03): 같은 가맹점·같은 금액으로 다른 카드(끝자리 04) 결제 1건. 별도 행으로 저장됨(card_approval, pending, 22000, 2026-11-03, `Shopee`, received_at 09:00:01+00). 두 알림은 본문의 시각·출금가능금액이 달라 원문이 다르므로 중복으로 잘못 걸러지지 않았다. 같은 알림 재접수(`duplicate`)는 여전히 미확인.
 - 추가 확인(사용자, 2026-11-04): 실제 계좌 출금 알림이 정상 접수되는 것을 사용자가 확인했다(DB 행 값은 이 기록에 남기지 않았다). 중복 접수(`duplicate`), 잠금 상태 전송, 승인취소·입금 `ignored`는 여전히 미확인.
+- 추가 확인(사용자, 2026-11-04): 휴대폰이 잠긴 상태에서도 단축어가 알림을 보내 접수되는 것을 사용자가 확인했다. 남은 미확인: 중복 접수(`duplicate`), 승인취소·입금 `ignored`.
 
 ### Task 49: 달력 탭 "분류 대기" 화면 (2026-11-03)
 
@@ -1039,3 +1040,24 @@
 - 미실행: 배지 모양은 소스 구조 테스트로만 확인(헤드리스 렌더링 없음).
 - 배포(2026-11-03, 사용자 승인): `5c60ff6`(앱)·`a7b3984`(docs) push. CI Quality run `41649434422` success, Vercel `dpl_DT1UV4VaamFyFidiH5rfwQ261eXW` Ready·production, `a7b3984` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
 - 실기기 확인(사용자, 2026-11-04): iPhone에서 배지 모양을 확인했다.
+- docs 배포(2026-11-04, 사용자 승인): `5c0ef87`(Task 63 배포·실기기 확인 기록) push. CI Quality run `41756620057` success, Vercel `dpl_A8aGVKP4y9S37nSHq5ouhxAp9BaT` Ready·production, 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+
+### Task 64: 전체 검토 결과 수정 — 전기 단가 저장·수정 환율·재전송 응답·메모 검색 (2026-11-04)
+
+- 배경: 사용자 요청으로 전체 검토한 결과 5건. 사용자 결정: 거래 수정은 저장 당시 환율을 쓴다(D-014), 메모 검색은 통화와 관계없이 찾는다.
+- 범위:
+  1. `app/api/settings/route.ts`: 소수 자릿수 0인 통화(VND·KRW·JPY 등) 전기 단가 검사식이 `/^\\d{1,18}$/`(글자 `\d`를 찾음)로 잘못돼 저장이 항상 400. `/^\d{1,18}$/`로 고친다(2026-10-14 `65894e8`부터).
+  2. `app/api/transactions/[id]/route.ts`: 수정 시 요청의 `inputToKrw`를 쓰지 않고 저장된 환율(`input_to_krw`, 없으면 VND는 `vnd_to_krw`·KRW는 1)만 쓴다. 입력 통화는 저장된 통화와 같아야 한다(다르면 400). 클라이언트는 `inputToKrw`를 보내지 않는다.
+  3. `app/api/transactions/route.ts`: 같은 요청 ID 재전송 확인 조회가 실패하면 성공처럼 응답하지 않고 500.
+  4. `app/api/transactions/search/route.ts`: 검색어의 `\`·`%`·`_`를 글자로 찾는다(이스케이프). `*`(PostgREST가 `%`로 바꾸는 글자)가 있으면 한 글자 와일드카드로 보낸 뒤 서버에서 실제 포함 여부로 다시 거른다.
+  5. 같은 파일: `input_currency` 조건을 빼 통화와 관계없이 메모로 찾는다. 클라이언트는 `currency`를 보내지 않는다.
+  - DB·migration·`/api/settings` 응답 형태·캐시 변경 없음.
+- 완료 기준: `npm run verify:isolated` 통과. 도메인 테스트로 VND·USD 전기 단가 저장, 수정 시 요청 환율 무시·통화 변경 400, 재전송 확인 실패 500, 검색어 이스케이프·`*` 처리·통화 조건 없음을 확인.
+- 결과:
+  1. 전기 단가 검사식을 `/^\d{1,18}$/`로 고쳤다. VND·KRW·JPY 같은 소수 없는 통화로 단가를 저장할 수 있다. 저장된 단가·기존 전기 기록은 바뀌지 않는다.
+  2. 거래 수정(`PATCH /api/transactions/:id`)은 요청 본문의 `inputToKrw`를 읽지 않는다. 저장된 `input_to_krw`(없으면 VND는 `vnd_to_krw`, KRW는 1)로만 금액을 검증·저장한다. 저장된 통화와 다른 통화로 고치려 하면 400 "입력 통화는 수정할 수 없습니다."(수정 시트는 원래 통화를 바꾸지 못한다). `use-transaction-edit.ts`는 환율을 보내지 않는다.
+  3. 거래 저장 재전송(같은 요청 ID 23505)에서 기존 거래 확인 조회가 실패하면 500 "소비 내역 저장 여부를 확인하지 못했습니다."로 응답한다(예전에는 `{ transaction: { id } }` 성공 응답).
+  4. 새 파일 `lib/transactions/memo-search.ts`: `toMemoLikePattern`이 `\`·`%`·`_`를 역슬래시로 이스케이프하고 `*`를 `_`로 바꾼다. 검색어에 `*`가 있으면 `memoMatchesKeyword`(대소문자 무시 포함 검사)로 결과를 다시 거른다.
+  5. 메모 검색에서 `input_currency` 조건과 `currency` 검사를 뺐다. 설정 탭은 `memo`만 보낸다. 결과 줄은 거래마다 원래 입력 통화로 금액을 보여준다(기존 표시 그대로).
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 82개(78 → 82, 새 4개: VND·JPY·USD 전기 단가 저장과 자릿수 초과 400, 수정 시 요청 환율 무시·다른 환율 금액 400·통화 변경 400·옛 VND 거래, 재전송 확인 실패 500·정상 재전송 200, 검색어 이스케이프·`*` 재필터·통화 조건 없음), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 운영 DB에서 이스케이프한 검색어(`50\%`)가 PostgREST·Postgres ILIKE에서 글자 그대로 동작하는지는 mock으로만 확인(Postgres 기본 이스케이프 문자가 `\`인 것을 근거로 함). `*`가 들어간 검색은 50건을 가져온 뒤 거르므로 결과가 50건보다 적게 나올 수 있다. 운영에서 전기 단가 저장은 배포 후 사용자가 직접 확인해야 한다. 커밋·push는 승인 전.
