@@ -1065,6 +1065,7 @@
 - 미실행: 운영 DB에서 이스케이프한 검색어(`50\%`)가 PostgREST·Postgres ILIKE에서 글자 그대로 동작하는지는 mock으로만 확인(Postgres 기본 이스케이프 문자가 `\`인 것을 근거로 함). `*`가 들어간 검색은 50건을 가져온 뒤 거르므로 결과가 50건보다 적게 나올 수 있다. 운영에서 전기 단가 저장(VND), 특수문자·다른 통화 메모 검색은 사용자 QA 전.
 - 배포(2026-11-04, 사용자 승인): `97c9c52`(앱)·`f95e3b5`(docs) push. CI Quality run `41758225153` success, Vercel `dpl_p3kKYZg9H5mYJLgn4e1wVMX5pNqQ` Ready·production, `f95e3b5` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
 - 운영 QA(사용자, 2026-11-04): 전기 탭 VND 단가 저장 성공, 설정 탭 메모 검색에서 `30%`처럼 특수문자가 든 검색어 검색 성공, 다른 통화로 입력한 거래도 함께 검색됨. 거래 수정 저장(저장 당시 환율 사용)은 아직 사용자 확인 전. 이때 나온 후속 요청(검색 결과 비우기, 단가 Enter 저장)은 Task 65.
+- 운영 QA 추가(사용자, 2026-11-04): 거래 수정 저장(저장 당시 환율 사용)이 정상인 것을 확인했다. Task 64 운영 QA 4건 모두 통과.
 
 ### Task 65: 메모 검색창 지우기(x)로 결과 비우기 · 전기 단가 Enter 저장 (2026-11-04)
 
@@ -1076,3 +1077,5 @@
   2. 전기 단가 칸을 폼으로 감쌌다. "수정"을 누른 뒤 값을 입력하고 Enter를 누르면 저장 버튼과 똑같이 저장된다. 저장 중이거나 수정 중이 아니면 Enter는 아무것도 하지 않는다. 한글 조합 중 Enter·길게 눌러 반복되는 Enter는 무시한다(전기 기록 수정 칸과 같은 처리). "수정" 버튼은 `type="button"`이라 폼을 제출하지 않는다.
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 83개(82 → 83, 새 1개: 검색어가 비면 결과를 비우는지·늦은 응답 버림·단가 폼 제출·조합 중 Enter 무시·제출 버튼 1개), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 소스 구조 테스트로만 확인(헤드리스 렌더링 없음). Enter 저장은 데스크톱 환경용이다(사용자 확인: 데스크톱에서 Enter를 눌렀고 iPhone은 고려하지 않는다). iPhone Safari에서 검색창 x 버튼이 입력 이벤트를 보내 결과가 사라지는지는 실기기에서 확인하지 않았다.
+- 배포(2026-11-04, 사용자 승인): `e7d30f3`(Task 64 배포 기록 docs)·`fd9ec95`(앱)·`f83a5b0`(docs) push. CI Quality run `41760036618` success, Vercel `dpl_B3JWvgDLpstReRG4K2rDX1Dpd3N8` Ready·production, `f83a5b0` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+- 운영 QA(사용자, 2026-11-04): 설정 탭 메모 검색창의 x를 누르면 검색 결과가 사라지는 것, 데스크톱에서 전기 단가 입력 후 Enter로 저장되는 것을 확인했다.
