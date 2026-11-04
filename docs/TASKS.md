@@ -1182,3 +1182,21 @@
   - Next.js 16.4 문서(`node_modules/next/dist/docs`)에 따라 다시 시도 함수는 `reset`이 아니라 `retry`를 쓴다.
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0. lint, 도메인 92개(91 → 92, 새 1개: 버튼 크기, 오류 화면 client 선언·`retry`·처음으로 링크·오류 내용 비노출·global-error html/body·없는 주소 화면), PWA 문법, build(오류 화면 컴파일 포함), 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 오류 화면이 실제로 뜨는 상황(렌더링 중 예외)은 만들어 보지 않았다(헤드리스 렌더링 없음). 비로그인 상태에서 없는 주소를 열면 로그인 화면으로 먼저 가는지, 없는 주소 화면이 뜨는지는 운영에서 확인하지 않았다.
+- 배포(Task 68~71, 2026-11-04, 사용자 승인): `d27b7d6`(Task 67 docs 배포 기록)·`cfefce6`(앱, Task 68~71)·`67fe2f6`(docs) push. CI Quality run `41768800354` success, Vercel `dpl_85HhVuKQYPycCWNCGs1NzUe6cXWo` Ready·production, `67fe2f6` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200. 비로그인 상태에서 없는 주소(`/no-such-page`)를 열면 307로 `/login?next=%2F`에 간다(없는 주소 화면은 로그인한 뒤에만 보인다).
+- 운영 QA(사용자, 2026-11-04): 전기 탭(최신 환율 저장 대기·`/ kWh`) 확인, 계산 탭 환율 새로고침 버튼 확대 확인. 달력 선택 날짜 합계·삭제 알림, 분석 일평균·비교 줄은 표기 변경 요청 → Task 72.
+
+### Task 72: 달력 선택 날짜 합계 두 통화 표기 · 삭제 완료 팝업 · 분석 일평균 줄 축약 표기 (2026-11-04)
+
+- 배경: 사용자 운영 QA(Task 69·70) 후 요청.
+- 범위: `components/calendar/calendar-view.tsx`, `components/transactions/transaction-save-complete-popup.tsx`, `components/analytics/analytics-view.tsx`, `lib/analytics/comparison.ts`, `scripts/domain-smoke-test.cjs`.
+  1. 달력 선택 날짜 합계: "2건 · 84,555 VND / 4,414 KRW". 달력 통화가 KRW면 "2건 · 4,414 KRW / 84,555 VND". 설정 통화가 KRW라 전환할 통화가 없으면 KRW 하나만.
+  2. 달력에서 거래를 삭제하면 저장·수정 완료와 같은 팝업으로 "삭제 완료"를 보여 준다(휴지통 아이콘). 기존 "삭제 완료" 문구는 팝업으로 대체.
+  3. 분석 총 소비 아래 줄: "3,722k VND / 193k KRW · +1%". KRW 선택 시 "193k KRW / 3,722k VND · +1%". 일평균 두 통화를 달력 칸과 같은 축약 표기(`formatCalendarAmount`)로, 증감률은 표시 통화 기준.
+  - API·DB 변경 없음. 화면 환산만.
+- 완료 기준: `npm run verify:isolated` 통과. 도메인·구조 테스트로 표기 확인.
+- 결과:
+  1. 달력 선택 날짜 합계를 두 통화로 보여 준다. 표시 통화가 앞에 온다: "2건 · 84,555 VND / 4,414 KRW", KRW 선택 시 "2건 · 4,414 KRW / 84,555 VND". 설정 통화가 KRW면 KRW만 보인다. 두 금액 모두 기존 `sumTransactions` 화면 환산이다(KRW는 저장된 `amount_krw` 합계).
+  2. 달력에서 거래를 삭제하면 저장·수정 완료와 같은 팝업에 "삭제 완료 / 소비 내역이 삭제되었습니다."를 휴지통 아이콘(`Trash2`, lucide-react)과 함께 띄운다. 팝업을 먼저 띄우고 내역을 다시 불러온다. 기존 "삭제 완료" 문구는 없앴다. `TransactionSaveCompletePopup`에 `icon` 속성을 추가했고, 생략하면 기존 체크 아이콘이다(다른 화면은 바뀌지 않음). 추가 요청(사용자)으로 분석 탭의 거래 삭제, 전기 탭의 계량기 기록 삭제도 같은 팝업("삭제 완료", 휴지통 아이콘)으로 알린다. 분석은 팝업을 먼저 띄우고 이번 달·지난달을 다시 불러오며, 전기는 기존 위쪽 "삭제 완료" 문구를 팝업으로 바꿨다.
+  3. 분석 총 소비 아래 줄을 "3,722k VND / 193k KRW · +1%"(KRW 선택 시 "193k KRW / 3,722k VND · +1%")로 바꿨다. "일평균"과 "지난달 같은 기간 대비" 글자는 뺐다. 두 통화 일평균은 달력 칸과 같은 축약 표기(`formatCalendarAmount`: VND는 천 단위 k, KRW는 1,000 이상 k·1,000,000 이상 M)를 쓴다. 증감률은 표시 통화 기준이다. 지난달 기록이 없거나 아직 조회 중이면 % 없이 일평균만 보인다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 94개(92 → 94, 새 2개: 분석·전기 삭제 팝업, 그리고 축약 표기, 통화 순서, KRW 전용 설정, 0%·% 없음, 달력 두 통화 합계, 삭제 팝업·아이콘·순서). Task 70 테스트의 줄 구조 검사는 새 구조(`averageLine`)로 바꿨고, 분석 렌더링 테스트의 mock에 `Trash2`·팝업을 추가했다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 소스 구조·도메인 테스트로만 확인했다(헤드리스 렌더링 없음). 분석 탭 수정 완료는 요청 범위 밖이라 예전처럼 문구로 알린다. 390px 폭에서 두 통화 합계가 날짜 제목과 한 줄에 들어가는지는 화면으로 확인하지 않았다. 축약 표기는 반올림이라 표시값과 실제 합이 조금 다를 수 있다(예: 3,722,600 → 3,723k).
