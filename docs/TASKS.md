@@ -1108,3 +1108,9 @@
   4. 달력 "오늘": `today`를 상태로 두고, 앱이 다시 보일 때 날짜가 바뀌었으면 갱신한다. 보던 달이 이전 "이번 달"이었으면 새 이번 달로, 선택이 이전 "오늘"이었으면 새 오늘로 옮긴다. 1분 넘게 가려졌다가 다시 보이면 이번 달 내역을 다시 불러온다. `buildCalendarDays`는 오늘 날짜를 인자로 받는다(기본값은 그대로 현재 날짜).
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 88개(83 → 88, 새 5개: 환율 재조회·저장 차단 구조, 빈 월 값 무시, 오늘 갱신과 `buildCalendarDays` 오늘 인자, offline-sync 503·400·201(mock 환율), 서비스 워커가 400 항목을 남기고 뒤 항목 2건을 저장(가짜 IndexedDB로 실제 실행)·화면 대기열 구조·확인 후 지우기), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: iPhone 설치형 앱에서 백그라운드 복귀 시 `visibilitychange`가 오는지, 월 칸 "지우기" 동작은 실기기에서 확인하지 않았다(헤드리스 렌더링 없음). 화면 쪽 대기열 동기화(`transaction-outbox.ts`)는 IndexedDB가 없어 소스 구조 테스트로만 확인했다(같은 처리의 서비스 워커는 실제 실행). 운영 `/api/settings` 호출이 복귀마다(1분 넘게 가려진 경우) 1번 늘고, 그만큼 `exchange_rate_logs` 행도 늘어난다.
+- 배포(2026-11-04, 사용자 승인): `04a3ee0`(앱)·`3f958b3`(docs) push. CI Quality run `41763005169` success, Vercel `dpl_9EHL59CrLcZVuE9ZrpvGCcpXm8oC` Ready·production, `3f958b3` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200(새 `OUTBOX_REJECTED` 처리 포함).
+- 운영 QA(사용자, 2026-11-04):
+  1. 앱 복귀 시 환율 갱신: 통과.
+  2. 월 선택 칸: 연도·월 칸이 지워지지 않아 "빈 값" 경우는 확인하지 못했다. "99"·"88" 같은 값을 입력하면 빈 달력이 나타났고 화면은 멈추지 않았다(그 값이 데이터가 없는 다른 달로 바뀐 것으로 봄). 사용자 판단으로 통과 처리.
+  3. 오프라인 대기열(1동 건은 저장 불가로 남고 정상 건은 저장, 확인 후 지우기): 통과.
+  4. 자정 이후 "오늘" 갱신: 실기기로 확인하지 않고 사용자 판단으로 확인 처리. 문제가 생기면 그때 고친다.
