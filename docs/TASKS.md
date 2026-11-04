@@ -844,6 +844,7 @@
 - 검증: 실제 카드 결제(끝자리 60) 1건 후 운영 `bank_notifications`를 읽기 전용으로 조회. 1행 저장: kind `card_approval`, status `pending`, amount_vnd `22000`, spent_date `2026-11-03`, memo `Shopee`, received_at `2026-11-03 08:55:27+00`(베트남 15:55:27, 본문 시각 15:55와 일치). 단축어가 자동 실행되어 POST까지 보내는 것을 확인했다(이때 잠금 상태였는지는 기록하지 않았다).
 - 미실행: 계좌 출금 알림, 중복 접수(`duplicate`), 잠금 상태에서의 POST 전송, 승인취소·입금 `ignored`는 아직 실제 알림이 없어 확인하지 못했다. 트리거(거래 저장 → registered)는 Task 49에서 확인한다.
 - 추가 검증(2026-11-03): 같은 가맹점·같은 금액으로 다른 카드(끝자리 04) 결제 1건. 별도 행으로 저장됨(card_approval, pending, 22000, 2026-11-03, `Shopee`, received_at 09:00:01+00). 두 알림은 본문의 시각·출금가능금액이 달라 원문이 다르므로 중복으로 잘못 걸러지지 않았다. 같은 알림 재접수(`duplicate`)는 여전히 미확인.
+- 추가 확인(사용자, 2026-11-04): 실제 계좌 출금 알림이 정상 접수되는 것을 사용자가 확인했다(DB 행 값은 이 기록에 남기지 않았다). 중복 접수(`duplicate`), 잠금 상태 전송, 승인취소·입금 `ignored`는 여전히 미확인.
 
 ### Task 49: 달력 탭 "분류 대기" 화면 (2026-11-03)
 
@@ -1004,6 +1005,7 @@
   - 규칙을 읽지 못했으면 시트 안에 오류를 계속 보여주고 "등록된 규칙이 없습니다."는 띄우지 않는다.
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 77개(76 → 77, 새 1개: 한 줄 버튼·개수 문구, 부모에 폼·대화상자 없음, 시트 구조·포커스·키보드 처리, 닫기 조건과 버림 확인, 대화상자·팝업이 시트 위에 뜨는 위치 / 기존 Task 56–58 테스트를 새 구조에 맞게 고침), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 화면 배치와 시트 열고 닫기는 소스 구조 테스트로만 확인(헤드리스 렌더링 없음). iPhone Safari·PWA 실기기에서 키보드가 열렸을 때 시트 동작은 검증하지 않았다.
+- 실기기 확인(사용자, 2026-11-04): 안내한 순서(키보드가 열렸을 때 시트 동작, 입력이 있을 때 버림 확인, 입력이 없을 때 바로 닫기, 규칙 수정 중 닫기, 저장·삭제 팝업 위치)로 iPhone에서 확인했고, 사용자가 통과를 알렸다.
 - 배포(2026-11-03, 사용자 승인): `517ae48`(앱)·`49f4ce1`(docs) push. CI Quality run `41642097144` success, Vercel `dpl_7EWbpAm1UoEWct2AeDQ5n3yFjngJ` Ready·production, `49f4ce1` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
 
 ### Task 61: customize 저장 팝업 설명 문구 삭제·설정 탭 맨 위로 이동 (2026-11-04)
@@ -1024,6 +1026,7 @@
 - 결과: 설정 탭 시작일·종료일 칸에 전기 탭 날짜 칸과 같은 처리를 넣었다(`label` `block min-w-0`, `input` `min-w-0 appearance-none`, 격자 `grid-cols-[minmax(0,1fr)_minmax(0,1fr)]`). 이제 두 칸은 각자 열 너비 안에서 줄어든다. 날짜 선택 방식·저장 값·기간 검증은 그대로.
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 78개(77 → 78, 새 1개: 앱의 날짜 칸 6개 모두 `appearance-none`·`w-full`, 설정 탭 두 칸의 `label`·`input`·격자), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: iPhone Safari·PWA 실기기에서 겹침이 사라졌는지는 확인하지 않았다(같은 처리의 전기 탭 칸이 겹치지 않는 것을 근거로 함). 헤드리스 렌더링 테스트 없음.
+- 실기기 확인(사용자, 2026-11-04): iPhone에서 시작일·종료일 칸이 더 이상 겹치지 않는 것을 확인했다.
 - 배포(Task 61·62, 2026-11-03, 사용자 승인): `4fc6c78`(Task 61 앱)·`a5ad32c`(Task 62 앱)·`78b481d`(docs) push. CI Quality run `41646319378` success, Vercel `dpl_2dY74WRwgc6SEPuu7vA43A3YArBD` Ready·production, `78b481d` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
 
 ### Task 63: 설정 탭 customize 이름을 "Customize"로, 규칙 개수를 아이콘 배지로 표시 (2026-11-04)
@@ -1033,4 +1036,6 @@
 - 완료 기준: `npm run verify:isolated` 통과. 소스 구조 테스트로 제목 "Customize", 배지 아이콘·개수, 화면 낭독기용 "규칙 N개" 문구, 상태별 표시 확인.
 - 결과: 설정 탭 줄 제목과 시트 제목을 "Customize"로 바꿨다. 오른쪽 "규칙 N개" 글자 대신 초록 배지(목록 아이콘 `ListChecks` + `N개`, 앱 강조색 배경)를 두고, 화살표를 조금 키워 회색으로 바꿨다. 불러오는 중에는 도는 아이콘 + "불러오는 중", 실패하면 경고 아이콘 + 빨간 "불러오지 못함"으로 보인다. 화면 낭독기는 배지를 "규칙 N개"로 읽는다(숨긴 "규칙 " 문구). 동작·API·DB는 그대로.
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 78개(기존 Task 57·58·60 테스트를 새 제목·아이콘 import·배지 구조·상태별 아이콘에 맞게 고침, 소문자 "customize" 화면 문구가 남지 않았는지 확인), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
-- 미실행: 배지 모양은 소스 구조 테스트로만 확인(헤드리스 렌더링 없음). iPhone Safari·PWA 실기기 미검증. 커밋·push는 승인 전.
+- 미실행: 배지 모양은 소스 구조 테스트로만 확인(헤드리스 렌더링 없음).
+- 배포(2026-11-03, 사용자 승인): `5c60ff6`(앱)·`a7b3984`(docs) push. CI Quality run `41649434422` success, Vercel `dpl_DT1UV4VaamFyFidiH5rfwQ261eXW` Ready·production, `a7b3984` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+- 실기기 확인(사용자, 2026-11-04): iPhone에서 배지 모양을 확인했다.
