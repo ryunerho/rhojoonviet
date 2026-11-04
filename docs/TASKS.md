@@ -846,6 +846,7 @@
 - 추가 검증(2026-11-03): 같은 가맹점·같은 금액으로 다른 카드(끝자리 04) 결제 1건. 별도 행으로 저장됨(card_approval, pending, 22000, 2026-11-03, `Shopee`, received_at 09:00:01+00). 두 알림은 본문의 시각·출금가능금액이 달라 원문이 다르므로 중복으로 잘못 걸러지지 않았다. 같은 알림 재접수(`duplicate`)는 여전히 미확인.
 - 추가 확인(사용자, 2026-11-04): 실제 계좌 출금 알림이 정상 접수되는 것을 사용자가 확인했다(DB 행 값은 이 기록에 남기지 않았다). 중복 접수(`duplicate`), 잠금 상태 전송, 승인취소·입금 `ignored`는 여전히 미확인.
 - 추가 확인(사용자, 2026-11-04): 휴대폰이 잠긴 상태에서도 단축어가 알림을 보내 접수되는 것을 사용자가 확인했다. 남은 미확인: 중복 접수(`duplicate`), 승인취소·입금 `ignored`.
+- 읽기 전용 조회(사용자 실행, 2026-11-04, 최근 10행 → 4행): `account_withdrawal` registered 84000 2026-11-04 memo `""` received_at 01:38:44+00 / `card_approval` registered 36667 2026-11-03 `Google One` 14:07:02+00 / 기존 Shopee 2건(registered·dismissed). 출금 알림의 금액·날짜 저장, 저장 후 registered 전환을 행 값으로 확인했다. `ignored`·`duplicate`는 접수 API가 행을 만들지 않고 응답만 보내므로 이 조회로는 확인할 수 없다. 해당 알림이 오면 단축어의 "알림 보기" 응답(`{"status":"ignored",...}`·`{"status":"duplicate"}`)으로 확인한다.
 
 ### Task 49: 달력 탭 "분류 대기" 화면 (2026-11-03)
 
@@ -948,6 +949,7 @@
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 72개(71 → 72, 새 1개: 대기 알림 카테고리 변환·시트 초기 카테고리 / 기존 테스트 보강: 규칙 적용 카테고리·잘못된 저장값 무시, 입력 검증, 접수 시 카테고리 저장·미일치·조회 실패·출금은 null, 규칙 API 카테고리 저장·생략 시 null·잘못된 값 400, 대기 목록이 category를 읽음, 설정 칸 칩), PWA 문법, build, 인증 설정, Origin, intake 15개, route 37개(36 → 37).
 - 운영 migration(2026-11-04, 사용자 직접 실행): 첫 `db push`는 pooler 접속 시간 초과(`auth_query secret check timed out`)로 실패, 적용되지 않음을 `migration list`로 확인. 재실행으로 `20261104000000` 적용, `migration list`에서 local·remote 일치. 두 테이블에 `category`(null 허용) 칸 확인. `node scripts/supabase-access-smoke-test.mjs` 통과(`bank_memo_rules` anonymous=denied:42501, `bank_notifications` anonymous=denied:42501). `db advisors` 경고 없음.
 - 미실행: 실제 알림으로 카테고리 확인, 화면 배치는 소스 구조 테스트로만 확인. iPhone Safari·PWA 실기기 미검증.
+- 읽기 전용 조회(사용자 실행, 2026-11-04): 최근 알림 4행 모두 `category` null. `Google One`(2026-11-03 14:07:02+00)은 migration 적용(2026-11-04) 전에 접수돼 null이 맞고, 출금 알림은 설계상 규칙을 적용하지 않는다. 규칙에 걸린 카드 결제가 규칙의 메모·카테고리로 저장되는지는 여전히 미확인.
 - **배포 순서: migration을 반드시 먼저 적용한다.** 앱을 먼저 배포하면 알림 접수가 없는 `category` 칸에 쓰다가 500이 나서 알림을 잃는다. 분류 대기 목록과 설정 칸도 오류가 난다.
 
 ### Task 57: 알림 메모 바꾸기 규칙 수정 (2026-11-04)
@@ -1062,3 +1064,15 @@
 - 검증: `npm run verify:isolated` exit 0. lint, 도메인 82개(78 → 82, 새 4개: VND·JPY·USD 전기 단가 저장과 자릿수 초과 400, 수정 시 요청 환율 무시·다른 환율 금액 400·통화 변경 400·옛 VND 거래, 재전송 확인 실패 500·정상 재전송 200, 검색어 이스케이프·`*` 재필터·통화 조건 없음), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 운영 DB에서 이스케이프한 검색어(`50\%`)가 PostgREST·Postgres ILIKE에서 글자 그대로 동작하는지는 mock으로만 확인(Postgres 기본 이스케이프 문자가 `\`인 것을 근거로 함). `*`가 들어간 검색은 50건을 가져온 뒤 거르므로 결과가 50건보다 적게 나올 수 있다. 운영에서 전기 단가 저장(VND), 특수문자·다른 통화 메모 검색은 사용자 QA 전.
 - 배포(2026-11-04, 사용자 승인): `97c9c52`(앱)·`f95e3b5`(docs) push. CI Quality run `41758225153` success, Vercel `dpl_p3kKYZg9H5mYJLgn4e1wVMX5pNqQ` Ready·production, `f95e3b5` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+- 운영 QA(사용자, 2026-11-04): 전기 탭 VND 단가 저장 성공, 설정 탭 메모 검색에서 `30%`처럼 특수문자가 든 검색어 검색 성공, 다른 통화로 입력한 거래도 함께 검색됨. 거래 수정 저장(저장 당시 환율 사용)은 아직 사용자 확인 전. 이때 나온 후속 요청(검색 결과 비우기, 단가 Enter 저장)은 Task 65.
+
+### Task 65: 메모 검색창 지우기(x)로 결과 비우기 · 전기 단가 Enter 저장 (2026-11-04)
+
+- 배경: 사용자 운영 QA(Task 64) 후 요청. (1) 설정 탭 메모 검색에서 결과를 확인한 뒤에도 결과 목록이 남는다. 검색창의 x(지우기) 버튼을 누르면 결과가 사라지게 한다. (2) 전기 탭 단가 수정 중 값을 입력하고 Enter를 누르면 저장되게 한다.
+- 범위: `components/database/database-view.tsx`(검색어가 비면 결과·상태를 비우고, 늦게 도착한 이전 검색 응답은 버린다), `components/electric/electric-view.tsx`(단가 칸을 폼으로 감싸 Enter로 저장, 한글 입력 조합 중 Enter는 무시), `scripts/domain-smoke-test.cjs`(구조 테스트). API·DB·`/api/settings` 변경 없음.
+- 완료 기준: `npm run verify:isolated` 통과. 소스 구조 테스트로 검색어가 비면 결과를 비우는지, 단가 저장이 폼 제출로 동작하는지 확인.
+- 결과:
+  1. 메모 검색창을 비우면(검색창의 x 버튼, 또는 글자를 모두 지움) 검색 결과·"검색 결과가 없습니다."·상태 문구가 사라진다(`clearSearch`). 검색 중에 비우면 늦게 도착한 이전 응답은 요청 번호(`searchRequestSeq`)로 걸러 버리므로 결과가 다시 나타나지 않는다. 검색어가 빈 상태에서는 수정·삭제·Excel 반영 후 결과 갱신 요청을 보내지 않는다.
+  2. 전기 단가 칸을 폼으로 감쌌다. "수정"을 누른 뒤 값을 입력하고 Enter를 누르면 저장 버튼과 똑같이 저장된다. 저장 중이거나 수정 중이 아니면 Enter는 아무것도 하지 않는다. 한글 조합 중 Enter·길게 눌러 반복되는 Enter는 무시한다(전기 기록 수정 칸과 같은 처리). "수정" 버튼은 `type="button"`이라 폼을 제출하지 않는다.
+- 검증: `npm run verify:isolated` exit 0. lint, 도메인 83개(82 → 83, 새 1개: 검색어가 비면 결과를 비우는지·늦은 응답 버림·단가 폼 제출·조합 중 Enter 무시·제출 버튼 1개), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 소스 구조 테스트로만 확인(헤드리스 렌더링 없음). Enter 저장은 데스크톱 환경용이다(사용자 확인: 데스크톱에서 Enter를 눌렀고 iPhone은 고려하지 않는다). iPhone Safari에서 검색창 x 버튼이 입력 이벤트를 보내 결과가 사라지는지는 실기기에서 확인하지 않았다.
