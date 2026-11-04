@@ -2857,6 +2857,30 @@ test("Task 64: memo search matches special characters literally and ignores the 
   assert.match(view, /new URLSearchParams\(\{ memo: keyword \}\)/);
 });
 
+test("Task 65: clearing the memo search drops results and Enter saves the electricity rate", () => {
+  const view = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
+  const clear = view.match(/function clearSearch\(\) \{([\s\S]*?)\n  \}/);
+  assert.ok(clear, "clearSearch exists");
+  assert.match(clear[1], /searchRequestSeq\.current \+= 1/);
+  assert.match(clear[1], /setSearchResults\(\[\]\)/);
+  assert.match(clear[1], /setSearchSubmitted\(false\)/);
+  assert.match(clear[1], /setSearching\(false\)/);
+  assert.match(view, /type="search"[\s\S]*?if \(!nextQuery\) \{\s*clearSearch\(\);\s*return;/, "emptying the search box (x button) clears results");
+  assert.match(view, /const requestSeq = \+\+searchRequestSeq\.current;[\s\S]*?if \(requestSeq !== searchRequestSeq\.current\) return;\s*setSearchResults\(payload\.transactions\)/, "late responses are dropped");
+  assert.match(view, /async function refreshSearchResults[^{]*\{\s*if \(!keyword\) \{\s*clearSearch\(\);/);
+
+  const electric = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
+  const rateForm = electric.match(/<form\s+className="flex min-w-0 items-center gap-2"([\s\S]*?)<\/form>/);
+  assert.ok(rateForm, "rate input sits in its own form");
+  assert.match(rateForm[1], /event\.preventDefault\(\);\s*if \(rateSaving \|\| !isEditingRate\) return;\s*void saveElectricityRate\(\);/);
+  assert.match(rateForm[1], /aria-label="kWh당 전기 요금"/);
+  assert.match(rateForm[1], /enterKeyHint="done"/);
+  assert.match(rateForm[1], /isComposing/);
+  assert.match(rateForm[1], /type="submit"\s+disabled=\{rateSaving \|\| !isEditingRate\}/);
+  assert.match(rateForm[1], /type="button"[\s\S]*?수정/, "the edit button does not submit");
+  assert.equal((rateForm[1].match(/type="submit"/g) ?? []).length, 1);
+});
+
 (async () => {
   for (const { name, run } of tests) {
     await run();

@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, FileSpreadsheet, Search, Upload } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 
 import { BankMemoRulesSection } from "@/components/database/bank-memo-rules-section";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
@@ -72,6 +72,8 @@ export function DatabaseView() {
   const [searchSubmitted, setSearchSubmitted] = useState(false);
   const [searchStatus, setSearchStatus] = useState<StatusState>({ type: "idle", message: "" });
   const [searchInputError, setSearchInputError] = useState(false);
+  // 검색창을 비운 뒤 늦게 도착한 이전 검색 응답이 결과를 다시 채우지 않도록 요청 번호를 센다.
+  const searchRequestSeq = useRef(0);
   const transactionEdit = useTransactionEdit({
     onMessage: (message) => {
       setSearchStatus(message ? { type: "error", message } : { type: "idle", message: "" });
@@ -318,22 +320,40 @@ export function DatabaseView() {
     }
 
     setSearching(true);
+    const requestSeq = searchRequestSeq.current + 1;
 
     try {
       await refreshSearchResults(keyword);
     } catch (error) {
+      if (requestSeq !== searchRequestSeq.current) return;
       setSearchResults([]);
       setSearchStatus({
         type: "error",
         message: error instanceof Error ? error.message : "검색에 실패했습니다.",
       });
     } finally {
-      setSearching(false);
+      if (requestSeq === searchRequestSeq.current) setSearching(false);
     }
   }
 
+  function clearSearch() {
+    searchRequestSeq.current += 1;
+    setSearchResults([]);
+    setSearchSubmitted(false);
+    setSearching(false);
+    setSearchInputError(false);
+    setSearchStatus({ type: "idle", message: "" });
+  }
+
   async function refreshSearchResults(keyword = searchQuery.trim()) {
+    if (!keyword) {
+      clearSearch();
+      return;
+    }
+
+    const requestSeq = ++searchRequestSeq.current;
     const payload = await fetchSearchResults(keyword);
+    if (requestSeq !== searchRequestSeq.current) return;
     setSearchResults(payload.transactions);
     setSearchSubmitted(true);
 
@@ -378,7 +398,13 @@ export function DatabaseView() {
             aria-invalid={searchInputError}
             aria-describedby={searchInputError ? `${fieldId}-search-error` : undefined}
             onChange={(event) => {
-              setSearchQuery(event.target.value);
+              const nextQuery = event.target.value;
+              setSearchQuery(nextQuery);
+              // 검색창의 x(지우기) 버튼이나 글자를 모두 지우면 이전 검색 결과를 비운다.
+              if (!nextQuery) {
+                clearSearch();
+                return;
+              }
               setSearchInputError(false);
               setSearchStatus({ type: "idle", message: "" });
             }}
