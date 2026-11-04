@@ -1239,3 +1239,19 @@
   2. 카드를 세로 가운데 정렬(`items-center`)로 바꾸고 "환율 상태"(14px → 18px, 줄 높이 28px)와 새로고침 버튼(20px → 28px, 아이콘 16px)을 한 줄에 뒀다. 28px는 오른쪽 "정상" 칸(글자 20px + 위아래 여백 8px) 높이다. 누르는 범위는 보이지 않는 영역으로 44px. "갱신 완료/실패" 알림은 줄 아래에 겹쳐 띄워 가운데 정렬이 흔들리지 않게 했다.
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 96개(95 → 96, 새 1개: 주거 제외 일평균 렌더링 두 통화·총 소비 포함·주거만 있는 달, 환율 상태 가운데 정렬·글자 크기·버튼 28px·아이콘 16px). Task 71·72 테스트를 새 버튼 크기·일평균 대상에 맞게 고쳤다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 화면은 구조 테스트로만 확인했다(헤드리스 렌더링 없음). 390px 폭에서 "환율 상태" 18px와 버튼이 오른쪽 환율 칸과 겹치지 않는지는 계산으로만 확인했다(왼쪽 여유 약 130px, 사용 약 108px).
+- 배포(2026-11-04, 사용자 승인): `07850b1`(앱)·`6b73448`(docs) push. CI Quality run `41775087626` success, Vercel `dpl_6VoE7LRNwmcAbDBuUdVGpEhJLWhK` Ready·production, `6b73448` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+- 운영 QA(사용자, 2026-11-04): 계산 탭 환율 상태 배치, 분석 카테고리 상세 합계 확인. 분석 일평균은 "기타"를 포함하는 지금 방식 유지로 결정(달력 색상 기준 D-025와 달리 주거만 제외).
+
+### Task 75: 분석 탭 수정 완료 팝업 · 지난달 비교 잔여 코드 정리 (2026-11-04)
+
+- 배경: 사용자 요청(추가 점검 제안 채택).
+- 범위: `components/analytics/analytics-view.tsx`, `lib/analytics/comparison.ts`, `scripts/domain-smoke-test.cjs`.
+  1. 분석 탭에서 거래를 수정하면 달력과 같은 "수정 완료" 팝업을 띄운다(기존 글자 알림 대체).
+  2. Task 73에서 지난달 비교를 없앤 뒤 남은 코드(`getAnalyticsComparisonPeriod`의 지난달·기준일, `sumComparisonTotal`)를 정리한다.
+  - 일평균에서 "기타"는 포함(사용자 결정, 코드 변경 없음, 테스트로 고정). API·DB 변경 없음.
+- 완료 기준: `npm run verify:isolated` 통과. 표시 금액 변화 없음.
+- 결과:
+  1. 분석 탭에서 수정하면 "수정 완료 / 소비 내역이 수정되었습니다." 팝업(체크 아이콘, 달력과 같은 문구)을 먼저 띄우고 내역을 다시 불러온다. 수정·삭제 팝업을 상태 하나(`completeAction`)로 합쳤다. 수정·삭제 실패 문구는 예전처럼 글자로 3초 보여 준다.
+  2. `getAnalyticsComparisonPeriod`를 일평균 날 수만 돌려주는 `getAnalyticsElapsedDays`로 바꾸고, `sumComparisonTotal`을 없앴다. 일평균 합계는 달력·카테고리 상세와 같은 `sumTransactions`를 쓴다(같은 계산이라 표시 금액은 그대로). 파일 이름 `comparison.ts`는 바꾸지 않았다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 97개(96 → 97, 새 1개: 수정 팝업 먼저·문구·글자 알림 제거, 잔여 코드 없음, 기타 포함·주거 제외 일평균 렌더링 "200,000 VND / 10,400 KRW"). Task 70 테스트는 날 수 함수(윤년 포함)로 바꿨고, Task 72·74 테스트를 새 이름에 맞게 고쳤다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 화면은 구조·렌더링 테스트로만 확인했다(헤드리스 렌더링 없음). 수정으로 날짜를 다른 달로 옮기면 팝업이 뜬 채 그 달로 넘어가는 동작은 실제 화면에서 보지 않았다.
