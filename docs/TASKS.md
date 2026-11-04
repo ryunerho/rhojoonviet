@@ -1114,3 +1114,4 @@
   2. 월 선택 칸: 연도·월 칸이 지워지지 않아 "빈 값" 경우는 확인하지 못했다. "99"·"88" 같은 값을 입력하면 빈 달력이 나타났고 화면은 멈추지 않았다(그 값이 데이터가 없는 다른 달로 바뀐 것으로 봄). 사용자 판단으로 통과 처리.
   3. 오프라인 대기열(1동 건은 저장 불가로 남고 정상 건은 저장, 확인 후 지우기): 통과.
   4. 자정 이후 "오늘" 갱신: 실기기로 확인하지 않고 사용자 판단으로 확인 처리. 문제가 생기면 그때 고친다.
+- docs 배포(2026-11-04, 사용자 승인): `5383e07`(Task 67 배포·운영 QA 기록) push. CI Quality run `41764425425` success, Vercel `dpl_14r8iuQ3TMRnHNAH5cfKpPaBbspK` Ready·production, 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
