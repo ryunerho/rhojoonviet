@@ -18,9 +18,8 @@ import {
 } from "@/lib/analytics/summary";
 import {
   formatAnalyticsAverageLine,
-  getAnalyticsComparisonPeriod,
+  getAnalyticsElapsedDays,
   getDailyAverage,
-  sumComparisonTotal,
 } from "@/lib/analytics/comparison";
 import { sumTransactions } from "@/lib/calendar/transactions";
 import { addMonths, formatDateLabel, getCurrentMonthValue, getMonthLabel, getTodayDateValue, isMonthValue } from "@/lib/calendar/date";
@@ -29,7 +28,7 @@ import { formatCurrencyAmount } from "@/lib/fx/currency";
 import type { CategorySummary } from "@/types/analytics";
 import type { SpendingCategory } from "@/types/transactions";
 
-// "수정 완료"·"삭제 완료" 문구는 이만큼 보여 준 뒤 지운다.
+// 수정·삭제 실패 문구는 이만큼 보여 준 뒤 지운다.
 const EDIT_MESSAGE_CLEAR_MS = 3_000;
 // 일평균 소비에서 빼는 카테고리.
 const DAILY_AVERAGE_EXCLUDED_CATEGORY: SpendingCategory = "주거";
@@ -40,7 +39,8 @@ export function AnalyticsView() {
   const [currencySelection, setCurrencySelection] = useState<{ version: number; currency: CurrencyCode } | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<SpendingCategory | null>(null);
   const [editMessage, setEditMessage] = useState("");
-  const [showDeletedPopup, setShowDeletedPopup] = useState(false);
+  // 수정·삭제 완료 팝업. 달력과 같은 팝업을 쓴다.
+  const [completeAction, setCompleteAction] = useState<"updated" | "deleted" | null>(null);
   const range = getAnalyticsMonthRange(month);
   const query = useMonthlyTransactions({
     errorMessage: "분석 데이터를 불러오지 못했습니다.",
@@ -51,6 +51,8 @@ export function AnalyticsView() {
   const transactionEdit = useTransactionEdit({
     onMessage: setEditMessage,
     onSaved: async ({ next }) => {
+      // 삭제와 같이 수정 완료도 팝업을 먼저 띄우고 내역을 다시 불러온다.
+      setCompleteAction("updated");
       setSelectedCategory(next.category);
       const nextMonth = next.spentDate.slice(0, 7);
 
@@ -59,12 +61,10 @@ export function AnalyticsView() {
       } else {
         await query.reload();
       }
-
-      setEditMessage("수정 완료");
     },
     onDeleted: async () => {
       // 달력과 같이 삭제 완료는 팝업으로 먼저 알리고 내역을 다시 불러온다.
-      setShowDeletedPopup(true);
+      setCompleteAction("deleted");
       await query.reload();
     },
   });
@@ -86,16 +86,16 @@ export function AnalyticsView() {
   const totalAmount = sumCurrencyAmounts(summaries.map((summary) => summary.amount));
   // 이번 달은 오늘까지만 지났으므로 일평균은 오늘까지의 날 수로 낸다.
   // 월세 같은 주거비는 한 번에 크게 나가 하루 소비를 왜곡하므로 일평균에서 뺀다(총 소비에는 포함).
-  const period = getAnalyticsComparisonPeriod(month, getTodayDateValue());
+  const elapsedDays = getAnalyticsElapsedDays(month, getTodayDateValue());
   const averageTransactions = useMemo(
     () => transactions.filter((transaction) => transaction.category !== DAILY_AVERAGE_EXCLUDED_CATEGORY),
     [transactions],
   );
-  const dailyAverage = getDailyAverage(sumComparisonTotal(averageTransactions, null, currency, ratesToKrw), period.elapsedDays, currency);
+  const dailyAverage = getDailyAverage(sumTransactions(averageTransactions, currency, ratesToKrw), elapsedDays, currency);
   // 표시 통화가 아닌 쪽(VND면 KRW, KRW면 설정 통화). 설정 통화가 KRW면 없음.
   const secondaryCurrency = currency === "KRW" ? (selectedCurrency === "KRW" ? null : selectedCurrency) : "KRW";
   const secondaryAverage = secondaryCurrency
-    ? getDailyAverage(sumComparisonTotal(averageTransactions, null, secondaryCurrency, ratesToKrw), period.elapsedDays, secondaryCurrency)
+    ? getDailyAverage(sumTransactions(averageTransactions, secondaryCurrency, ratesToKrw), elapsedDays, secondaryCurrency)
     : null;
   const averageLine = formatAnalyticsAverageLine(
     dailyAverage ? { amount: dailyAverage, currency } : null,
@@ -291,13 +291,21 @@ export function AnalyticsView() {
         />
       )}
 
-      {showDeletedPopup && (
+      {completeAction === "updated" && (
+        <TransactionSaveCompletePopup
+          title="수정 완료"
+          description="소비 내역이 수정되었습니다."
+          onClose={() => setCompleteAction(null)}
+        />
+      )}
+
+      {completeAction === "deleted" && (
         <TransactionSaveCompletePopup
           title="삭제 완료"
           description="소비 내역이 삭제되었습니다."
           icon={Trash2}
           tone="danger"
-          onClose={() => setShowDeletedPopup(false)}
+          onClose={() => setCompleteAction(null)}
         />
       )}
     </div>

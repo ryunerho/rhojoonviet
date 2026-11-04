@@ -1,54 +1,18 @@
-import { addMonths } from "@/lib/calendar/date";
 import { formatCurrencyAmount, getCurrencyFractionDigits, type CurrencyCode } from "@/lib/fx/currency";
-import { sumDisplayCurrencyAmounts, getTransactionDisplayAmount } from "@/lib/transactions/display-amount";
-import type { CalendarTransaction } from "@/types/calendar";
 
 const AMOUNT_SCALE = BigInt(10000);
 
-export type AnalyticsComparisonPeriod = {
-  /** 비교할 지난달(YYYY-MM). 미래 달이면 null. */
-  previousMonth: string | null;
-  /** 이번 달을 보고 있으면 오늘 날짜(일). 지난달도 1일~이 날까지만 비교한다. 지나간 달이면 null(달 전체). */
-  cutoffDay: number | null;
-  /** 일평균을 낼 날 수. 이번 달은 오늘까지, 지나간 달은 그 달 날 수, 미래 달은 0. */
-  elapsedDays: number;
-};
-
 /**
- * 분석 월과 오늘 날짜로 비교 기준을 정한다.
- * 이번 달은 아직 끝나지 않았으므로 지난달 전체가 아니라 "지난달 같은 기간(1일~오늘 날짜)"과 비교한다.
+ * 일평균을 낼 날 수. 이번 달은 아직 끝나지 않았으므로 오늘 날짜(일)까지,
+ * 지나간 달은 그 달 날 수, 미래 달은 0(일평균 없음).
  */
-export function getAnalyticsComparisonPeriod(month: string, today: string): AnalyticsComparisonPeriod {
+export function getAnalyticsElapsedDays(month: string, today: string) {
   const currentMonth = today.slice(0, 7);
+  if (month > currentMonth) return 0;
+  if (month === currentMonth) return Number(today.slice(8, 10));
+
   const [year, monthNumber] = month.split("-").map(Number);
-  const daysInMonth = new Date(year, monthNumber, 0).getDate();
-
-  if (month > currentMonth) {
-    return { previousMonth: null, cutoffDay: null, elapsedDays: 0 };
-  }
-
-  if (month === currentMonth) {
-    const day = Number(today.slice(8, 10));
-    return { previousMonth: addMonths(month, -1), cutoffDay: day, elapsedDays: day };
-  }
-
-  return { previousMonth: addMonths(month, -1), cutoffDay: null, elapsedDays: daysInMonth };
-}
-
-/** 지난달 거래 중 비교 기간(1일~cutoffDay)에 들어가는 것만 표시 통화로 합한다. 화면 환산만 하며 저장값은 바꾸지 않는다. */
-export function sumComparisonTotal(
-  transactions: CalendarTransaction[],
-  cutoffDay: number | null,
-  currency: CurrencyCode,
-  ratesToKrw: Record<string, string> = {},
-) {
-  const included = cutoffDay === null
-    ? transactions
-    : transactions.filter((transaction) => Number(transaction.spentDate.slice(8, 10)) <= cutoffDay);
-
-  return sumDisplayCurrencyAmounts(
-    included.map((transaction) => getTransactionDisplayAmount(transaction, currency, ratesToKrw)),
-  );
+  return new Date(year, monthNumber, 0).getDate();
 }
 
 /** 합계를 날 수로 나눈 일평균. 통화 소수 자릿수에서 반올림한다. 날 수가 0이면 null. */

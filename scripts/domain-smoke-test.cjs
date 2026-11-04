@@ -3095,23 +3095,21 @@ test("Task 69: the selected day shows its count and total, done messages fade, a
 });
 
 test("Task 70: analytics compares with the same period last month and shows a daily average", () => {
-  const {
-    getAnalyticsComparisonPeriod,
-    getDailyAverage,
-    sumComparisonTotal,
-  } = requireProject("lib/analytics/comparison.ts");
+  const { getAnalyticsElapsedDays, getDailyAverage } = requireProject("lib/analytics/comparison.ts");
+  const { sumTransactions } = requireProject("lib/calendar/transactions.ts");
 
-  assert.deepEqual(getAnalyticsComparisonPeriod("2026-11", "2026-11-04"), { previousMonth: "2026-10", cutoffDay: 4, elapsedDays: 4 }, "current month: same period");
-  assert.deepEqual(getAnalyticsComparisonPeriod("2026-10", "2026-11-04"), { previousMonth: "2026-09", cutoffDay: null, elapsedDays: 31 }, "past month: whole month");
-  assert.deepEqual(getAnalyticsComparisonPeriod("2026-02", "2026-11-04"), { previousMonth: "2026-01", cutoffDay: null, elapsedDays: 28 });
-  assert.deepEqual(getAnalyticsComparisonPeriod("2027-01", "2026-11-04"), { previousMonth: null, cutoffDay: null, elapsedDays: 0 }, "future month: nothing");
-  assert.deepEqual(getAnalyticsComparisonPeriod("2027-01", "2027-01-31"), { previousMonth: "2026-12", cutoffDay: 31, elapsedDays: 31 });
+  // Task 73에서 지난달 비교를 없애고 일평균 날 수만 남겼다.
+  assert.equal(getAnalyticsElapsedDays("2026-11", "2026-11-04"), 4, "current month: days so far");
+  assert.equal(getAnalyticsElapsedDays("2026-10", "2026-11-04"), 31, "past month: whole month");
+  assert.equal(getAnalyticsElapsedDays("2026-02", "2026-11-04"), 28);
+  assert.equal(getAnalyticsElapsedDays("2024-02", "2026-11-04"), 29, "leap year");
+  assert.equal(getAnalyticsElapsedDays("2027-01", "2026-11-04"), 0, "future month: no average");
+  assert.equal(getAnalyticsElapsedDays("2027-01", "2027-01-31"), 31);
 
   const tx = (spentDate, amountVnd, amountKrw) => ({ id: spentDate, spentDate, category: "식비", memo: "", amountVnd, amountKrw, vndToKrw: "0.055", inputCurrency: "VND", inputAmount: amountVnd });
-  const previous = [tx("2026-10-01", "100000", "5500"), tx("2026-10-04", "50000", "2750"), tx("2026-10-05", "999999", "55000"), tx("2026-10-31", "1", "0")];
-  assert.equal(sumComparisonTotal(previous, 4, "VND"), "150000", "only days 1..cutoff count");
-  assert.equal(sumComparisonTotal(previous, null, "VND"), "1150000");
-  assert.equal(sumComparisonTotal(previous, 4, "KRW"), "8250", "KRW uses each saved amount_krw");
+  const month = [tx("2026-10-01", "100000", "5500"), tx("2026-10-04", "50000", "2750")];
+  assert.equal(sumTransactions(month, "VND"), "150000");
+  assert.equal(sumTransactions(month, "KRW"), "8250", "KRW uses each saved amount_krw");
 
   assert.equal(getDailyAverage("100000", 3, "VND"), "33333");
   assert.equal(getDailyAverage("200000", 3, "VND"), "66667", "VND rounds to whole dong");
@@ -3121,7 +3119,7 @@ test("Task 70: analytics compares with the same period last month and shows a da
   assert.equal(getDailyAverage("100", 0, "VND"), null);
 
   const view = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
-  assert.match(view, /const period = getAnalyticsComparisonPeriod\(month, getTodayDateValue\(\)\);/);
+  assert.match(view, /const elapsedDays = getAnalyticsElapsedDays\(month, getTodayDateValue\(\)\);/);
   assert.doesNotMatch(view, /previousQuery|getChangePercent/, "Task 73 removed the last-month comparison and its extra request");
   assert.match(view, /\{hasDisplayData && averageLine && \(/, "Task 72 replaced the labeled line with the compact average line");
   assert.match(view, /\{formatDateLabel\(transaction\.spentDate\)\}/);
@@ -3153,7 +3151,7 @@ test("Task 71: the rate refresh button is a 44px target and error pages are Kore
 test("Task 72: day totals and analytics averages show both currencies, and deleting shows a popup", () => {
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
   assert.match(analytics, /const secondaryCurrency = currency === "KRW" \? \(selectedCurrency === "KRW" \? null : selectedCurrency\) : "KRW";/);
-  assert.match(analytics, /getDailyAverage\(sumComparisonTotal\(averageTransactions, null, secondaryCurrency, ratesToKrw\), period\.elapsedDays, secondaryCurrency\)/);
+  assert.match(analytics, /getDailyAverage\(sumTransactions\(averageTransactions, secondaryCurrency, ratesToKrw\), elapsedDays, secondaryCurrency\)/);
   assert.match(analytics, /\{hasDisplayData && averageLine && \(/);
   assert.doesNotMatch(analytics, /일평균 \$\{/);
 
@@ -3173,9 +3171,9 @@ test("Task 72: day totals and analytics averages show both currencies, and delet
 
 test("Task 72: analytics and electric deletes also confirm with the delete popup", () => {
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
-  assert.match(analytics, /onDeleted: async \(\) => \{[\s\S]*?setShowDeletedPopup\(true\);\s*await query\.reload\(\);/);
+  assert.match(analytics, /onDeleted: async \(\) => \{[\s\S]*?setCompleteAction\("deleted"\);\s*await query\.reload\(\);/);
   assert.doesNotMatch(analytics, /setEditMessage\("삭제 완료"\)/);
-  assert.match(analytics, /\{showDeletedPopup && \(\s*<TransactionSaveCompletePopup\s*title="삭제 완료"[\s\S]*?icon=\{Trash2\}\s*tone="danger"\s*onClose=\{\(\) => setShowDeletedPopup\(false\)\}/);
+  assert.match(analytics, /\{completeAction === "deleted" && \(\s*<TransactionSaveCompletePopup\s*title="삭제 완료"[\s\S]*?icon=\{Trash2\}\s*tone="danger"\s*onClose=\{\(\) => setCompleteAction\(null\)\}/);
 
   const electric = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
   const remove = electric.match(/async function handleDeleteReading[\s\S]*?\n  \}\n/);
@@ -3243,13 +3241,31 @@ test("Task 74: daily average leaves out housing, and the rate status label sits 
 
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
   assert.match(analytics, /const DAILY_AVERAGE_EXCLUDED_CATEGORY: SpendingCategory = "주거";/);
-  assert.match(analytics, /getDailyAverage\(sumComparisonTotal\(averageTransactions, null, currency, ratesToKrw\), period\.elapsedDays, currency\)/);
+  assert.match(analytics, /getDailyAverage\(sumTransactions\(averageTransactions, currency, ratesToKrw\), elapsedDays, currency\)/);
 
   const calculator = fs.readFileSync(path.join(rootDir, "components/forms/exchange-calculator.tsx"), "utf8");
   assert.match(calculator, /<div className="flex items-center justify-between gap-3 rounded-md bg-\[var\(--accent-soft\)\] px-3 py-3">/, "label block is vertically centered in the card");
   assert.match(calculator, /<span className="whitespace-nowrap text-lg font-semibold text-\[var\(--accent-strong\)\]">환율 상태<\/span>\s*<button/, "label and button on one row; text-lg line height 28px");
   assert.match(calculator, /<RefreshCw\s*aria-hidden="true"\s*className=\{refreshingRates \? "h-4 w-4 animate-spin/);
   assert.match(calculator, /<span className="w-full rounded-md bg-white px-2 py-1 text-center">/, "status badge is text-sm + py-1 = 28px");
+});
+
+test("Task 75: analytics edits confirm with the update popup, daily average keeps 기타, comparison leftovers are gone", () => {
+  const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
+  assert.match(analytics, /onSaved: async \(\{ next \}\) => \{\s*\/\/[^\n]*\n\s*setCompleteAction\("updated"\);/, "popup first, then reload or month move");
+  assert.doesNotMatch(analytics, /setEditMessage\("수정 완료"\)/);
+  assert.match(analytics, /\{completeAction === "updated" && \(\s*<TransactionSaveCompletePopup\s*title="수정 완료"\s*description="소비 내역이 수정되었습니다\."\s*onClose=\{\(\) => setCompleteAction\(null\)\}/, "same copy and check icon as the calendar");
+  assert.doesNotMatch(analytics, /showDeletedPopup|sumComparisonTotal|getAnalyticsComparisonPeriod|period\./);
+
+  const comparison = fs.readFileSync(path.join(rootDir, "lib/analytics/comparison.ts"), "utf8");
+  assert.doesNotMatch(comparison, /cutoffDay|previousMonth|sumComparisonTotal|getChangePercent/);
+
+  const base = { loading: false, refreshing: false, hasData: true, supabaseConfigured: true, error: "", errorKind: null, retry: () => {} };
+  const tx = (id, category, amountVnd, amountKrw) => ({ ...monthlyTransaction, id, category, amountVnd, amountKrw, inputCurrency: "VND", inputAmount: amountVnd });
+  // 2026-10(31일): 식비 3,100,000 + 기타 3,100,000 + 주거 31,000,000 → 일평균 200,000(기타 포함, 주거 제외).
+  const view = renderAnalyticsForQuery({ ...base, transactions: [tx("food", "식비", "3100000", "161200"), tx("etc", "기타", "3100000", "161200"), tx("rent", "주거", "31000000", "1612000")] });
+  const line = view.nodes.find((node) => node.props && node.props["data-analytics-comparison"]);
+  assert.equal([line.props.children].flat().join(""), "200,000 VND / 10,400 KRW");
 });
 
 (async () => {
