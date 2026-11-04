@@ -1200,3 +1200,26 @@
   3. 분석 총 소비 아래 줄을 "3,722k VND / 193k KRW · +1%"(KRW 선택 시 "193k KRW / 3,722k VND · +1%")로 바꿨다. "일평균"과 "지난달 같은 기간 대비" 글자는 뺐다. 두 통화 일평균은 달력 칸과 같은 축약 표기(`formatCalendarAmount`: VND는 천 단위 k, KRW는 1,000 이상 k·1,000,000 이상 M)를 쓴다. 증감률은 표시 통화 기준이다. 지난달 기록이 없거나 아직 조회 중이면 % 없이 일평균만 보인다.
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 94개(92 → 94, 새 2개: 분석·전기 삭제 팝업, 그리고 축약 표기, 통화 순서, KRW 전용 설정, 0%·% 없음, 달력 두 통화 합계, 삭제 팝업·아이콘·순서). Task 70 테스트의 줄 구조 검사는 새 구조(`averageLine`)로 바꿨고, 분석 렌더링 테스트의 mock에 `Trash2`·팝업을 추가했다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 소스 구조·도메인 테스트로만 확인했다(헤드리스 렌더링 없음). 분석 탭 수정 완료는 요청 범위 밖이라 예전처럼 문구로 알린다. 390px 폭에서 두 통화 합계가 날짜 제목과 한 줄에 들어가는지는 화면으로 확인하지 않았다. 축약 표기는 반올림이라 표시값과 실제 합이 조금 다를 수 있다(예: 3,722,600 → 3,723k).
+- 배포(2026-11-04, 사용자 승인): `4599c46`(앱)·`bb8540f`(docs) push. CI Quality run `41770933809` success, Vercel `dpl_5RJSjTbN3cM7rzugkb1dmBaeLhZC` Ready·production, `bb8540f` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+
+### Task 73: 삭제 팝업 붉은 아이콘 · 삭제 확인창 보조문구 제거 · 계산 탭 새로고침 아이콘 축소 · 달력 월 합계 두 통화 · 분석 일평균 전체 금액 · 분석 카테고리 상세 요약 (2026-11-04)
+
+- 배경: 사용자 운영 QA(Task 72) 후 요청.
+- 범위: `components/transactions/transaction-save-complete-popup.tsx`, `components/ui/confirm-dialog.tsx`, `components/transactions/transaction-edit-sheet.tsx`, `components/electric/electric-view.tsx`, `components/forms/exchange-calculator.tsx`, `components/calendar/calendar-view.tsx`, `components/analytics/analytics-view.tsx`, `lib/analytics/comparison.ts`, `scripts/domain-smoke-test.cjs`.
+  1. 달력·분석·전기 삭제 완료 팝업의 휴지통 아이콘을 붉은색으로.
+  2. 소비 내역·계량기 기록 삭제 확인창의 보조문구("삭제하면 되돌릴 수 없습니다" 등)를 없애고 창 크기를 줄인다.
+  3. 계산 탭 환율 새로고침 버튼을 "환율 상태" 글자 높이만큼으로 줄인다.
+  4. 달력 총 소비 아래에 다른 통화 합계(분석 일평균 줄 서식). KRW 선택 시 KRW가 위, 설정 통화가 아래.
+  5. 분석 총 소비 아래 줄을 전체 금액 "1,007,333 VND / 52,333 KRW"로, 증감률 제거.
+  6. 분석 카테고리 상세 제목 옆에 "1건 · 84,000 VND / 4,385 KRW"(달력 날짜 합계와 같은 방식).
+  - API·DB 변경 없음. 화면 환산만.
+- 완료 기준: `npm run verify:isolated` 통과. 도메인·구조 테스트로 표기 확인.
+- 결과:
+  1. 삭제 완료 팝업(달력·분석·전기)의 휴지통 아이콘을 붉은색(`bg-red-50 text-red-600`, 삭제 확인창 아이콘과 같은 색)으로 바꿨다. `TransactionSaveCompletePopup`에 `tone` 속성(`"default"`/`"danger"`)을 추가했고, 저장·수정 완료는 기존 색 그대로다.
+  2. 소비 내역·계량기 기록 삭제 확인창의 보조문구를 없앴다. `ConfirmDialog`의 `description`을 생략할 수 있게 하고, 생략하면 제목 아래 바로 대상 목록이 와서 창 높이가 줄어든다(문구 줄 + 위아래 여백 약 1줄 반). 스크린리더 설명은 대상 목록을 읽는다. 다른 확인창(분류 대기 지우기, 규칙 삭제, 입력 버리기)은 문구를 유지한다.
+  3. 계산 탭 환율 새로고침 버튼을 44px에서 "환율 상태" 글자 줄 높이인 20px(아이콘 14px)로 줄였다. 누르는 범위는 보이지 않는 영역으로 44px를 유지한다.
+  4. 달력 총 소비 아래에 다른 통화 합계를 전체 금액으로 보여 준다(분석 일평균 줄과 같은 `text-xs text-white/80`). VND 선택 시 "31,220,598 VND" 아래 "1,618,045 KRW", KRW 선택 시 KRW 아래 설정 통화. 설정 통화가 KRW면 한 줄만.
+  5. 분석 총 소비 아래 줄을 전체 금액 일평균 "1,007,333 VND / 52,333 KRW"(KRW 선택 시 "52,333 KRW / 1,007,333 VND")로 바꾸고 증감률을 뺐다. 증감률에만 쓰던 지난달 조회(`previousQuery`)와 `getChangePercent`·축약 표기 함수도 없앴다. 분석 탭을 열 때 요청이 1번 줄어든다.
+  6. 분석 카테고리 상세 제목 옆에 "2건 · 84,000 VND / 4,385 KRW"를 달력 선택 날짜 합계와 같은 함수(`sumTransactions`)·서식으로 보여 준다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 95개(94 → 95, 새 1개: 팝업 붉은 아이콘, 확인창 문구 제거·설명 연결, 일평균 전체 금액·KRW 순서·KRW 전용·소수 통화·미래 달, 달력 월 두 통화 합계 구조, 분석 카테고리 상세 합계 렌더링 "2건 · 84,000 VND / 4,385 KRW"). Task 70~72 테스트를 새 동작(지난달 조회 없음, 20px 버튼, `tone`)에 맞게 고쳤다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 소스 구조·도메인 테스트로만 확인했다(헤드리스 렌더링 없음). 390px 폭에서 카테고리 상세 합계가 "식비 상세"와 한 줄에 들어가는지는 화면으로 확인하지 않았다. 20px 버튼의 넓힌 터치 영역은 실기기에서 확인하지 않았다.
