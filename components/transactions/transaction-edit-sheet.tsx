@@ -237,7 +237,6 @@ export function TransactionEditSheet({
       {confirmingDelete && (
         <ConfirmDialog
           title="이 소비 내역을 삭제할까요?"
-          description="삭제하면 되돌릴 수 없습니다."
           details={[
             ["날짜", formatDateLabel(transaction.spentDate)],
             ["카테고리", transaction.category],

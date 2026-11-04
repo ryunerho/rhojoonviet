@@ -19,10 +19,10 @@ import {
 import {
   formatAnalyticsAverageLine,
   getAnalyticsComparisonPeriod,
-  getChangePercent,
   getDailyAverage,
   sumComparisonTotal,
 } from "@/lib/analytics/comparison";
+import { sumTransactions } from "@/lib/calendar/transactions";
 import { addMonths, formatDateLabel, getCurrentMonthValue, getMonthLabel, getTodayDateValue, isMonthValue } from "@/lib/calendar/date";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
@@ -46,14 +46,6 @@ export function AnalyticsView() {
     requestTimeoutMs: 15_000,
     retainPreviousData: true,
   });
-  // 지난달 비교용. 사용자가 "이전 월"로 넘어가면 같은 주소라 캐시를 그대로 쓴다.
-  const previousRange = getAnalyticsMonthRange(addMonths(month, -1));
-  const previousQuery = useMonthlyTransactions({
-    errorMessage: "지난달 데이터를 불러오지 못했습니다.",
-    url: `/api/transactions/analytics?from=${previousRange.from}&to=${previousRange.to}`,
-    requestTimeoutMs: 15_000,
-  });
-  const { reload: reloadPrevious } = previousQuery;
   const transactionEdit = useTransactionEdit({
     onMessage: setEditMessage,
     onSaved: async ({ next }) => {
@@ -63,7 +55,7 @@ export function AnalyticsView() {
       if (nextMonth !== month) {
         setMonth(nextMonth);
       } else {
-        await Promise.all([query.reload(), reloadPrevious()]);
+        await query.reload();
       }
 
       setEditMessage("수정 완료");
@@ -71,7 +63,7 @@ export function AnalyticsView() {
     onDeleted: async () => {
       // 달력과 같이 삭제 완료는 팝업으로 먼저 알리고 내역을 다시 불러온다.
       setShowDeletedPopup(true);
-      await Promise.all([query.reload(), reloadPrevious()]);
+      await query.reload();
     },
   });
 
@@ -90,7 +82,7 @@ export function AnalyticsView() {
     [currency, ratesToKrw, transactions],
   );
   const totalAmount = sumCurrencyAmounts(summaries.map((summary) => summary.amount));
-  // 이번 달은 오늘까지만 지났으므로 일평균은 오늘까지의 날 수로, 지난달은 같은 기간(1일~오늘 날짜)과 비교한다.
+  // 이번 달은 오늘까지만 지났으므로 일평균은 오늘까지의 날 수로 낸다.
   const period = getAnalyticsComparisonPeriod(month, getTodayDateValue());
   const dailyAverage = getDailyAverage(totalAmount, period.elapsedDays, currency);
   // 표시 통화가 아닌 쪽(VND면 KRW, KRW면 설정 통화). 설정 통화가 KRW면 없음.
@@ -98,18 +90,9 @@ export function AnalyticsView() {
   const secondaryAverage = secondaryCurrency
     ? getDailyAverage(sumComparisonTotal(transactions, null, secondaryCurrency, ratesToKrw), period.elapsedDays, secondaryCurrency)
     : null;
-  const previousReady = Boolean(period.previousMonth)
-    && previousQuery.hasData
-    && !previousQuery.loading
-    && !previousQuery.error;
-  const previousTotal = previousReady
-    ? sumComparisonTotal(previousQuery.transactions, period.cutoffDay, currency, ratesToKrw)
-    : null;
-  const changePercent = previousTotal === null ? null : getChangePercent(totalAmount, previousTotal);
   const averageLine = formatAnalyticsAverageLine(
     dailyAverage ? { amount: dailyAverage, currency } : null,
     secondaryCurrency && secondaryAverage ? { amount: secondaryAverage, currency: secondaryCurrency } : null,
-    changePercent,
   );
 
   useEffect(() => {
@@ -124,6 +107,11 @@ export function AnalyticsView() {
     () => filterTransactionsByCategory(transactions, effectiveSelectedCategory),
     [effectiveSelectedCategory, transactions],
   );
+  // 카테고리 상세 합계는 달력 선택 날짜 합계와 같은 방식(표시 통화 / 다른 통화, 화면 환산만).
+  const selectedCategoryTotal = sumTransactions(selectedTransactions, currency, ratesToKrw);
+  const selectedCategorySecondaryTotal = secondaryCurrency
+    ? sumTransactions(selectedTransactions, secondaryCurrency, ratesToKrw)
+    : null;
 
   return (
     <div className="space-y-4" aria-busy={pending} data-pull-refresh-draft={Boolean(transactionEdit.editingTransaction)} data-pull-refresh-busy={transactionEdit.saving || transactionEdit.deleting}>
@@ -249,6 +237,12 @@ export function AnalyticsView() {
           <p className="text-sm font-semibold text-slate-900">
             {effectiveSelectedCategory ? `${effectiveSelectedCategory} 상세` : "카테고리 선택"}
           </p>
+          {selectedTransactions.length > 0 && (
+            <span data-category-detail-total className="ml-3 shrink-0 text-xs font-semibold text-slate-600">
+              {selectedTransactions.length}건 · {formatFullAmount(selectedCategoryTotal, currency)}
+              {secondaryCurrency && selectedCategorySecondaryTotal !== null && ` / ${formatFullAmount(selectedCategorySecondaryTotal, secondaryCurrency)}`}
+            </span>
+          )}
         </div>
 
         {selectedTransactions.length === 0 ? (
@@ -295,6 +289,7 @@ export function AnalyticsView() {
           title="삭제 완료"
           description="소비 내역이 삭제되었습니다."
           icon={Trash2}
+          tone="danger"
           onClose={() => setShowDeletedPopup(false)}
         />
       )}

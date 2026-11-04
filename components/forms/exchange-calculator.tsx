@@ -118,16 +118,17 @@ export function ExchangeCalculator() {
         <div className="flex min-w-0 flex-col items-start gap-1.5 pt-1">
           <span className="text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
           <div className="flex items-center gap-1.5">
+            {/* 보이는 크기는 "환율 상태" 글자 줄 높이(20px)에 맞추고, 누르는 범위는 before로 44px까지 넓힌다. */}
             <button
               type="button"
               onClick={() => void refreshLatestRates()}
               disabled={refreshingRates || loadingRates}
               aria-label="환율 새로고침"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-[var(--accent-strong)] shadow-sm transition active:scale-95 disabled:opacity-60"
+              className="relative grid h-5 w-5 shrink-0 place-items-center rounded border border-slate-200 bg-white text-[var(--accent-strong)] shadow-sm transition before:absolute before:-inset-3 before:content-[''] active:scale-95 disabled:opacity-60"
             >
               <RefreshCw
                 aria-hidden="true"
-                className={refreshingRates ? "h-4 w-4 animate-spin motion-reduce:animate-none" : "h-4 w-4"}
+                className={refreshingRates ? "h-3.5 w-3.5 animate-spin motion-reduce:animate-none" : "h-3.5 w-3.5"}
               />
             </button>
             <span role="status" aria-live="polite" className="whitespace-nowrap text-xs font-semibold">

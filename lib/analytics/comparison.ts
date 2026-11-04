@@ -1,6 +1,5 @@
 import { addMonths } from "@/lib/calendar/date";
-import { formatCalendarAmount } from "@/lib/calendar/transactions";
-import { getCurrencyFractionDigits, type CurrencyCode } from "@/lib/fx/currency";
+import { formatCurrencyAmount, getCurrencyFractionDigits, type CurrencyCode } from "@/lib/fx/currency";
 import { sumDisplayCurrencyAmounts, getTransactionDisplayAmount } from "@/lib/transactions/display-amount";
 import type { CalendarTransaction } from "@/types/calendar";
 
@@ -52,23 +51,6 @@ export function sumComparisonTotal(
   );
 }
 
-/** 지난 기간 대비 증감률(%, 정수 반올림). 지난 기간이 0이면 비교할 수 없어 null. */
-export function getChangePercent(current: string, previous: string) {
-  const currentScaled = parseAmountScaled(current);
-  const previousScaled = parseAmountScaled(previous);
-
-  if (previousScaled === BigInt(0)) return null;
-
-  const diff = currentScaled - previousScaled;
-  const negative = diff < BigInt(0);
-  const absolute = negative ? -diff : diff;
-  // 반올림: (|차이| × 100 × 2 + 지난값) / (지난값 × 2)
-  const rounded = (absolute * BigInt(200) + previousScaled) / (previousScaled * BigInt(2));
-  const value = Number(rounded);
-
-  return negative ? -value : value;
-}
-
 /** 합계를 날 수로 나눈 일평균. 통화 소수 자릿수에서 반올림한다. 날 수가 0이면 null. */
 export function getDailyAverage(total: string, days: number, currency: CurrencyCode) {
   if (!Number.isInteger(days) || days <= 0) return null;
@@ -86,26 +68,16 @@ export function getDailyAverage(total: string, days: number, currency: CurrencyC
 
 type CurrencyAmount = { amount: string; currency: CurrencyCode };
 
-/** 달력 칸과 같은 축약 표기에 통화를 붙인다. 예: "3,722k VND", "193k KRW". 0은 "0 VND". */
-export function formatCompactCurrencyAmount({ amount, currency }: CurrencyAmount) {
-  return `${formatCalendarAmount(amount, currency) || "0"} ${currency}`;
-}
-
 /**
- * 분석 총 소비 아래 줄. 표시 통화 일평균을 앞에, 다른 통화 일평균을 뒤에 두고 증감률을 붙인다.
- * 예: "3,722k VND / 193k KRW · +1%". 일평균이 없으면(미래 달) 증감률만, 둘 다 없으면 빈 문자열.
+ * 분석 총 소비 아래 줄. 표시 통화 일평균을 앞에, 다른 통화 일평균을 뒤에 전체 금액으로 둔다.
+ * 예: "1,007,333 VND / 52,333 KRW". 일평균이 없으면(미래 달) 빈 문자열.
  */
-export function formatAnalyticsAverageLine(
-  primary: CurrencyAmount | null,
-  secondary: CurrencyAmount | null,
-  changePercent: number | null,
-) {
-  const average = primary
-    ? [primary, secondary].filter((item): item is CurrencyAmount => Boolean(item)).map(formatCompactCurrencyAmount).join(" / ")
-    : "";
-  const change = changePercent === null ? "" : `${changePercent > 0 ? "+" : ""}${changePercent}%`;
-
-  return [average, change].filter(Boolean).join(" · ");
+export function formatAnalyticsAverageLine(primary: CurrencyAmount | null, secondary: CurrencyAmount | null) {
+  if (!primary) return "";
+  return [primary, secondary]
+    .filter((item): item is CurrencyAmount => Boolean(item))
+    .map(({ amount, currency }) => formatCurrencyAmount(amount, currency))
+    .join(" / ");
 }
 
 function parseAmountScaled(value: string) {

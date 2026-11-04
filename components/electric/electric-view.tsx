@@ -666,7 +666,6 @@ export function ElectricView() {
       {pendingDelete && (
         <ConfirmDialog
           title="이 계량기 기록을 삭제할까요?"
-          description="삭제하면 되돌릴 수 없고, 이번 달 사용량 계산이 다시 이루어집니다."
           details={[
             ["날짜", formatDateLabel(pendingDelete.readingDate)],
             ["계량기", formatMeterDisplay(pendingDelete.meterValue)],
@@ -714,7 +713,7 @@ export function ElectricView() {
             : saveCompleteAction === "updated"
               ? "계량기 수치가 수정되었습니다."
               : "계량기 수치가 기록되었습니다."}
-          {...(saveCompleteAction === "deleted" ? { icon: Trash2 } : {})}
+          {...(saveCompleteAction === "deleted" ? { icon: Trash2, tone: "danger" as const } : {})}
           onClose={() => setSaveCompleteAction(null)}
         />
       )}

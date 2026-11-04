@@ -3097,7 +3097,6 @@ test("Task 69: the selected day shows its count and total, done messages fade, a
 test("Task 70: analytics compares with the same period last month and shows a daily average", () => {
   const {
     getAnalyticsComparisonPeriod,
-    getChangePercent,
     getDailyAverage,
     sumComparisonTotal,
   } = requireProject("lib/analytics/comparison.ts");
@@ -3114,15 +3113,6 @@ test("Task 70: analytics compares with the same period last month and shows a da
   assert.equal(sumComparisonTotal(previous, null, "VND"), "1150000");
   assert.equal(sumComparisonTotal(previous, 4, "KRW"), "8250", "KRW uses each saved amount_krw");
 
-  assert.equal(getChangePercent("120000", "100000"), 20);
-  assert.equal(getChangePercent("80000", "100000"), -20);
-  assert.equal(getChangePercent("100000", "100000"), 0);
-  assert.equal(getChangePercent("100005", "100000"), 0);
-  assert.equal(getChangePercent("2", "3"), -33);
-  assert.equal(getChangePercent("1", "3"), -67, "rounds half up on the magnitude");
-  assert.equal(getChangePercent("1.5", "1"), 50, "decimal currencies");
-  assert.equal(getChangePercent("5000", "0"), null, "no previous spending: no percent");
-
   assert.equal(getDailyAverage("100000", 3, "VND"), "33333");
   assert.equal(getDailyAverage("200000", 3, "VND"), "66667", "VND rounds to whole dong");
   assert.equal(getDailyAverage("10", 3, "USD"), "3.33");
@@ -3132,10 +3122,8 @@ test("Task 70: analytics compares with the same period last month and shows a da
 
   const view = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
   assert.match(view, /const period = getAnalyticsComparisonPeriod\(month, getTodayDateValue\(\)\);/);
-  assert.match(view, /url: `\/api\/transactions\/analytics\?from=\$\{previousRange\.from\}&to=\$\{previousRange\.to\}`/, "previous month uses the same API URL shape so its cache is shared");
-  assert.match(view, /&& !previousQuery\.loading\s*&& !previousQuery\.error;/, "no comparison from stale or failed data");
+  assert.doesNotMatch(view, /previousQuery|getChangePercent/, "Task 73 removed the last-month comparison and its extra request");
   assert.match(view, /\{hasDisplayData && averageLine && \(/, "Task 72 replaced the labeled line with the compact average line");
-  assert.match(view, /await Promise\.all\(\[query\.reload\(\), reloadPrevious\(\)\]\);/);
   assert.match(view, /\{formatDateLabel\(transaction\.spentDate\)\}/);
   assert.match(view, /window\.setTimeout\(\(\) => setEditMessage\(""\), EDIT_MESSAGE_CLEAR_MS\)/);
   assert.match(view, /<PieChart summaries=\{summaries\} \/>/, "chart is unchanged");
@@ -3143,7 +3131,7 @@ test("Task 70: analytics compares with the same period last month and shows a da
 
 test("Task 71: the rate refresh button is a 44px target and error pages are Korean screens without error details", () => {
   const calculator = fs.readFileSync(path.join(rootDir, "components/forms/exchange-calculator.tsx"), "utf8");
-  assert.match(calculator, /aria-label="환율 새로고침"\s*className="grid h-11 w-11 shrink-0 place-items-center/);
+  assert.match(calculator, /aria-label="환율 새로고침"\s*className="relative grid h-5 w-5 shrink-0 place-items-center[^"]*before:-inset-3/, "Task 73: text-height button with a 44px touch area");
   assert.doesNotMatch(calculator, /h-\[29px\]|h-\[13px\]/);
 
   const screen = fs.readFileSync(path.join(rootDir, "components/layout/error-screen.tsx"), "utf8");
@@ -3163,24 +3151,6 @@ test("Task 71: the rate refresh button is a 44px target and error pages are Kore
 });
 
 test("Task 72: day totals and analytics averages show both currencies, and deleting shows a popup", () => {
-  const { formatAnalyticsAverageLine, formatCompactCurrencyAmount } = requireProject("lib/analytics/comparison.ts");
-  assert.equal(formatCompactCurrencyAmount({ amount: "3722128", currency: "VND" }), "3,722k VND");
-  assert.equal(formatCompactCurrencyAmount({ amount: "193456", currency: "KRW" }), "193k KRW");
-  assert.equal(formatCompactCurrencyAmount({ amount: "0", currency: "VND" }), "0 VND");
-  assert.equal(
-    formatAnalyticsAverageLine({ amount: "3722128", currency: "VND" }, { amount: "193456", currency: "KRW" }, 1),
-    "3,722k VND / 193k KRW · +1%",
-  );
-  assert.equal(
-    formatAnalyticsAverageLine({ amount: "193456", currency: "KRW" }, { amount: "3722128", currency: "VND" }, 1),
-    "193k KRW / 3,722k VND · +1%",
-    "KRW first when KRW is selected",
-  );
-  assert.equal(formatAnalyticsAverageLine({ amount: "193456", currency: "KRW" }, null, -5), "193k KRW · -5%", "KRW-only setting");
-  assert.equal(formatAnalyticsAverageLine({ amount: "193456", currency: "KRW" }, { amount: "3722128", currency: "VND" }, 0), "193k KRW / 3,722k VND · 0%");
-  assert.equal(formatAnalyticsAverageLine({ amount: "193456", currency: "KRW" }, { amount: "3722128", currency: "VND" }, null), "193k KRW / 3,722k VND", "no previous data: no percent");
-  assert.equal(formatAnalyticsAverageLine(null, null, null), "");
-
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
   assert.match(analytics, /const secondaryCurrency = currency === "KRW" \? \(selectedCurrency === "KRW" \? null : selectedCurrency\) : "KRW";/);
   assert.match(analytics, /getDailyAverage\(sumComparisonTotal\(transactions, null, secondaryCurrency, ratesToKrw\), period\.elapsedDays, secondaryCurrency\)/);
@@ -3194,7 +3164,7 @@ test("Task 72: day totals and analytics averages show both currencies, and delet
   assert.match(calendar, /onDeleted: async \(\) => \{[\s\S]*?setSaveCompleteAction\("deleted"\);\s*await query\.reload\(\);/, "popup first, then reload");
   assert.doesNotMatch(calendar, /setEditMessage\("삭제 완료"\)/);
   assert.match(calendar, /saveCompleteAction === "deleted" \? "삭제 완료"/);
-  assert.match(calendar, /saveCompleteAction === "deleted" \? \{ icon: Trash2 \} : \{\}/);
+  assert.match(calendar, /saveCompleteAction === "deleted" \? \{ icon: Trash2, tone: "danger" as const \} : \{\}/);
 
   const popup = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-save-complete-popup.tsx"), "utf8");
   assert.match(popup, /icon: Icon = Check,/, "save and update keep the check icon");
@@ -3203,9 +3173,9 @@ test("Task 72: day totals and analytics averages show both currencies, and delet
 
 test("Task 72: analytics and electric deletes also confirm with the delete popup", () => {
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
-  assert.match(analytics, /onDeleted: async \(\) => \{[\s\S]*?setShowDeletedPopup\(true\);\s*await Promise\.all\(\[query\.reload\(\), reloadPrevious\(\)\]\);/);
+  assert.match(analytics, /onDeleted: async \(\) => \{[\s\S]*?setShowDeletedPopup\(true\);\s*await query\.reload\(\);/);
   assert.doesNotMatch(analytics, /setEditMessage\("삭제 완료"\)/);
-  assert.match(analytics, /\{showDeletedPopup && \(\s*<TransactionSaveCompletePopup\s*title="삭제 완료"[\s\S]*?icon=\{Trash2\}\s*onClose=\{\(\) => setShowDeletedPopup\(false\)\}/);
+  assert.match(analytics, /\{showDeletedPopup && \(\s*<TransactionSaveCompletePopup\s*title="삭제 완료"[\s\S]*?icon=\{Trash2\}\s*tone="danger"\s*onClose=\{\(\) => setShowDeletedPopup\(false\)\}/);
 
   const electric = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
   const remove = electric.match(/async function handleDeleteReading[\s\S]*?\n  \}\n/);
@@ -3214,7 +3184,48 @@ test("Task 72: analytics and electric deletes also confirm with the delete popup
   assert.doesNotMatch(remove[0], /message: "삭제 완료"/);
   assert.match(electric, /saveCompleteAction === "deleted" \? "삭제 완료"/);
   assert.match(electric, /"계량기 기록이 삭제되었습니다\."/);
-  assert.match(electric, /saveCompleteAction === "deleted" \? \{ icon: Trash2 \} : \{\}/);
+  assert.match(electric, /saveCompleteAction === "deleted" \? \{ icon: Trash2, tone: "danger" as const \} : \{\}/);
+});
+
+test("Task 73: red delete icon, no delete warning copy, month and category totals in two currencies, full daily averages", () => {
+  const popup = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-save-complete-popup.tsx"), "utf8");
+  assert.match(popup, /tone = "default",/, "save and update keep the accent icon");
+  assert.match(popup, /tone === "danger" \? "bg-red-50 text-red-600" : "bg-\[var\(--accent-soft\)\] text-\[var\(--accent-strong\)\]"/);
+
+  const dialog = fs.readFileSync(path.join(rootDir, "components/ui/confirm-dialog.tsx"), "utf8");
+  assert.match(dialog, /description\?: string;/);
+  assert.match(dialog, /\{description && <p id=\{descriptionId\}/);
+  assert.match(dialog, /aria-describedby=\{description \? descriptionId : detailsId\}/);
+  const editSheet = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-edit-sheet.tsx"), "utf8");
+  const electric = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
+  assert.doesNotMatch(editSheet, /삭제하면 되돌릴 수 없습니다/);
+  assert.doesNotMatch(electric, /삭제하면 되돌릴 수 없고/);
+  assert.match(editSheet, /<ConfirmDialog\s*title="이 소비 내역을 삭제할까요\?"\s*details=/);
+  assert.match(electric, /<ConfirmDialog\s*title="이 계량기 기록을 삭제할까요\?"\s*details=/);
+
+  const { formatAnalyticsAverageLine } = requireProject("lib/analytics/comparison.ts");
+  assert.equal(formatAnalyticsAverageLine({ amount: "1007333", currency: "VND" }, { amount: "52333", currency: "KRW" }), "1,007,333 VND / 52,333 KRW");
+  assert.equal(formatAnalyticsAverageLine({ amount: "52333", currency: "KRW" }, { amount: "1007333", currency: "VND" }), "52,333 KRW / 1,007,333 VND", "KRW first when KRW is selected");
+  assert.equal(formatAnalyticsAverageLine({ amount: "52333", currency: "KRW" }, null), "52,333 KRW", "KRW-only setting");
+  assert.equal(formatAnalyticsAverageLine({ amount: "3.33", currency: "USD" }, { amount: "4500", currency: "KRW" }), "3.33 USD / 4,500 KRW");
+  assert.equal(formatAnalyticsAverageLine(null, null), "", "future month");
+  assert.doesNotMatch(formatAnalyticsAverageLine({ amount: "1007333", currency: "VND" }, { amount: "52333", currency: "KRW" }), /%|k /);
+
+  const calendar = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-view.tsx"), "utf8");
+  assert.match(calendar, /const monthSecondaryTotal = secondaryCurrency\s*\? sumTransactions\(transactions, secondaryCurrency, ratesToKrw\)\s*: null;/);
+  assert.match(calendar, /\{formatFullAmount\(monthTotal, currency\)\}\s*<\/p>\s*\{secondaryCurrency && monthSecondaryTotal !== null && \(\s*<p data-month-secondary-total className="mt-1 text-xs text-white\/80">\s*\{formatFullAmount\(monthSecondaryTotal, secondaryCurrency\)\}/, "same style as the analytics average line, right under the month total");
+  const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
+  assert.match(analytics, /<p data-analytics-comparison className="mt-1 text-xs text-white\/80">/, "month total second line copies this style");
+  assert.match(analytics, /const selectedCategoryTotal = sumTransactions\(selectedTransactions, currency, ratesToKrw\);/);
+  assert.match(analytics, /<span data-category-detail-total className="ml-3 shrink-0 text-xs font-semibold text-slate-600">\s*\{selectedTransactions\.length\}건 · \{formatFullAmount\(selectedCategoryTotal, currency\)\}\s*\{secondaryCurrency && selectedCategorySecondaryTotal !== null && ` \/ \$\{formatFullAmount\(selectedCategorySecondaryTotal, secondaryCurrency\)\}`\}/);
+
+  const base = { loading: false, refreshing: false, hasData: true, supabaseConfigured: true, error: "", errorKind: null, retry: () => {} };
+  const tx = (id, amountVnd, amountKrw) => ({ ...monthlyTransaction, id, category: "식비", amountVnd, amountKrw, inputCurrency: "VND", inputAmount: amountVnd });
+  const view = renderAnalyticsForQuery({ ...base, transactions: [tx("a", "50000", "2600"), tx("b", "34000", "1785")] });
+  const detail = view.nodes.find((node) => node.props && node.props["data-category-detail-total"]);
+  assert.ok(detail, "category detail shows a total");
+  const flat = [detail.props.children].flat(Infinity).filter((part) => typeof part === "string" || typeof part === "number").join("");
+  assert.equal(flat, "2건 · 84,000 VND / 4,385 KRW");
 });
 
 (async () => {

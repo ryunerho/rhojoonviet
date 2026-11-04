@@ -125,6 +125,10 @@ export function CalendarView() {
     ? sumTransactions(selectedTransactions, secondaryCurrency, ratesToKrw)
     : null;
   const monthTotal = sumTransactions(transactions, currency, ratesToKrw);
+  // 월 총 소비 아래에 다른 통화 합계를 함께 보여 준다(화면 환산만, KRW는 저장된 amount_krw 합계).
+  const monthSecondaryTotal = secondaryCurrency
+    ? sumTransactions(transactions, secondaryCurrency, ratesToKrw)
+    : null;
   const dailyAverageBasis = useMemo(
       () => buildDailyColorAverageBasis(byDate, currency, ratesToKrw),
     [byDate, currency, ratesToKrw],
@@ -428,6 +432,11 @@ export function CalendarView() {
             <p className="mt-1 break-words text-2xl font-semibold">
               {formatFullAmount(monthTotal, currency)}
             </p>
+            {secondaryCurrency && monthSecondaryTotal !== null && (
+              <p data-month-secondary-total className="mt-1 text-xs text-white/80">
+                {formatFullAmount(monthSecondaryTotal, secondaryCurrency)}
+              </p>
+            )}
           </div>
           <CurrencyToggle
             currency={currency}
@@ -732,7 +741,7 @@ export function CalendarView() {
             : saveCompleteAction === "updated"
               ? "소비 내역이 수정되었습니다."
               : "소비 내역이 기록되었습니다."}
-          {...(saveCompleteAction === "deleted" ? { icon: Trash2 } : {})}
+          {...(saveCompleteAction === "deleted" ? { icon: Trash2, tone: "danger" as const } : {})}
           onClose={() => setSaveCompleteAction(null)}
         />
       )}
