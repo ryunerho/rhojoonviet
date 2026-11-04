@@ -31,6 +31,8 @@ import type { SpendingCategory } from "@/types/transactions";
 
 // "수정 완료"·"삭제 완료" 문구는 이만큼 보여 준 뒤 지운다.
 const EDIT_MESSAGE_CLEAR_MS = 3_000;
+// 일평균 소비에서 빼는 카테고리.
+const DAILY_AVERAGE_EXCLUDED_CATEGORY: SpendingCategory = "주거";
 
 export function AnalyticsView() {
   const { selectedCurrency, selectedCurrencyVersion, ratesToKrw } = useAppSettings();
@@ -83,12 +85,17 @@ export function AnalyticsView() {
   );
   const totalAmount = sumCurrencyAmounts(summaries.map((summary) => summary.amount));
   // 이번 달은 오늘까지만 지났으므로 일평균은 오늘까지의 날 수로 낸다.
+  // 월세 같은 주거비는 한 번에 크게 나가 하루 소비를 왜곡하므로 일평균에서 뺀다(총 소비에는 포함).
   const period = getAnalyticsComparisonPeriod(month, getTodayDateValue());
-  const dailyAverage = getDailyAverage(totalAmount, period.elapsedDays, currency);
+  const averageTransactions = useMemo(
+    () => transactions.filter((transaction) => transaction.category !== DAILY_AVERAGE_EXCLUDED_CATEGORY),
+    [transactions],
+  );
+  const dailyAverage = getDailyAverage(sumComparisonTotal(averageTransactions, null, currency, ratesToKrw), period.elapsedDays, currency);
   // 표시 통화가 아닌 쪽(VND면 KRW, KRW면 설정 통화). 설정 통화가 KRW면 없음.
   const secondaryCurrency = currency === "KRW" ? (selectedCurrency === "KRW" ? null : selectedCurrency) : "KRW";
   const secondaryAverage = secondaryCurrency
-    ? getDailyAverage(sumComparisonTotal(transactions, null, secondaryCurrency, ratesToKrw), period.elapsedDays, secondaryCurrency)
+    ? getDailyAverage(sumComparisonTotal(averageTransactions, null, secondaryCurrency, ratesToKrw), period.elapsedDays, secondaryCurrency)
     : null;
   const averageLine = formatAnalyticsAverageLine(
     dailyAverage ? { amount: dailyAverage, currency } : null,

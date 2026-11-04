@@ -114,30 +114,28 @@ export function ExchangeCalculator() {
         {copyNotice?.message ?? ""}
       </div>
 
-      <div className="flex items-start justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-3">
-        <div className="flex min-w-0 flex-col items-start gap-1.5 pt-1">
-          <span className="text-sm font-semibold text-[var(--accent-strong)]">환율 상태</span>
-          <div className="flex items-center gap-1.5">
-            {/* 보이는 크기는 "환율 상태" 글자 줄 높이(20px)에 맞추고, 누르는 범위는 before로 44px까지 넓힌다. */}
-            <button
-              type="button"
-              onClick={() => void refreshLatestRates()}
-              disabled={refreshingRates || loadingRates}
-              aria-label="환율 새로고침"
-              className="relative grid h-5 w-5 shrink-0 place-items-center rounded border border-slate-200 bg-white text-[var(--accent-strong)] shadow-sm transition before:absolute before:-inset-3 before:content-[''] active:scale-95 disabled:opacity-60"
-            >
-              <RefreshCw
-                aria-hidden="true"
-                className={refreshingRates ? "h-3.5 w-3.5 animate-spin motion-reduce:animate-none" : "h-3.5 w-3.5"}
-              />
-            </button>
-            <span role="status" aria-live="polite" className="whitespace-nowrap text-xs font-semibold">
-              {rateNotice &&
-                <span className={rateNotice.ok ? "text-emerald-700" : "text-red-700"}>
-                  {rateNotice.ok ? "갱신 완료" : "갱신 실패"}
-                </span>}
-            </span>
-          </div>
+      <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-3">
+        {/* "환율 상태"와 새로고침 버튼은 카드 세로 가운데에 한 줄로 둔다. 둘 다 오른쪽 "정상" 칸 높이(28px)에 맞춘다. */}
+        <div className="relative flex min-w-0 items-center gap-2">
+          <span className="whitespace-nowrap text-lg font-semibold text-[var(--accent-strong)]">환율 상태</span>
+          <button
+            type="button"
+            onClick={() => void refreshLatestRates()}
+            disabled={refreshingRates || loadingRates}
+            aria-label="환율 새로고침"
+            className="relative grid h-7 w-7 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-[var(--accent-strong)] shadow-sm transition before:absolute before:-inset-2 before:content-[''] active:scale-95 disabled:opacity-60"
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={refreshingRates ? "h-4 w-4 animate-spin motion-reduce:animate-none" : "h-4 w-4"}
+            />
+          </button>
+          <span role="status" aria-live="polite" className="absolute left-0 top-full mt-0.5 whitespace-nowrap text-xs font-semibold">
+            {rateNotice &&
+              <span className={rateNotice.ok ? "text-emerald-700" : "text-red-700"}>
+                {rateNotice.ok ? "갱신 완료" : "갱신 실패"}
+              </span>}
+          </span>
         </div>
         <div className="grid w-48 grid-cols-[3rem_1fr_3.25rem] items-center gap-x-2 gap-y-1.5 text-sm font-semibold text-[var(--accent-strong)]">
           <RateStatusCells

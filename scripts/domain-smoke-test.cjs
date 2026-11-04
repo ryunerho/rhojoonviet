@@ -3131,7 +3131,7 @@ test("Task 70: analytics compares with the same period last month and shows a da
 
 test("Task 71: the rate refresh button is a 44px target and error pages are Korean screens without error details", () => {
   const calculator = fs.readFileSync(path.join(rootDir, "components/forms/exchange-calculator.tsx"), "utf8");
-  assert.match(calculator, /aria-label="환율 새로고침"\s*className="relative grid h-5 w-5 shrink-0 place-items-center[^"]*before:-inset-3/, "Task 73: text-height button with a 44px touch area");
+  assert.match(calculator, /aria-label="환율 새로고침"\s*className="relative grid h-7 w-7 shrink-0 place-items-center[^"]*before:-inset-2/, "Task 74: same height as the status badge, with a 44px touch area");
   assert.doesNotMatch(calculator, /h-\[29px\]|h-\[13px\]/);
 
   const screen = fs.readFileSync(path.join(rootDir, "components/layout/error-screen.tsx"), "utf8");
@@ -3153,7 +3153,7 @@ test("Task 71: the rate refresh button is a 44px target and error pages are Kore
 test("Task 72: day totals and analytics averages show both currencies, and deleting shows a popup", () => {
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
   assert.match(analytics, /const secondaryCurrency = currency === "KRW" \? \(selectedCurrency === "KRW" \? null : selectedCurrency\) : "KRW";/);
-  assert.match(analytics, /getDailyAverage\(sumComparisonTotal\(transactions, null, secondaryCurrency, ratesToKrw\), period\.elapsedDays, secondaryCurrency\)/);
+  assert.match(analytics, /getDailyAverage\(sumComparisonTotal\(averageTransactions, null, secondaryCurrency, ratesToKrw\), period\.elapsedDays, secondaryCurrency\)/);
   assert.match(analytics, /\{hasDisplayData && averageLine && \(/);
   assert.doesNotMatch(analytics, /일평균 \$\{/);
 
@@ -3226,6 +3226,30 @@ test("Task 73: red delete icon, no delete warning copy, month and category total
   assert.ok(detail, "category detail shows a total");
   const flat = [detail.props.children].flat(Infinity).filter((part) => typeof part === "string" || typeof part === "number").join("");
   assert.equal(flat, "2건 · 84,000 VND / 4,385 KRW");
+});
+
+test("Task 74: daily average leaves out housing, and the rate status label sits centered beside a badge-height refresh button", () => {
+  const base = { loading: false, refreshing: false, hasData: true, supabaseConfigured: true, error: "", errorKind: null, retry: () => {} };
+  const tx = (id, category, amountVnd, amountKrw) => ({ ...monthlyTransaction, id, category, amountVnd, amountKrw, inputCurrency: "VND", inputAmount: amountVnd });
+  // 분석 월은 2026-10(지나간 달, 31일). 식비 3,100,000 + 주거 31,000,000 → 일평균은 식비만 100,000.
+  const view = renderAnalyticsForQuery({ ...base, transactions: [tx("food", "식비", "3100000", "161200"), tx("rent", "주거", "31000000", "1612000")] });
+  const line = view.nodes.find((node) => node.props && node.props["data-analytics-comparison"]);
+  assert.ok(line);
+  assert.equal([line.props.children].flat().join(""), "100,000 VND / 5,200 KRW", "housing is excluded from both currencies");
+  assert.match(view.text, /34,100,000 VND/, "month total still includes housing");
+  const onlyRent = renderAnalyticsForQuery({ ...base, transactions: [tx("rent", "주거", "31000000", "1612000")] });
+  const rentLine = onlyRent.nodes.find((node) => node.props && node.props["data-analytics-comparison"]);
+  assert.equal([rentLine.props.children].flat().join(""), "0 VND / 0 KRW");
+
+  const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
+  assert.match(analytics, /const DAILY_AVERAGE_EXCLUDED_CATEGORY: SpendingCategory = "주거";/);
+  assert.match(analytics, /getDailyAverage\(sumComparisonTotal\(averageTransactions, null, currency, ratesToKrw\), period\.elapsedDays, currency\)/);
+
+  const calculator = fs.readFileSync(path.join(rootDir, "components/forms/exchange-calculator.tsx"), "utf8");
+  assert.match(calculator, /<div className="flex items-center justify-between gap-3 rounded-md bg-\[var\(--accent-soft\)\] px-3 py-3">/, "label block is vertically centered in the card");
+  assert.match(calculator, /<span className="whitespace-nowrap text-lg font-semibold text-\[var\(--accent-strong\)\]">환율 상태<\/span>\s*<button/, "label and button on one row; text-lg line height 28px");
+  assert.match(calculator, /<RefreshCw\s*aria-hidden="true"\s*className=\{refreshingRates \? "h-4 w-4 animate-spin/);
+  assert.match(calculator, /<span className="w-full rounded-md bg-white px-2 py-1 text-center">/, "status badge is text-sm + py-1 = 28px");
 });
 
 (async () => {
