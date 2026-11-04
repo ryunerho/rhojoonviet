@@ -2155,6 +2155,10 @@ test("bank notification fills amount, date and memo for SOL VN card approvals an
   // 줄바꿈·연속 공백, 참조코드 없음, 가맹점 이름 안의 쉼표·슬래시
   card("  Debit정상승인 SAMPLE USER님(**01)\n03-11-2026/13:17/154,800/SAMPLE  FOOD\nMARKET,출금가능금액\n450,000(VND)  ", "154800", "SAMPLE FOOD MARKET");
   withdrawal("계좌번호 **1234 출금- VND 1,000,000. 사용 가능한 잔액. VND 5,000.", "1000000");
+  // 이체 설명이 여러 단어여도 앞부분 금액만 읽고 메모는 비운다 (Task 76)
+  withdrawal("계좌번호 **1234 출금- VND 100,000. 사용 가능한 잔액. VND 1,500,000. SAMPLE USER TRANSFER", "100000");
+  withdrawal("계좌번호 **1234 출금- VND 50,000. 사용 가능한 잔액. VND 1,000. 월세 11월분 (집주인)", "50000");
+  withdrawal("계좌번호 **1234 출금- VND 25,000.", "25000");
   card("Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/50,000/A/B, C,출금가능금액 1,000(VND)", "50000", "A/B, C");
 });
 
@@ -2173,6 +2177,9 @@ test("bank notification ignores cancellations and deposits and never guesses unk
     "Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/154,800/SHOP,출금가능금액 1,000(USD)",
     "계좌번호 **1234 출금- VND 0. 사용 가능한 잔액. VND 1,000.",
     "계좌번호 **1234 출금- USD 92. 사용 가능한 잔액. USD 1,000.",
+    "계좌번호 **1234 출금- VND 100,0000. 사용 가능한 잔액. VND 1,000.",
+    "계좌번호 **1234 출금- VND 100,000 SAMPLE USER TRANSFER",
+    "계좌번호 **1234 출금- VND 100,000.5. 사용 가능한 잔액. VND 1,000.",
     "[SOL] 이벤트 안내: 지금 가입하면 10,000 VND 적립!",
     "Credit Notice VND 600,000",
   ]) {

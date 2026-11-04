@@ -27,9 +27,8 @@ const AMOUNT = String.raw`(\d{1,3}(?:,\d{3}){0,5})`;
 const CARD_APPROVAL = new RegExp(
   String.raw`^Debit정상승인 .+?\(\*\*\d+\) \d{2}-\d{2}-\d{4}/\d{2}:\d{2}/${AMOUNT}/(.+),출금가능금액 [\d,]+\(VND\)$`,
 );
-const ACCOUNT_WITHDRAWAL = new RegExp(
-  String.raw`^계좌번호 \*\*\d+ 출금- VND ${AMOUNT}\. 사용 가능한 잔액\. VND [\d,]+\.(?: [A-Za-z0-9]+)?$`,
-);
+// 계좌 출금은 앞부분(계좌번호·출금·VND 금액)만 본다. 뒤의 잔액·참조코드·이체 설명은 형식이 제각각이라 보지 않는다 (Task 76).
+const ACCOUNT_WITHDRAWAL = new RegExp(String.raw`^계좌번호 \*\*\d+ 출금- VND ${AMOUNT}\.(?: |$)`);
 const CARD_CANCELLATION = /^Debit승인취소 /;
 const ACCOUNT_DEPOSIT = /^계좌번호 \*\*\d+ 입금 ?\+/;
 
