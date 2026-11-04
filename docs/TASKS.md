@@ -1079,3 +1079,13 @@
 - 미실행: 소스 구조 테스트로만 확인(헤드리스 렌더링 없음). Enter 저장은 데스크톱 환경용이다(사용자 확인: 데스크톱에서 Enter를 눌렀고 iPhone은 고려하지 않는다). iPhone Safari에서 검색창 x 버튼이 입력 이벤트를 보내 결과가 사라지는지는 실기기에서 확인하지 않았다.
 - 배포(2026-11-04, 사용자 승인): `e7d30f3`(Task 64 배포 기록 docs)·`fd9ec95`(앱)·`f83a5b0`(docs) push. CI Quality run `41760036618` success, Vercel `dpl_B3JWvgDLpstReRG4K2rDX1Dpd3N8` Ready·production, `f83a5b0` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
 - 운영 QA(사용자, 2026-11-04): 설정 탭 메모 검색창의 x를 누르면 검색 결과가 사라지는 것, 데스크톱에서 전기 단가 입력 후 Enter로 저장되는 것을 확인했다.
+- docs 배포(2026-11-04, 사용자 승인): `50c0039`(Task 65 배포·Task 64-65 운영 QA 기록) push. CI Quality run `41760892691` success, Vercel `dpl_Dy4GviPkrmVqcb2hyVd2hgEc1U38` Ready·production, `50c0039` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+
+### Task 66: 의존성 업데이트 — next 16.4.5, @supabase/supabase-js 2.118.0 (2026-11-04)
+
+- 배경: 사용자 요청(승인). 인수인계서의 낮은 우선순위 항목.
+- 범위: `package.json`·`package-lock.json`만. `next` 16.4.3 → 16.4.5, `eslint-config-next` 16.4.3 → 16.4.5(`next`와 같은 버전 유지), `@supabase/supabase-js` ^2.105.4 → ^2.118.0. 앱 코드·DB 변경 없음.
+- 완료 기준: `npm run verify:isolated` 통과, `npm audit --omit=dev` 0건.
+- 결과: `next`·`eslint-config-next`를 16.4.5(정확한 버전 고정 유지), `@supabase/supabase-js`를 ^2.118.0으로 올렸다. 앱 코드는 바꾸지 않았다.
+- 검증: `npm run verify:isolated` exit 0(build는 Next.js 16.4.5로 실행). lint, 도메인 83개, PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개. `npm audit --omit=dev` 0건.
+- 미실행: 운영 Supabase와 실제로 연결해 새 supabase-js로 읽기·쓰기하는 확인은 배포 후에만 가능하다(로컬 테스트는 mock 사용). `npm install` 중 `unrs-resolver` postinstall 스크립트가 허용 목록에 없다는 경고가 나왔다(eslint 계열 개발 의존성, 동작에는 영향 없음).
