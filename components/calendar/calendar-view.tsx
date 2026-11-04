@@ -46,6 +46,8 @@ const QUICK_ADD_OPEN_DELAY_MS = 250;
 const BANK_NOTIFICATION_PREVIEW_COUNT = 3;
 // 앱이 이보다 오래 가려져 있다가 다시 보이면 이번 달 내역을 다시 불러온다.
 const RESUME_RELOAD_AFTER_MS = 60_000;
+// "삭제 완료" 같은 완료 문구는 이만큼 보여 준 뒤 지운다(조회 오류 문구는 남긴다).
+const EDIT_MESSAGE_CLEAR_MS = 3_000;
 const DAILY_AMOUNT_TONE_CLASSES: Record<DailyAmountTone, string> = {
   neutral: "text-slate-400",
   low: "bg-emerald-50 text-emerald-600",
@@ -115,6 +117,7 @@ export function CalendarView() {
   const days = useMemo(() => buildCalendarDays(month, today), [month, today]);
   const byDate = useMemo(() => groupTransactionsByDate(transactions), [transactions]);
   const selectedTransactions = selectedDate ? byDate[selectedDate] ?? [] : [];
+  const selectedTotal = sumTransactions(selectedTransactions, currency, ratesToKrw);
   const monthTotal = sumTransactions(transactions, currency, ratesToKrw);
   const dailyAverageBasis = useMemo(
       () => buildDailyColorAverageBasis(byDate, currency, ratesToKrw),
@@ -150,6 +153,12 @@ export function CalendarView() {
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [month, reloadMonth, selectedDate, today]);
+
+  useEffect(() => {
+    if (!editMessage) return;
+    const timer = window.setTimeout(() => setEditMessage(""), EDIT_MESSAGE_CLEAR_MS);
+    return () => window.clearTimeout(timer);
+  }, [editMessage]);
 
   useEffect(() => () => {
     if (longPressTimeoutRef.current) {
@@ -647,7 +656,13 @@ export function CalendarView() {
           <p className="text-sm font-semibold text-slate-900">
             {selectedDate ? formatDateLabel(selectedDate) : "날짜 선택"}
           </p>
-          {loading && <span className="text-xs text-slate-500">불러오는 중</span>}
+          {loading ? (
+            <span className="text-xs text-slate-500">불러오는 중</span>
+          ) : selectedTransactions.length > 0 && (
+            <span data-selected-day-total className="ml-3 shrink-0 text-xs font-semibold text-slate-600">
+              {selectedTransactions.length}건 · {formatFullAmount(selectedTotal, currency)}
+            </span>
+          )}
         </div>
 
         {selectedTransactions.length === 0 ? (

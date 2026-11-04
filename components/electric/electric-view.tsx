@@ -14,9 +14,7 @@ import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
 import { formatDateLabel } from "@/lib/calendar/date";
 import { formatCurrencyAmount, sanitizeCurrencyAmount, type CurrencyCode } from "@/lib/fx/currency";
-import type { ExchangeRateQuote } from "@/lib/fx/exchange-rate";
 import { convertCurrencyToKrw, convertKrwToCurrency, formatCurrencyInput, formatIntegerString } from "@/lib/fx/money";
-import { apiExchangeRateProvider } from "@/lib/fx/api-provider";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 import type { ElectricMeterReading, ElectricReadingConflict, ElectricReadingsResponse } from "@/types/electric";
 
@@ -30,6 +28,9 @@ type PendingReplacement = {
   existingReading: ElectricReadingConflict["existingReading"];
 };
 
+// 앱이 이보다 오래 가려져 있다가 다시 보이면 전기 기록을 다시 불러온다(달력과 같은 기준).
+const RESUME_RELOAD_AFTER_MS = 60_000;
+
 const today = () => {
   const date = new Date();
   const year = date.getFullYear();
@@ -40,8 +41,17 @@ const today = () => {
 };
 
 export function ElectricView() {
-  const { selectedCurrency, selectedCurrencyVersion, ratesToKrw } = useAppSettings();
-  const [readingDate, setReadingDate] = useState(today);
+  const {
+    loadingSettings,
+    ratesToKrw,
+    refreshingRates,
+    refreshRatesIfOld,
+    selectedCurrency,
+    selectedCurrencyVersion,
+  } = useAppSettings();
+  // 설치형 앱은 자정을 넘겨 백그라운드에 남을 수 있어 "오늘"을 상태로 두고 다시 보일 때 갱신한다.
+  const [todayValue, setTodayValue] = useState(today);
+  const [readingDate, setReadingDate] = useState(todayValue);
   const [meterValue, setMeterValue] = useState("");
   const [currencySelection, setCurrencySelection] = useState<{ version: number; currency: CurrencyCode } | null>(null);
   const currency = currencySelection?.version === selectedCurrencyVersion
@@ -51,7 +61,6 @@ export function ElectricView() {
   const [editingRateVersion, setEditingRateVersion] = useState<number | null>(null);
   const [rateDraft, setRateDraft] = useState("");
   const [rateSaving, setRateSaving] = useState(false);
-  const [quote, setQuote] = useState<ExchangeRateQuote | null>(null);
   const [saving, setSaving] = useState(false);
   const [mutatingId, setMutatingId] = useState<string | null>(null);
   const [selectedReadingId, setSelectedReadingId] = useState<string | null>(null);
@@ -69,26 +78,43 @@ export function ElectricView() {
   const electricQuery = useElectricReadings();
   const { data, loading } = electricQuery;
 
+  // 전기 기록은 저장할 때의 VND 환율을 함께 저장한다. 탭은 한 번 열면 화면에 남아 있으므로
+  // 처음 연 순간의 환율이 아니라 설정 provider의 최신 환율을 쓰고, 탭을 다시 열 때 오래된 환율이면 다시 받는다.
+  // (Activity가 숨겨지면 effect가 정리되고, 다시 보이면 다시 실행된다. 앱 복귀는 provider가 처리한다.)
   useEffect(() => {
-    let ignore = false;
+    refreshRatesIfOld();
+  }, [refreshRatesIfOld]);
+  const ratePending = loadingSettings || refreshingRates;
+  const saveVndToKrw = ratePending ? "" : ratesToKrw.VND ?? "";
 
-    apiExchangeRateProvider
-      .getVndKrwRate()
-      .then((nextQuote) => {
-        if (!ignore) {
-          setQuote(nextQuote);
-        }
-      })
-      .catch(() => {
-        if (!ignore) {
-          setQuote(null);
-        }
-      });
+  const { reload: reloadReadings } = electricQuery;
+  useEffect(() => {
+    let hiddenAt = document.visibilityState === "hidden" ? Date.now() : 0;
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
 
-    return () => {
-      ignore = true;
+      const hiddenFor = hiddenAt ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
+      const nextToday = today();
+
+      if (nextToday !== todayValue) {
+        setTodayValue(nextToday);
+        // 기본값(이전 오늘)을 그대로 두고 있었으면 새 오늘로 옮긴다. 사용자가 고른 날짜는 그대로 둔다.
+        setReadingDate((current) => current === todayValue ? nextToday : current);
+      }
+
+      // 달이 바뀌었거나 오래 가려져 있었으면 이번 달 요약을 다시 받는다.
+      if (nextToday.slice(0, 7) !== todayValue.slice(0, 7) || hiddenFor >= RESUME_RELOAD_AFTER_MS) {
+        void reloadReadings();
+      }
     };
-  }, []);
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [reloadReadings, todayValue]);
 
   const summary = data?.summary;
   const readings = data?.readings ?? [];
@@ -113,7 +139,7 @@ export function ElectricView() {
       ? convertKrwToCurrency(storedRateKrw, selectedCurrency, ratesToKrw[selectedCurrency])
       : "";
   const isEditingRate = editingRate && editingRateVersion === selectedCurrencyVersion;
-  const canSave = Boolean(readingDate && meterValue && quote && !saving && !mutatingId && !pendingReplacement);
+  const canSave = Boolean(readingDate && meterValue && saveVndToKrw && !saving && !mutatingId && !pendingReplacement);
 
   async function saveElectricityRate() {
     if (!isEditingRate) return;
@@ -155,7 +181,12 @@ export function ElectricView() {
 
     setSaveState({ type: "idle", message: "" });
 
-    if (!quote) {
+    if (ratePending) {
+      setSaveState({ type: "error", message: "최신 환율을 확인하는 중입니다." });
+      return;
+    }
+
+    if (!saveVndToKrw) {
       setSaveState({ type: "error", message: "환율 상태를 확인해 주세요." });
       return;
     }
@@ -165,7 +196,7 @@ export function ElectricView() {
       return;
     }
 
-    await saveReading({ readingDate, meterValue, vndToKrw: quote.vndToKrw });
+    await saveReading({ readingDate, meterValue, vndToKrw: saveVndToKrw });
   }
 
   async function saveReading(draft: ReadingDraft, existingReading?: PendingReplacement["existingReading"]) {
@@ -324,7 +355,7 @@ export function ElectricView() {
   }
 
   return (
-    <div className="space-y-5" data-pull-refresh-draft={Boolean(meterValue || editingReadingId || pendingReplacement || pendingDelete || editNotice || isEditingRate || readingDate !== today())} data-pull-refresh-busy={saving || rateSaving || Boolean(mutatingId)}>
+    <div className="space-y-5" data-pull-refresh-draft={Boolean(meterValue || editingReadingId || pendingReplacement || pendingDelete || editNotice || isEditingRate || readingDate !== todayValue)} data-pull-refresh-busy={saving || rateSaving || Boolean(mutatingId)}>
       <section className="space-y-2 rounded-md border border-[var(--border)] bg-white p-3">
         <p className="text-sm font-semibold text-slate-900">Electricity Price</p>
         {/* 단가 수정 중 Enter를 누르면 저장 버튼과 같이 저장한다(Task 65). */}
@@ -351,7 +382,7 @@ export function ElectricView() {
             onChange={(event) => setRateDraft(sanitizeCurrencyAmount(event.target.value, selectedCurrency))}
             className={`h-11 min-w-0 flex-1 rounded-md border px-3 text-sm font-semibold text-slate-950 outline-none ${isEditingRate ? "border-slate-300 bg-white focus:border-[var(--accent)]" : "border-slate-200 bg-slate-100 text-slate-500"}`}
           />
-          <span className="shrink-0 text-xs font-semibold text-slate-500">{selectedCurrency} / kW</span>
+          <span className="shrink-0 text-xs font-semibold text-slate-500">{selectedCurrency} / kWh</span>
           <button
             type="button"
             disabled={rateSaving || isEditingRate || !displayedRate}
@@ -413,7 +444,7 @@ export function ElectricView() {
           disabled={!canSave}
         >
           <Save className="h-4 w-4" />
-          {saving ? "저장 중" : "저장"}
+          {saving ? "저장 중" : ratePending ? "환율 확인 중" : "저장"}
         </ActionButton>
       </form>
 
@@ -510,7 +541,7 @@ export function ElectricView() {
                     className="w-full text-left"
                   >
                     <div className="mb-2 flex items-center justify-between gap-3">
-                      <p className="text-sm font-semibold text-slate-950">{reading.readingDate}</p>
+                      <p className="text-sm font-semibold text-slate-950">{formatDateLabel(reading.readingDate)}</p>
                       <p className="text-sm font-semibold text-slate-700">{formatMeterDisplay(reading.meterValue)}</p>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs">

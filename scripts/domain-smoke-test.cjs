@@ -1782,7 +1782,7 @@ test("the last confirmed month survives a reload and is revalidated in the backg
 
 function renderAnalyticsForQuery(query, editingTransaction = null) {
   const context = vm.createContext({ exports: {}, require: (request) => {
-    if (request === "react") return { useState: (initial) => [typeof initial === "function" ? initial() : initial, () => {}], useMemo: (fn) => fn() };
+    if (request === "react") return { useState: (initial) => [typeof initial === "function" ? initial() : initial, () => {}], useMemo: (fn) => fn(), useEffect: () => {} };
     if (request === "react/jsx-runtime") return require(request);
     if (request === "lucide-react") return { ChevronLeft: "svg", ChevronRight: "svg" };
     if (request.includes("use-monthly-transactions")) return { useMonthlyTransactions: () => query };
@@ -1830,7 +1830,7 @@ test("analytics UI shows zero only for confirmed empty results and hides counts 
   assert.doesNotMatch(previous.text, /이전 조회 결과|\d+건/);
   assert.match(previous.text, /표시된 내역은 최신 정보가 아닐 수 있습니다/);
   assert.match(previous.text, /121,250 VND/);
-  const detail = previous.nodes.find((node) => node.type === "button" && node.props.children?.[0]?.props?.children?.[0]?.props?.children === "2026-10-01");
+  const detail = previous.nodes.find((node) => node.type === "button" && node.props.children?.[0]?.props?.children?.[0]?.props?.children === requireProject("lib/calendar/date.ts").formatDateLabel("2026-10-01"));
   assert.equal(detail.props.disabled, true);
   assert.equal(previous.nodes.some((node) => node.type === "EditSheet"), false);
   assert.equal(renderAnalyticsForQuery(previousQuery, monthlyTransaction).nodes.some((node) => node.type === "EditSheet"), true, "keep an already open sheet mounted during non-auth failures");
@@ -3054,6 +3054,111 @@ test("Task 67: a rejected offline item does not block the items after it", async
   const banner = fs.readFileSync(path.join(rootDir, "components/pwa/pwa-status-banner.tsx"), "utf8");
   assert.match(banner, /window\.confirm\([\s\S]*?\)\) \{\s*void discardRejectedTransaction\(entry\.item\.clientTransactionId\);/, "items are removed only after confirmation");
   assert.match(banner, /\{entry\.reason\}/, "the server's reason is shown");
+});
+
+test("Task 68: the electric tab saves with the provider's fresh rate and refreshes today on resume", () => {
+  const view = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
+  assert.doesNotMatch(view, /apiExchangeRateProvider|getVndKrwRate|setQuote/, "no rate fetched once at mount");
+  assert.match(view, /useEffect\(\(\) => \{\s*refreshRatesIfOld\(\);\s*\}, \[refreshRatesIfOld\]\);/, "showing the tab refreshes old rates");
+  assert.match(view, /const ratePending = loadingSettings \|\| refreshingRates;/);
+  assert.match(view, /const saveVndToKrw = ratePending \? "" : ratesToKrw\.VND \?\? "";/);
+  assert.match(view, /const canSave = Boolean\(readingDate && meterValue && saveVndToKrw && /, "save is disabled while rates refresh");
+  assert.match(view, /if \(ratePending\) \{\s*setSaveState\(\{ type: "error", message: "최신 환율을 확인하는 중입니다\." \}\);\s*return;/, "Enter submit is also blocked");
+  assert.match(view, /vndToKrw: saveVndToKrw \}/, "the saved reading carries the provider rate");
+  assert.match(view, /const \[todayValue, setTodayValue\] = useState\(today\);/);
+  assert.match(view, /setReadingDate\(\(current\) => current === todayValue \? nextToday : current\);/, "only an untouched default date moves to the new today");
+  assert.match(view, /hiddenFor >= RESUME_RELOAD_AFTER_MS\) \{\s*void reloadReadings\(\);/);
+  assert.match(view, /readingDate !== todayValue\)\}/);
+  assert.match(view, /\{selectedCurrency\} \/ kWh<\/span>/);
+  assert.doesNotMatch(view, /\/ kW</);
+  assert.match(view, /\{formatDateLabel\(reading\.readingDate\)\}/);
+});
+
+test("Task 69: the selected day shows its count and total, done messages fade, and search results show labeled dates", () => {
+  const calendar = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-view.tsx"), "utf8");
+  assert.match(calendar, /const selectedTotal = sumTransactions\(selectedTransactions, currency, ratesToKrw\);/, "the day total uses the header's display currency");
+  assert.match(calendar, /data-selected-day-total[^>]*>\s*\{selectedTransactions\.length\}건 · \{formatFullAmount\(selectedTotal, currency\)\}/);
+  assert.match(calendar, /\) : selectedTransactions\.length > 0 && \(/, "no total for an empty day");
+  assert.match(calendar, /const EDIT_MESSAGE_CLEAR_MS = 3_000;/);
+  assert.match(calendar, /if \(!editMessage\) return;\s*const timer = window\.setTimeout\(\(\) => setEditMessage\(""\), EDIT_MESSAGE_CLEAR_MS\);\s*return \(\) => window\.clearTimeout\(timer\);/);
+  assert.match(calendar, /const message = query\.error \|\| editMessage;/, "load errors are not cleared by the timer");
+
+  const database = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
+  assert.match(database, /\{formatDateLabel\(transaction\.spentDate\)\}/);
+  assert.doesNotMatch(database, /\{transaction\.spentDate\}/);
+
+  const { formatDateLabel } = requireProject("lib/calendar/date.ts");
+  const now = new Date(2026, 10, 4);
+  assert.equal(formatDateLabel("2026-11-04", now), "11월 4일 (수)");
+  assert.equal(formatDateLabel("2025-12-31", now), "2025년 12월 31일 (수)", "other years keep the year");
+});
+
+test("Task 70: analytics compares with the same period last month and shows a daily average", () => {
+  const {
+    getAnalyticsComparisonPeriod,
+    getChangePercent,
+    getDailyAverage,
+    sumComparisonTotal,
+  } = requireProject("lib/analytics/comparison.ts");
+
+  assert.deepEqual(getAnalyticsComparisonPeriod("2026-11", "2026-11-04"), { previousMonth: "2026-10", cutoffDay: 4, elapsedDays: 4 }, "current month: same period");
+  assert.deepEqual(getAnalyticsComparisonPeriod("2026-10", "2026-11-04"), { previousMonth: "2026-09", cutoffDay: null, elapsedDays: 31 }, "past month: whole month");
+  assert.deepEqual(getAnalyticsComparisonPeriod("2026-02", "2026-11-04"), { previousMonth: "2026-01", cutoffDay: null, elapsedDays: 28 });
+  assert.deepEqual(getAnalyticsComparisonPeriod("2027-01", "2026-11-04"), { previousMonth: null, cutoffDay: null, elapsedDays: 0 }, "future month: nothing");
+  assert.deepEqual(getAnalyticsComparisonPeriod("2027-01", "2027-01-31"), { previousMonth: "2026-12", cutoffDay: 31, elapsedDays: 31 });
+
+  const tx = (spentDate, amountVnd, amountKrw) => ({ id: spentDate, spentDate, category: "식비", memo: "", amountVnd, amountKrw, vndToKrw: "0.055", inputCurrency: "VND", inputAmount: amountVnd });
+  const previous = [tx("2026-10-01", "100000", "5500"), tx("2026-10-04", "50000", "2750"), tx("2026-10-05", "999999", "55000"), tx("2026-10-31", "1", "0")];
+  assert.equal(sumComparisonTotal(previous, 4, "VND"), "150000", "only days 1..cutoff count");
+  assert.equal(sumComparisonTotal(previous, null, "VND"), "1150000");
+  assert.equal(sumComparisonTotal(previous, 4, "KRW"), "8250", "KRW uses each saved amount_krw");
+
+  assert.equal(getChangePercent("120000", "100000"), 20);
+  assert.equal(getChangePercent("80000", "100000"), -20);
+  assert.equal(getChangePercent("100000", "100000"), 0);
+  assert.equal(getChangePercent("100005", "100000"), 0);
+  assert.equal(getChangePercent("2", "3"), -33);
+  assert.equal(getChangePercent("1", "3"), -67, "rounds half up on the magnitude");
+  assert.equal(getChangePercent("1.5", "1"), 50, "decimal currencies");
+  assert.equal(getChangePercent("5000", "0"), null, "no previous spending: no percent");
+
+  assert.equal(getDailyAverage("100000", 3, "VND"), "33333");
+  assert.equal(getDailyAverage("200000", 3, "VND"), "66667", "VND rounds to whole dong");
+  assert.equal(getDailyAverage("10", 3, "USD"), "3.33");
+  assert.equal(getDailyAverage("20", 3, "USD"), "6.67");
+  assert.equal(getDailyAverage("0", 4, "VND"), "0");
+  assert.equal(getDailyAverage("100", 0, "VND"), null);
+
+  const view = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
+  assert.match(view, /const period = getAnalyticsComparisonPeriod\(month, getTodayDateValue\(\)\);/);
+  assert.match(view, /url: `\/api\/transactions\/analytics\?from=\$\{previousRange\.from\}&to=\$\{previousRange\.to\}`/, "previous month uses the same API URL shape so its cache is shared");
+  assert.match(view, /&& !previousQuery\.loading\s*&& !previousQuery\.error;/, "no comparison from stale or failed data");
+  assert.match(view, /\{hasDisplayData && \(dailyAverage \|\| comparisonText\) && \(/);
+  assert.match(view, /await Promise\.all\(\[query\.reload\(\), reloadPrevious\(\)\]\);/);
+  assert.match(view, /\{formatDateLabel\(transaction\.spentDate\)\}/);
+  assert.match(view, /window\.setTimeout\(\(\) => setEditMessage\(""\), EDIT_MESSAGE_CLEAR_MS\)/);
+  assert.match(view, /<PieChart summaries=\{summaries\} \/>/, "chart is unchanged");
+});
+
+test("Task 71: the rate refresh button is a 44px target and error pages are Korean screens without error details", () => {
+  const calculator = fs.readFileSync(path.join(rootDir, "components/forms/exchange-calculator.tsx"), "utf8");
+  assert.match(calculator, /aria-label="환율 새로고침"\s*className="grid h-11 w-11 shrink-0 place-items-center/);
+  assert.doesNotMatch(calculator, /h-\[29px\]|h-\[13px\]/);
+
+  const screen = fs.readFileSync(path.join(rootDir, "components/layout/error-screen.tsx"), "utf8");
+  assert.match(screen, /max-w-\[402px\]/, "same mobile width as the app");
+  for (const file of ["app/error.tsx", "app/global-error.tsx"]) {
+    const source = fs.readFileSync(path.join(rootDir, file), "utf8");
+    assert.match(source, /^"use client";/, `${file} is a client error boundary`);
+    assert.match(source, /\{ error, retry \}: \{ error: unknown; retry: \(\) => void \}/, `${file} uses the Next 16 retry prop`);
+    assert.match(source, /onClick=\{\(\) => retry\(\)\}[^>]*>\s*다시 시도/);
+    assert.match(source, /<Link href="\/"[^>]*>\s*처음으로/);
+    assert.doesNotMatch(source, /error\.(message|stack|digest)|\{error\}/, `${file} never shows error details`);
+  }
+  assert.match(fs.readFileSync(path.join(rootDir, "app/global-error.tsx"), "utf8"), /<html lang="ko">\s*<body>/);
+  const notFound = fs.readFileSync(path.join(rootDir, "app/not-found.tsx"), "utf8");
+  assert.match(notFound, /없는 화면입니다/);
+  assert.match(notFound, /<Link href="\/"/);
 });
 
 (async () => {

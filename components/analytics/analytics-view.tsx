@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
@@ -15,11 +15,20 @@ import {
   summarizeByCategory,
   sumCurrencyAmounts,
 } from "@/lib/analytics/summary";
-import { addMonths, getCurrentMonthValue, getMonthLabel, isMonthValue } from "@/lib/calendar/date";
+import {
+  getAnalyticsComparisonPeriod,
+  getChangePercent,
+  getDailyAverage,
+  sumComparisonTotal,
+} from "@/lib/analytics/comparison";
+import { addMonths, formatDateLabel, getCurrentMonthValue, getMonthLabel, getTodayDateValue, isMonthValue } from "@/lib/calendar/date";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
 import type { CategorySummary } from "@/types/analytics";
 import type { SpendingCategory } from "@/types/transactions";
+
+// "수정 완료"·"삭제 완료" 문구는 이만큼 보여 준 뒤 지운다.
+const EDIT_MESSAGE_CLEAR_MS = 3_000;
 
 export function AnalyticsView() {
   const { selectedCurrency, selectedCurrencyVersion, ratesToKrw } = useAppSettings();
@@ -34,6 +43,14 @@ export function AnalyticsView() {
     requestTimeoutMs: 15_000,
     retainPreviousData: true,
   });
+  // 지난달 비교용. 사용자가 "이전 월"로 넘어가면 같은 주소라 캐시를 그대로 쓴다.
+  const previousRange = getAnalyticsMonthRange(addMonths(month, -1));
+  const previousQuery = useMonthlyTransactions({
+    errorMessage: "지난달 데이터를 불러오지 못했습니다.",
+    url: `/api/transactions/analytics?from=${previousRange.from}&to=${previousRange.to}`,
+    requestTimeoutMs: 15_000,
+  });
+  const { reload: reloadPrevious } = previousQuery;
   const transactionEdit = useTransactionEdit({
     onMessage: setEditMessage,
     onSaved: async ({ next }) => {
@@ -43,13 +60,13 @@ export function AnalyticsView() {
       if (nextMonth !== month) {
         setMonth(nextMonth);
       } else {
-        await query.reload();
+        await Promise.all([query.reload(), reloadPrevious()]);
       }
 
       setEditMessage("수정 완료");
     },
     onDeleted: async () => {
-      await query.reload();
+      await Promise.all([query.reload(), reloadPrevious()]);
       setEditMessage("삭제 완료");
     },
   });
@@ -69,6 +86,28 @@ export function AnalyticsView() {
     [currency, ratesToKrw, transactions],
   );
   const totalAmount = sumCurrencyAmounts(summaries.map((summary) => summary.amount));
+  // 이번 달은 오늘까지만 지났으므로 일평균은 오늘까지의 날 수로, 지난달은 같은 기간(1일~오늘 날짜)과 비교한다.
+  const period = getAnalyticsComparisonPeriod(month, getTodayDateValue());
+  const dailyAverage = getDailyAverage(totalAmount, period.elapsedDays, currency);
+  const previousReady = Boolean(period.previousMonth)
+    && previousQuery.hasData
+    && !previousQuery.loading
+    && !previousQuery.error;
+  const previousTotal = previousReady
+    ? sumComparisonTotal(previousQuery.transactions, period.cutoffDay, currency, ratesToKrw)
+    : null;
+  const changePercent = previousTotal === null ? null : getChangePercent(totalAmount, previousTotal);
+  const comparisonText = previousTotal === null
+    ? ""
+    : changePercent === null
+      ? `${period.cutoffDay ? "지난달 같은 기간" : "지난달"} 기록 없음`
+      : `${period.cutoffDay ? "지난달 같은 기간" : "지난달"} 대비 ${changePercent > 0 ? "+" : ""}${changePercent}%`;
+
+  useEffect(() => {
+    if (!editMessage) return;
+    const timer = window.setTimeout(() => setEditMessage(""), EDIT_MESSAGE_CLEAR_MS);
+    return () => window.clearTimeout(timer);
+  }, [editMessage]);
   const effectiveSelectedCategory = selectedCategory && summaries.some((summary) => summary.category === selectedCategory)
     ? selectedCategory
     : summaries[0]?.category ?? null;
@@ -117,6 +156,13 @@ export function AnalyticsView() {
             <p className="mt-1 break-words text-2xl font-semibold">
               {hasDisplayData ? formatFullAmount(totalAmount, currency) : "—"}
             </p>
+            {hasDisplayData && (dailyAverage || comparisonText) && (
+              <p data-analytics-comparison className="mt-1 text-xs text-white/80">
+                {[dailyAverage ? `일평균 ${formatFullAmount(dailyAverage, currency)}` : "", comparisonText]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
           </div>
           <CurrencyToggle
             currency={currency}
@@ -213,7 +259,7 @@ export function AnalyticsView() {
                 className="flex w-full items-center justify-between rounded-md bg-slate-50 px-3 py-3 text-left"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-900">{transaction.spentDate}</p>
+                  <p className="text-sm font-semibold text-slate-900">{formatDateLabel(transaction.spentDate)}</p>
                   <p className="truncate text-xs text-slate-500">{transaction.memo || "메모 없음"}</p>
                 </div>
                 <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">

@@ -123,11 +123,11 @@ export function ExchangeCalculator() {
               onClick={() => void refreshLatestRates()}
               disabled={refreshingRates || loadingRates}
               aria-label="환율 새로고침"
-              className="grid h-[29px] w-[29px] shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-[var(--accent-strong)] shadow-sm transition active:scale-95 disabled:opacity-60"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-slate-200 bg-white text-[var(--accent-strong)] shadow-sm transition active:scale-95 disabled:opacity-60"
             >
               <RefreshCw
                 aria-hidden="true"
-                className={refreshingRates ? "h-[13px] w-[13px] animate-spin motion-reduce:animate-none" : "h-[13px] w-[13px]"}
+                className={refreshingRates ? "h-4 w-4 animate-spin motion-reduce:animate-none" : "h-4 w-4"}
               />
             </button>
             <span role="status" aria-live="polite" className="whitespace-nowrap text-xs font-semibold">

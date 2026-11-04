@@ -10,6 +10,7 @@ import { useTransactionEdit } from "@/components/transactions/use-transaction-ed
 import { ActionButton } from "@/components/ui/action-button";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
 import { formatIntegerString } from "@/lib/fx/money";
+import { formatDateLabel } from "@/lib/calendar/date";
 import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
@@ -455,7 +456,7 @@ export function DatabaseView() {
               >
                 <div className="mb-2 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-950">{transaction.spentDate}</p>
+                    <p className="text-sm font-semibold text-slate-950">{formatDateLabel(transaction.spentDate)}</p>
                     <p className="mt-0.5 text-xs font-medium text-slate-500">{transaction.category}</p>
                   </div>
                   <div className="shrink-0 text-right text-xs font-semibold text-slate-700">
