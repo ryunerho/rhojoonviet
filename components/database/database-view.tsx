@@ -343,7 +343,7 @@ export function DatabaseView() {
   }
 
   async function fetchSearchResults(keyword: string) {
-    const params = new URLSearchParams({ memo: keyword, currency: selectedCurrency });
+    const params = new URLSearchParams({ memo: keyword });
     const response = await fetch(`/api/transactions/search?${params.toString()}`, {
       cache: "no-store",
     });

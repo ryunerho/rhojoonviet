@@ -20,7 +20,6 @@ type UpdateTransactionBody = {
   amountKrw?: string;
   inputCurrency?: string;
   inputAmount?: string;
-  inputToKrw?: string;
   memo?: string | null;
 };
 
@@ -64,8 +63,14 @@ export async function PATCH(request: Request, context: RouteContext) {
     return notFound("수정할 소비 내역을 찾을 수 없습니다.");
   }
 
-  const inputToKrw = body.inputToKrw
-    ?? currentTransaction.input_to_krw?.toString()
+  // 입력 통화와 환율은 저장 당시 값을 그대로 쓴다(D-014). 요청에 환율이 와도 쓰지 않는다.
+  const storedCurrency = currentTransaction.input_currency as string | null;
+
+  if (storedCurrency && body.inputCurrency !== storedCurrency) {
+    return badRequest("입력 통화는 수정할 수 없습니다.");
+  }
+
+  const inputToKrw = currentTransaction.input_to_krw?.toString()
     ?? (body.inputCurrency === "VND" ? currentTransaction.vnd_to_krw.toString() : body.inputCurrency === "KRW" ? "1" : undefined);
   const consistencyError = validateConvertedTransactionAmounts({
     amountVnd: body.amountVnd as string,
@@ -164,10 +169,6 @@ function validateUpdateBody(body: Partial<UpdateTransactionBody>) {
 
   if (!body.inputAmount || !isPositiveCurrencyAmount(body.inputAmount, body.inputCurrency)) {
     return "입력 금액을 확인해 주세요.";
-  }
-
-  if (body.inputToKrw && (!/^\d+(\.\d{1,8})?$/.test(body.inputToKrw) || Number(body.inputToKrw) <= 0)) {
-    return "입력 통화 환율을 확인해 주세요.";
   }
 
   const memoError = validateMemo(body.memo);

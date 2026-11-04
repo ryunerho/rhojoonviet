@@ -90,7 +90,7 @@ export async function PATCH(request: Request) {
       if (!isCurrencyCode(currency) || !rates.ratesToKrw[currency]) return badRequest("전기 단가 통화를 확인해 주세요.");
       const amount = typeof body.electricityRateAmount === "string" ? body.electricityRateAmount.trim().replace(/,/g, "") : "";
       const fractionDigits = getCurrencyFractionDigits(currency);
-      const pattern = fractionDigits > 0 ? new RegExp(`^\\d{1,18}(?:\\.\\d{1,${fractionDigits}})?$`) : /^\\d{1,18}$/;
+      const pattern = fractionDigits > 0 ? new RegExp(`^\\d{1,18}(?:\\.\\d{1,${fractionDigits}})?$`) : /^\d{1,18}$/;
       if (!pattern.test(amount) || Number(amount) <= 0) return badRequest("전기 단가를 확인해 주세요.");
       const rateToKrw = rates.ratesToKrw[currency];
       const amountKrw = convertCurrencyToKrw(amount, currency, rateToKrw);

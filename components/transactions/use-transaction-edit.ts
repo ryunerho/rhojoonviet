@@ -73,7 +73,6 @@ export function useTransactionEdit({
           amountKrw,
           inputCurrency: next.activeCurrency,
           inputAmount,
-          ...(editingTransaction.inputToKrw ? { inputToKrw: editingTransaction.inputToKrw } : {}),
           memo: next.memo.trim() || null,
         }),
       });

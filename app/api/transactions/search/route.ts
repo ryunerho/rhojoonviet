@@ -1,6 +1,6 @@
 import { badRequest, internalServerError, jsonOk } from "@/lib/api/errors";
-import { isCurrencyCode } from "@/lib/fx/currency";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { memoMatchesKeyword, toMemoLikePattern } from "@/lib/transactions/memo-search";
 import type { CalendarTransaction } from "@/types/calendar";
 
 type TransactionRow = {
@@ -26,9 +26,6 @@ const searchLimit = 50;
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const memo = searchParams.get("memo")?.trim() ?? "";
-  const currency = searchParams.get("currency") ?? "VND";
-
-  if (!isCurrencyCode(currency)) return badRequest("검색 통화를 확인해 주세요.");
 
   if (!memo) {
     return badRequest("검색어를 입력해 주세요.");
@@ -49,9 +46,8 @@ export async function GET(request: Request) {
       "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, input_to_krw, vnd_to_krw, memo",
     )
     .is("user_id", null)
-    .eq("input_currency", currency)
     .not("memo", "is", null)
-    .ilike("memo", `%${memo}%`)
+    .ilike("memo", `%${toMemoLikePattern(memo)}%`)
     .order("spent_date", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(searchLimit);
@@ -60,8 +56,12 @@ export async function GET(request: Request) {
     return internalServerError("검색 중 오류가 발생했습니다.", error);
   }
 
+  const rows = (data ?? []) as TransactionRow[];
+  // `*`는 한 글자 와일드카드로 보냈으므로 실제로 검색어가 들어 있는 메모만 남긴다.
+  const matched = memo.includes("*") ? rows.filter((row) => memoMatchesKeyword(row.memo, memo)) : rows;
+
   return jsonOk<SearchResponse>({
-    transactions: ((data ?? []) as TransactionRow[]).map(mapTransactionRow),
+    transactions: matched.map(mapTransactionRow),
     supabaseConfigured: true,
   });
 }

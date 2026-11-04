@@ -2732,6 +2732,131 @@ test("a pending notification with a rule category opens the quick-add sheet on t
   assert.equal(mapBankNotificationRow({ ...base, category: "없는분류" }).category, null);
 });
 
+async function withExchangeRates(ratesToKrw, run) {
+  const exchangeModule = requireProject("lib/fx/server-exchange-rate.ts");
+  const original = exchangeModule.getCurrentExchangeRates;
+  exchangeModule.getCurrentExchangeRates = async () => ({ vndToKrw: ratesToKrw.VND, status: "정상", usdToKrw: ratesToKrw.USD, usdStatus: "정상", ratesToKrw });
+  try {
+    return await run();
+  } finally {
+    exchangeModule.getCurrentExchangeRates = original;
+  }
+}
+
+function patchSettings(body) {
+  const { PATCH } = requireProject("app/api/settings/route.ts");
+  return PATCH(new Request("http://localhost/api/settings", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }));
+}
+
+test("Task 64: the electricity rate saves in zero-decimal and decimal currencies", async () => {
+  const rates = { KRW: "1.00000000", VND: "0.05500000", USD: "1400.00000000", JPY: "9.20000000" };
+  for (const [currency, amount, rejected] of [["VND", "4400", "44.5"], ["JPY", "30", "30.5"], ["USD", "0.25", "0.255"]]) {
+    const saved = await withExchangeRates(rates, () => invokeWithSupabase(
+      [{ data: { selected_currency: currency }, error: null }, { data: { id: true }, error: null }],
+      () => patchSettings({ electricityRateAmount: amount, electricityRateCurrency: currency }),
+    ));
+    assert.equal(saved.status, 200, `${currency} ${amount} must save`);
+    assert.equal(saved.payload.electricityRateAmount, amount);
+    const update = saved.calls[1].ops.find(([op]) => op === "update")[1];
+    assert.equal(update.electricity_rate_amount, amount);
+    assert.equal(update.electricity_rate_currency, currency);
+
+    const bad = await withExchangeRates(rates, () => invokeWithSupabase(
+      [{ data: { selected_currency: currency }, error: null }],
+      () => patchSettings({ electricityRateAmount: rejected, electricityRateCurrency: currency }),
+    ));
+    assert.equal(bad.status, 400, `${currency} ${rejected} has too many decimals`);
+  }
+  const settings = fs.readFileSync(path.join(rootDir, "app/api/settings/route.ts"), "utf8");
+  assert.doesNotMatch(settings, /\/\^\\\\d/, "a regex literal must not escape \\d twice");
+});
+
+function patchTransaction(body) {
+  const { PATCH } = requireProject("app/api/transactions/[id]/route.ts");
+  return PATCH(new Request(`http://localhost/api/transactions/${CLIENT_TX_ID}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }), { params: Promise.resolve({ id: CLIENT_TX_ID }) });
+}
+
+test("Task 64: editing a transaction keeps the stored rate and currency", async () => {
+  const stored = { vnd_to_krw: "0.055", input_currency: "VND", input_to_krw: "0.055" };
+  const edit = (extra = {}) => ({ spentDate: "2026-11-03", category: "식비", amountVnd: "22000", amountKrw: "1210", inputCurrency: "VND", inputAmount: "22000", memo: "Shopee", ...extra });
+
+  // 요청에 다른 환율이 와도 저장된 환율로 검증·저장한다.
+  const kept = await invokeWithSupabase([{ data: stored, error: null }, { data: { id: CLIENT_TX_ID }, error: null }], () => patchTransaction(edit({ inputToKrw: "0.06" })));
+  assert.equal(kept.status, 200);
+  assert.equal(kept.calls[1].ops.find(([op]) => op === "update")[1].input_to_krw, "0.055");
+
+  const recalculated = await invokeWithSupabase([{ data: stored, error: null }], () => patchTransaction(edit({ amountKrw: "1320", inputToKrw: "0.06" })));
+  assert.equal(recalculated.status, 400, "amounts computed with a different rate must be rejected");
+  assert.equal(recalculated.calls.length, 1, "no update after a rejected edit");
+
+  const otherCurrency = await invokeWithSupabase([{ data: stored, error: null }], () => patchTransaction(edit({ inputCurrency: "KRW", inputAmount: "1210", amountVnd: "22000" })));
+  assert.equal(otherCurrency.status, 400);
+  assert.match(otherCurrency.payload.error, /입력 통화는 수정할 수 없습니다/);
+
+  // 옛 VND 거래(input_to_krw 없음)는 저장된 vnd_to_krw를 쓴다.
+  const legacy = await invokeWithSupabase([{ data: { ...stored, input_to_krw: null }, error: null }, { data: { id: CLIENT_TX_ID }, error: null }], () => patchTransaction(edit()));
+  assert.equal(legacy.status, 200);
+  assert.equal(legacy.calls[1].ops.find(([op]) => op === "update")[1].input_to_krw, "0.055");
+
+  const hook = fs.readFileSync(path.join(rootDir, "components/transactions/use-transaction-edit.ts"), "utf8");
+  assert.doesNotMatch(hook, /inputToKrw: editingTransaction\.inputToKrw/, "the client no longer sends a rate on edit");
+});
+
+test("Task 64: a resend whose existence check fails is not reported as saved", async () => {
+  const failed = await invokeWithSupabase(
+    [{ data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"transactions_pkey\"" } }, { data: null, error: { message: "network" } }],
+    () => postTransaction(bankDraft({ bankNotificationId: undefined })),
+  );
+  assert.equal(failed.status, 500);
+  assert.equal(failed.payload.transaction, undefined);
+
+  const resent = await invokeWithSupabase(
+    [{ data: null, error: { code: "23505", message: "duplicate key value violates unique constraint \"transactions_pkey\"" } }, { data: { id: CLIENT_TX_ID }, error: null }],
+    () => postTransaction(bankDraft({ bankNotificationId: undefined })),
+  );
+  assert.equal(resent.status, 200);
+  assert.equal(resent.payload.transaction.id, CLIENT_TX_ID);
+});
+
+function searchMemo(query) {
+  const { GET } = requireProject("app/api/transactions/search/route.ts");
+  return GET(new Request(`http://localhost/api/transactions/search?${new URLSearchParams(query).toString()}`));
+}
+
+test("Task 64: memo search matches special characters literally and ignores the input currency", async () => {
+  const { toMemoLikePattern, memoMatchesKeyword } = requireProject("lib/transactions/memo-search.ts");
+  assert.equal(toMemoLikePattern("50%"), "50\\%");
+  assert.equal(toMemoLikePattern("a_b"), "a\\_b");
+  assert.equal(toMemoLikePattern("c\\d"), "c\\\\d");
+  assert.equal(toMemoLikePattern("x*y"), "x_y");
+  assert.equal(memoMatchesKeyword("Grab*Food", "grab*food"), true);
+  assert.equal(memoMatchesKeyword("GrabXFood", "grab*food"), false);
+  assert.equal(memoMatchesKeyword(null, "a"), false);
+
+  const row = (id, memo, input_currency) => ({ id, spent_date: "2026-11-03", category: "식비", amount_vnd: "22000", amount_krw: "1210", input_currency, input_amount: "22000", input_to_krw: "0.055", vnd_to_krw: "0.055", memo });
+  const plain = await invokeWithSupabase([{ data: [row("a", "할인 50%", "VND"), row("b", "할인 50%", "USD")], error: null }], () => searchMemo({ memo: "50%", currency: "VND" }));
+  assert.equal(plain.status, 200);
+  assert.deepEqual(plain.payload.transactions.map((t) => t.inputCurrency), ["VND", "USD"]);
+  const ops = plain.calls[0].ops;
+  assert.deepEqual(ops.find(([op]) => op === "ilike"), ["ilike", "memo", "%50\\%%"]);
+  assert.equal(ops.some(([op, column]) => op === "eq" && column === "input_currency"), false, "search must not filter by currency");
+
+  const star = await invokeWithSupabase([{ data: [row("a", "Grab*Food", "VND"), row("b", "GrabXFood", "VND")], error: null }], () => searchMemo({ memo: "Grab*Food" }));
+  assert.deepEqual(star.payload.transactions.map((t) => t.id), ["a"]);
+  assert.deepEqual(star.calls[0].ops.find(([op]) => op === "ilike"), ["ilike", "memo", "%Grab_Food%"]);
+
+  const view = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
+  assert.match(view, /new URLSearchParams\(\{ memo: keyword \}\)/);
+});
+
 (async () => {
   for (const { name, run } of tests) {
     await run();

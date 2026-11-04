@@ -66,7 +66,12 @@ export async function POST(request: Request) {
         .eq("id", body.clientTransactionId)
         .maybeSingle();
 
-      if (!existing.error && existing.data) {
+      if (existing.error) {
+        // 저장됐는지 확인하지 못했으므로 성공으로 응답하지 않는다(재시도하면 다시 확인한다).
+        return internalServerError("소비 내역 저장 여부를 확인하지 못했습니다.", existing.error);
+      }
+
+      if (existing.data) {
         return Response.json({ transaction: existing.data });
       }
 
