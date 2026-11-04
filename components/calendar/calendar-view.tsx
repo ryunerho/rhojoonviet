@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -46,7 +46,7 @@ const QUICK_ADD_OPEN_DELAY_MS = 250;
 const BANK_NOTIFICATION_PREVIEW_COUNT = 3;
 // 앱이 이보다 오래 가려져 있다가 다시 보이면 이번 달 내역을 다시 불러온다.
 const RESUME_RELOAD_AFTER_MS = 60_000;
-// "삭제 완료" 같은 완료 문구는 이만큼 보여 준 뒤 지운다(조회 오류 문구는 남긴다).
+// "알림을 무시했습니다." 같은 완료 문구는 이만큼 보여 준 뒤 지운다(조회 오류 문구는 남긴다). 삭제 완료는 팝업으로 알린다.
 const EDIT_MESSAGE_CLEAR_MS = 3_000;
 const DAILY_AMOUNT_TONE_CLASSES: Record<DailyAmountTone, string> = {
   neutral: "text-slate-400",
@@ -76,7 +76,7 @@ export function CalendarView() {
   const [editMessage, setEditMessage] = useState("");
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
   const [quickAddAutoFocus, setQuickAddAutoFocus] = useState(true);
-  const [saveCompleteAction, setSaveCompleteAction] = useState<"saved" | "updated" | null>(null);
+  const [saveCompleteAction, setSaveCompleteAction] = useState<"saved" | "updated" | "deleted" | null>(null);
   const [bankNotificationDraft, setBankNotificationDraft] = useState<PendingBankNotification | null>(null);
   const [showAllBankNotifications, setShowAllBankNotifications] = useState(false);
   const bankNotifications = useBankNotifications();
@@ -106,8 +106,9 @@ export function CalendarView() {
       setSaveCompleteAction("updated");
     },
     onDeleted: async () => {
+      // 저장·수정 완료처럼 팝업을 먼저 띄우고 내역을 다시 불러온다.
+      setSaveCompleteAction("deleted");
       await query.reload();
-      setEditMessage("삭제 완료");
     },
   });
 
@@ -118,6 +119,11 @@ export function CalendarView() {
   const byDate = useMemo(() => groupTransactionsByDate(transactions), [transactions]);
   const selectedTransactions = selectedDate ? byDate[selectedDate] ?? [] : [];
   const selectedTotal = sumTransactions(selectedTransactions, currency, ratesToKrw);
+  // 선택 날짜 합계는 표시 통화를 앞에, 다른 통화(VND면 KRW, KRW면 설정 통화)를 뒤에 함께 보여 준다.
+  const secondaryCurrency = currency === "KRW" ? (selectedCurrency === "KRW" ? null : selectedCurrency) : "KRW";
+  const selectedSecondaryTotal = secondaryCurrency
+    ? sumTransactions(selectedTransactions, secondaryCurrency, ratesToKrw)
+    : null;
   const monthTotal = sumTransactions(transactions, currency, ratesToKrw);
   const dailyAverageBasis = useMemo(
       () => buildDailyColorAverageBasis(byDate, currency, ratesToKrw),
@@ -661,6 +667,7 @@ export function CalendarView() {
           ) : selectedTransactions.length > 0 && (
             <span data-selected-day-total className="ml-3 shrink-0 text-xs font-semibold text-slate-600">
               {selectedTransactions.length}건 · {formatFullAmount(selectedTotal, currency)}
+              {secondaryCurrency && selectedSecondaryTotal !== null && ` / ${formatFullAmount(selectedSecondaryTotal, secondaryCurrency)}`}
             </span>
           )}
         </div>
@@ -719,10 +726,13 @@ export function CalendarView() {
 
       {saveCompleteAction && (
         <TransactionSaveCompletePopup
-          title={saveCompleteAction === "updated" ? "수정 완료" : "저장 완료"}
-          description={saveCompleteAction === "updated"
-            ? "소비 내역이 수정되었습니다."
-            : "소비 내역이 기록되었습니다."}
+          title={saveCompleteAction === "deleted" ? "삭제 완료" : saveCompleteAction === "updated" ? "수정 완료" : "저장 완료"}
+          description={saveCompleteAction === "deleted"
+            ? "소비 내역이 삭제되었습니다."
+            : saveCompleteAction === "updated"
+              ? "소비 내역이 수정되었습니다."
+              : "소비 내역이 기록되었습니다."}
+          {...(saveCompleteAction === "deleted" ? { icon: Trash2 } : {})}
           onClose={() => setSaveCompleteAction(null)}
         />
       )}

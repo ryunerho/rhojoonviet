@@ -1784,7 +1784,8 @@ function renderAnalyticsForQuery(query, editingTransaction = null) {
   const context = vm.createContext({ exports: {}, require: (request) => {
     if (request === "react") return { useState: (initial) => [typeof initial === "function" ? initial() : initial, () => {}], useMemo: (fn) => fn(), useEffect: () => {} };
     if (request === "react/jsx-runtime") return require(request);
-    if (request === "lucide-react") return { ChevronLeft: "svg", ChevronRight: "svg" };
+    if (request === "lucide-react") return { ChevronLeft: "svg", ChevronRight: "svg", Trash2: "svg" };
+    if (request.includes("transaction-save-complete-popup")) return { TransactionSaveCompletePopup: "Popup" };
     if (request.includes("use-monthly-transactions")) return { useMonthlyTransactions: () => query };
     if (request.includes("app-settings-provider")) return { useAppSettings: () => ({ selectedCurrency: "VND", selectedCurrencyVersion: 0, ratesToKrw: { VND: "0.0056", KRW: "1" } }) };
     if (request.includes("use-transaction-edit")) return { useTransactionEdit: () => ({ editingTransaction, openEdit: () => {} }) };
@@ -3133,7 +3134,7 @@ test("Task 70: analytics compares with the same period last month and shows a da
   assert.match(view, /const period = getAnalyticsComparisonPeriod\(month, getTodayDateValue\(\)\);/);
   assert.match(view, /url: `\/api\/transactions\/analytics\?from=\$\{previousRange\.from\}&to=\$\{previousRange\.to\}`/, "previous month uses the same API URL shape so its cache is shared");
   assert.match(view, /&& !previousQuery\.loading\s*&& !previousQuery\.error;/, "no comparison from stale or failed data");
-  assert.match(view, /\{hasDisplayData && \(dailyAverage \|\| comparisonText\) && \(/);
+  assert.match(view, /\{hasDisplayData && averageLine && \(/, "Task 72 replaced the labeled line with the compact average line");
   assert.match(view, /await Promise\.all\(\[query\.reload\(\), reloadPrevious\(\)\]\);/);
   assert.match(view, /\{formatDateLabel\(transaction\.spentDate\)\}/);
   assert.match(view, /window\.setTimeout\(\(\) => setEditMessage\(""\), EDIT_MESSAGE_CLEAR_MS\)/);
@@ -3159,6 +3160,61 @@ test("Task 71: the rate refresh button is a 44px target and error pages are Kore
   const notFound = fs.readFileSync(path.join(rootDir, "app/not-found.tsx"), "utf8");
   assert.match(notFound, /없는 화면입니다/);
   assert.match(notFound, /<Link href="\/"/);
+});
+
+test("Task 72: day totals and analytics averages show both currencies, and deleting shows a popup", () => {
+  const { formatAnalyticsAverageLine, formatCompactCurrencyAmount } = requireProject("lib/analytics/comparison.ts");
+  assert.equal(formatCompactCurrencyAmount({ amount: "3722128", currency: "VND" }), "3,722k VND");
+  assert.equal(formatCompactCurrencyAmount({ amount: "193456", currency: "KRW" }), "193k KRW");
+  assert.equal(formatCompactCurrencyAmount({ amount: "0", currency: "VND" }), "0 VND");
+  assert.equal(
+    formatAnalyticsAverageLine({ amount: "3722128", currency: "VND" }, { amount: "193456", currency: "KRW" }, 1),
+    "3,722k VND / 193k KRW · +1%",
+  );
+  assert.equal(
+    formatAnalyticsAverageLine({ amount: "193456", currency: "KRW" }, { amount: "3722128", currency: "VND" }, 1),
+    "193k KRW / 3,722k VND · +1%",
+    "KRW first when KRW is selected",
+  );
+  assert.equal(formatAnalyticsAverageLine({ amount: "193456", currency: "KRW" }, null, -5), "193k KRW · -5%", "KRW-only setting");
+  assert.equal(formatAnalyticsAverageLine({ amount: "193456", currency: "KRW" }, { amount: "3722128", currency: "VND" }, 0), "193k KRW / 3,722k VND · 0%");
+  assert.equal(formatAnalyticsAverageLine({ amount: "193456", currency: "KRW" }, { amount: "3722128", currency: "VND" }, null), "193k KRW / 3,722k VND", "no previous data: no percent");
+  assert.equal(formatAnalyticsAverageLine(null, null, null), "");
+
+  const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
+  assert.match(analytics, /const secondaryCurrency = currency === "KRW" \? \(selectedCurrency === "KRW" \? null : selectedCurrency\) : "KRW";/);
+  assert.match(analytics, /getDailyAverage\(sumComparisonTotal\(transactions, null, secondaryCurrency, ratesToKrw\), period\.elapsedDays, secondaryCurrency\)/);
+  assert.match(analytics, /\{hasDisplayData && averageLine && \(/);
+  assert.doesNotMatch(analytics, /일평균 \$\{/);
+
+  const calendar = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-view.tsx"), "utf8");
+  assert.match(calendar, /const secondaryCurrency = currency === "KRW" \? \(selectedCurrency === "KRW" \? null : selectedCurrency\) : "KRW";/);
+  assert.match(calendar, /sumTransactions\(selectedTransactions, secondaryCurrency, ratesToKrw\)/);
+  assert.match(calendar, /` \/ \$\{formatFullAmount\(selectedSecondaryTotal, secondaryCurrency\)\}`/);
+  assert.match(calendar, /onDeleted: async \(\) => \{[\s\S]*?setSaveCompleteAction\("deleted"\);\s*await query\.reload\(\);/, "popup first, then reload");
+  assert.doesNotMatch(calendar, /setEditMessage\("삭제 완료"\)/);
+  assert.match(calendar, /saveCompleteAction === "deleted" \? "삭제 완료"/);
+  assert.match(calendar, /saveCompleteAction === "deleted" \? \{ icon: Trash2 \} : \{\}/);
+
+  const popup = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-save-complete-popup.tsx"), "utf8");
+  assert.match(popup, /icon: Icon = Check,/, "save and update keep the check icon");
+  assert.match(popup, /<Icon aria-hidden="true"/);
+});
+
+test("Task 72: analytics and electric deletes also confirm with the delete popup", () => {
+  const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
+  assert.match(analytics, /onDeleted: async \(\) => \{[\s\S]*?setShowDeletedPopup\(true\);\s*await Promise\.all\(\[query\.reload\(\), reloadPrevious\(\)\]\);/);
+  assert.doesNotMatch(analytics, /setEditMessage\("삭제 완료"\)/);
+  assert.match(analytics, /\{showDeletedPopup && \(\s*<TransactionSaveCompletePopup\s*title="삭제 완료"[\s\S]*?icon=\{Trash2\}\s*onClose=\{\(\) => setShowDeletedPopup\(false\)\}/);
+
+  const electric = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
+  const remove = electric.match(/async function handleDeleteReading[\s\S]*?\n  \}\n/);
+  assert.ok(remove);
+  assert.match(remove[0], /setSaveCompleteAction\("deleted"\);/);
+  assert.doesNotMatch(remove[0], /message: "삭제 완료"/);
+  assert.match(electric, /saveCompleteAction === "deleted" \? "삭제 완료"/);
+  assert.match(electric, /"계량기 기록이 삭제되었습니다\."/);
+  assert.match(electric, /saveCompleteAction === "deleted" \? \{ icon: Trash2 \} : \{\}/);
 });
 
 (async () => {

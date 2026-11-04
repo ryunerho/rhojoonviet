@@ -1,18 +1,21 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 type TransactionSaveCompletePopupProps = {
   title?: string;
   // null이면 설명 줄을 그리지 않는다. 생략하면 기본 문구를 쓴다.
   description?: string | null;
+  // 생략하면 체크 아이콘. 삭제 완료는 휴지통 아이콘을 쓴다.
+  icon?: LucideIcon;
   onClose: () => void;
 };
 
 export function TransactionSaveCompletePopup({
   title = "저장 완료",
   description = "소비 내역이 기록되었습니다.",
+  icon: Icon = Check,
   onClose,
 }: TransactionSaveCompletePopupProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -38,7 +41,7 @@ export function TransactionSaveCompletePopup({
     >
       <span className="w-full rounded-3xl bg-white px-5 py-7 text-center shadow-2xl ring-1 ring-emerald-100">
         <span className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-strong)]">
-          <Check className="h-8 w-8" strokeWidth={3} />
+          <Icon aria-hidden="true" className="h-8 w-8" strokeWidth={Icon === Check ? 3 : 2.4} />
         </span>
         <span className="block text-xl font-semibold text-slate-950">{title}</span>
         {description && (

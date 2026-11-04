@@ -1,6 +1,6 @@
 "use client";
 
-import { Gauge, Save, Zap } from "lucide-react";
+import { Gauge, Save, Trash2, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { ElectricReplacementDialog } from "@/components/electric/electric-replacement-dialog";
@@ -68,7 +68,7 @@ export function ElectricView() {
   const [editMeterValue, setEditMeterValue] = useState("");
   const [editReadingDate, setEditReadingDate] = useState("");
   const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
-  const [saveCompleteAction, setSaveCompleteAction] = useState<"saved" | "updated" | null>(null);
+  const [saveCompleteAction, setSaveCompleteAction] = useState<"saved" | "updated" | "deleted" | null>(null);
   const [pendingReplacement, setPendingReplacement] = useState<PendingReplacement | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ElectricMeterReading | null>(null);
   // 수정 폼은 목록 아래쪽에 있어 위쪽 상태 문구가 보이지 않는다. 날짜 중복은 팝업으로 알린다.
@@ -342,7 +342,7 @@ export function ElectricView() {
       setSelectedReadingId(null);
       setEditingReadingId(null);
       setEditMeterValue("");
-      setSaveState({ type: "success", message: "삭제 완료" });
+      setSaveCompleteAction("deleted");
     } catch (error) {
       setSaveState({
         type: "error",
@@ -708,10 +708,13 @@ export function ElectricView() {
 
       {saveCompleteAction && (
         <TransactionSaveCompletePopup
-          title={saveCompleteAction === "updated" ? "수정 완료" : "저장 완료"}
-          description={saveCompleteAction === "updated"
-            ? "계량기 수치가 수정되었습니다."
-            : "계량기 수치가 기록되었습니다."}
+          title={saveCompleteAction === "deleted" ? "삭제 완료" : saveCompleteAction === "updated" ? "수정 완료" : "저장 완료"}
+          description={saveCompleteAction === "deleted"
+            ? "계량기 기록이 삭제되었습니다."
+            : saveCompleteAction === "updated"
+              ? "계량기 수치가 수정되었습니다."
+              : "계량기 수치가 기록되었습니다."}
+          {...(saveCompleteAction === "deleted" ? { icon: Trash2 } : {})}
           onClose={() => setSaveCompleteAction(null)}
         />
       )}

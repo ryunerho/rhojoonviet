@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
+import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { useMonthlyTransactions, type MonthlyTransactionsErrorKind } from "@/components/transactions/use-monthly-transactions";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
@@ -16,6 +17,7 @@ import {
   sumCurrencyAmounts,
 } from "@/lib/analytics/summary";
 import {
+  formatAnalyticsAverageLine,
   getAnalyticsComparisonPeriod,
   getChangePercent,
   getDailyAverage,
@@ -36,6 +38,7 @@ export function AnalyticsView() {
   const [currencySelection, setCurrencySelection] = useState<{ version: number; currency: CurrencyCode } | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<SpendingCategory | null>(null);
   const [editMessage, setEditMessage] = useState("");
+  const [showDeletedPopup, setShowDeletedPopup] = useState(false);
   const range = getAnalyticsMonthRange(month);
   const query = useMonthlyTransactions({
     errorMessage: "분석 데이터를 불러오지 못했습니다.",
@@ -66,8 +69,9 @@ export function AnalyticsView() {
       setEditMessage("수정 완료");
     },
     onDeleted: async () => {
+      // 달력과 같이 삭제 완료는 팝업으로 먼저 알리고 내역을 다시 불러온다.
+      setShowDeletedPopup(true);
       await Promise.all([query.reload(), reloadPrevious()]);
-      setEditMessage("삭제 완료");
     },
   });
 
@@ -89,6 +93,11 @@ export function AnalyticsView() {
   // 이번 달은 오늘까지만 지났으므로 일평균은 오늘까지의 날 수로, 지난달은 같은 기간(1일~오늘 날짜)과 비교한다.
   const period = getAnalyticsComparisonPeriod(month, getTodayDateValue());
   const dailyAverage = getDailyAverage(totalAmount, period.elapsedDays, currency);
+  // 표시 통화가 아닌 쪽(VND면 KRW, KRW면 설정 통화). 설정 통화가 KRW면 없음.
+  const secondaryCurrency = currency === "KRW" ? (selectedCurrency === "KRW" ? null : selectedCurrency) : "KRW";
+  const secondaryAverage = secondaryCurrency
+    ? getDailyAverage(sumComparisonTotal(transactions, null, secondaryCurrency, ratesToKrw), period.elapsedDays, secondaryCurrency)
+    : null;
   const previousReady = Boolean(period.previousMonth)
     && previousQuery.hasData
     && !previousQuery.loading
@@ -97,11 +106,11 @@ export function AnalyticsView() {
     ? sumComparisonTotal(previousQuery.transactions, period.cutoffDay, currency, ratesToKrw)
     : null;
   const changePercent = previousTotal === null ? null : getChangePercent(totalAmount, previousTotal);
-  const comparisonText = previousTotal === null
-    ? ""
-    : changePercent === null
-      ? `${period.cutoffDay ? "지난달 같은 기간" : "지난달"} 기록 없음`
-      : `${period.cutoffDay ? "지난달 같은 기간" : "지난달"} 대비 ${changePercent > 0 ? "+" : ""}${changePercent}%`;
+  const averageLine = formatAnalyticsAverageLine(
+    dailyAverage ? { amount: dailyAverage, currency } : null,
+    secondaryCurrency && secondaryAverage ? { amount: secondaryAverage, currency: secondaryCurrency } : null,
+    changePercent,
+  );
 
   useEffect(() => {
     if (!editMessage) return;
@@ -156,11 +165,9 @@ export function AnalyticsView() {
             <p className="mt-1 break-words text-2xl font-semibold">
               {hasDisplayData ? formatFullAmount(totalAmount, currency) : "—"}
             </p>
-            {hasDisplayData && (dailyAverage || comparisonText) && (
+            {hasDisplayData && averageLine && (
               <p data-analytics-comparison className="mt-1 text-xs text-white/80">
-                {[dailyAverage ? `일평균 ${formatFullAmount(dailyAverage, currency)}` : "", comparisonText]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {averageLine}
               </p>
             )}
           </div>
@@ -280,6 +287,15 @@ export function AnalyticsView() {
           onClose={transactionEdit.closeEdit}
           onSave={transactionEdit.saveEdit}
           onDelete={transactionEdit.deleteEdit}
+        />
+      )}
+
+      {showDeletedPopup && (
+        <TransactionSaveCompletePopup
+          title="삭제 완료"
+          description="소비 내역이 삭제되었습니다."
+          icon={Trash2}
+          onClose={() => setShowDeletedPopup(false)}
         />
       )}
     </div>

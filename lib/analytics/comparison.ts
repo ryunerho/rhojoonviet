@@ -1,4 +1,5 @@
 import { addMonths } from "@/lib/calendar/date";
+import { formatCalendarAmount } from "@/lib/calendar/transactions";
 import { getCurrencyFractionDigits, type CurrencyCode } from "@/lib/fx/currency";
 import { sumDisplayCurrencyAmounts, getTransactionDisplayAmount } from "@/lib/transactions/display-amount";
 import type { CalendarTransaction } from "@/types/calendar";
@@ -81,6 +82,30 @@ export function getDailyAverage(total: string, days: number, currency: CurrencyC
   const fraction = (scaled % AMOUNT_SCALE).toString().padStart(4, "0").slice(0, digits).replace(/0+$/, "");
 
   return fraction ? `${whole}.${fraction}` : whole.toString();
+}
+
+type CurrencyAmount = { amount: string; currency: CurrencyCode };
+
+/** 달력 칸과 같은 축약 표기에 통화를 붙인다. 예: "3,722k VND", "193k KRW". 0은 "0 VND". */
+export function formatCompactCurrencyAmount({ amount, currency }: CurrencyAmount) {
+  return `${formatCalendarAmount(amount, currency) || "0"} ${currency}`;
+}
+
+/**
+ * 분석 총 소비 아래 줄. 표시 통화 일평균을 앞에, 다른 통화 일평균을 뒤에 두고 증감률을 붙인다.
+ * 예: "3,722k VND / 193k KRW · +1%". 일평균이 없으면(미래 달) 증감률만, 둘 다 없으면 빈 문자열.
+ */
+export function formatAnalyticsAverageLine(
+  primary: CurrencyAmount | null,
+  secondary: CurrencyAmount | null,
+  changePercent: number | null,
+) {
+  const average = primary
+    ? [primary, secondary].filter((item): item is CurrencyAmount => Boolean(item)).map(formatCompactCurrencyAmount).join(" / ")
+    : "";
+  const change = changePercent === null ? "" : `${changePercent > 0 ? "+" : ""}${changePercent}%`;
+
+  return [average, change].filter(Boolean).join(" · ");
 }
 
 function parseAmountScaled(value: string) {
