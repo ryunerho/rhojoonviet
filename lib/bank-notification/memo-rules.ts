@@ -2,6 +2,7 @@ import { MEMO_MAX_LENGTH, SPENDING_CATEGORIES, type SpendingCategory } from "@/t
 
 // 알림 메모 바꾸기 규칙 (Task 54).
 // 카드 승인 알림의 가맹점 문구에 포함 문구가 있으면 지정한 메모로 바꾼다.
+// 계좌 출금 알림은 금액 뒤 문구(잔액 안내 제외)에 같은 규칙을 적용한다 (Task 77).
 // 규칙에 카테고리가 있으면 알림에 함께 저장해 입력 시트가 그 카테고리로 열린다 (Task 56).
 
 export const MEMO_RULE_KEYWORD_MAX_LENGTH = 100;
@@ -80,15 +81,18 @@ export type MemoRuleMatch = {
   category: SpendingCategory | null;
 };
 
+type MemoRuleLike = { keyword: string; memo: string; category?: string | null };
+
 /**
- * 가맹점 문구에 포함 문구가 있는 첫 규칙의 메모·카테고리를 돌려준다(대소문자·공백 차이 무시).
- * rules는 만든 순서대로 넘긴다. 걸리는 규칙이 없으면 원래 문구와 카테고리 없음(null)을 돌려준다.
+ * 문구에 포함 문구가 있는 첫 규칙의 메모·카테고리를 돌려준다(대소문자·공백 차이 무시).
+ * rules는 만든 순서대로 넘긴다. 걸리는 규칙이 없으면 null.
  */
-export function applyMemoRules(
-  merchant: string,
-  rules: ReadonlyArray<{ keyword: string; memo: string; category?: string | null }>,
-): MemoRuleMatch {
-  const target = foldCase(merchant);
+export function findMemoRule(text: string, rules: ReadonlyArray<MemoRuleLike>): MemoRuleMatch | null {
+  const target = foldCase(text);
+
+  if (!target) {
+    return null;
+  }
 
   for (const rule of rules) {
     const keyword = foldCase(rule.keyword);
@@ -101,7 +105,12 @@ export function applyMemoRules(
     }
   }
 
-  return { memo: merchant, category: null };
+  return null;
+}
+
+/** 카드 가맹점 문구용. 걸리는 규칙이 없으면 원래 문구와 카테고리 없음(null)을 돌려준다. */
+export function applyMemoRules(merchant: string, rules: ReadonlyArray<MemoRuleLike>): MemoRuleMatch {
+  return findMemoRule(merchant, rules) ?? { memo: merchant, category: null };
 }
 
 export function mapBankMemoRuleRow(row: BankMemoRuleRow): BankMemoRule {

@@ -2140,25 +2140,28 @@ test("bank notification fills amount, date and memo for SOL VN card approvals an
   const { parseBankNotification } = requireProject("lib/bank-notification/parse.ts");
   const at = "2026-11-03T13:20:00+07:00";
   const card = (text, amountVnd, memo) =>
-    assert.deepEqual(parseBankNotification(text, at), { status: "accepted", kind: "card_approval", amountVnd, spentOn: "2026-11-03", memo });
-  const withdrawal = (text, amountVnd) =>
-    assert.deepEqual(parseBankNotification(text, at), { status: "accepted", kind: "account_withdrawal", amountVnd, spentOn: "2026-11-03", memo: "" });
+    assert.deepEqual(parseBankNotification(text, at), { status: "accepted", kind: "card_approval", amountVnd, spentOn: "2026-11-03", memo, ruleText: memo });
+  // 계좌 출금 ruleText: 금액 뒤 문구에서 잔액 안내를 뺀 부분 (Task 77)
+  const withdrawal = (text, amountVnd, ruleText) =>
+    assert.deepEqual(parseBankNotification(text, at), { status: "accepted", kind: "account_withdrawal", amountVnd, spentOn: "2026-11-03", memo: "", ruleText });
 
   card("Debit정상승인 SAMPLE USER님(**01) 03-11-2026/09:04/120,000/SAMPLE COFFEE SHOP,출금가능금액 700,000(VND)", "120000", "SAMPLE COFFEE SHOP");
   card("Debit정상승인 SAMPLE USER님(**01) 02-11-2026/11:47/136,400/VNPAY*SAMPLEMART,출금가능금액 400,000(VND)", "136400", "VNPAY*SAMPLEMART");
   card("Debit정상승인 SAMPLE USER님(**02) 02-11-2026/01:42/6,000/METRO LINE,출금가능금액 5,000,000(VND)", "6000", "METRO LINE");
   card("Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:08/80,000/SAMPLE PET CLINIC,출금가능금액 600,000(VND)", "80000", "SAMPLE PET CLINIC");
   card("Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/154,800/SAMPLE FOOD MARKET,출금가능금액 450,000(VND)", "154800", "SAMPLE FOOD MARKET");
-  withdrawal("계좌번호 **1234 출금- VND 92,000. 사용 가능한 잔액. VND 4,900,000. SAMPLETXREF000000001", "92000");
-  withdrawal("계좌번호 **1234 출금- VND 259,500. 사용 가능한 잔액. VND 2,000,000.\n  REF001", "259500");
+  withdrawal("계좌번호 **1234 출금- VND 92,000. 사용 가능한 잔액. VND 4,900,000. SAMPLETXREF000000001", "92000", "SAMPLETXREF000000001");
+  withdrawal("계좌번호 **1234 출금- VND 259,500. 사용 가능한 잔액. VND 2,000,000.\n  REF001", "259500", "REF001");
 
   // 줄바꿈·연속 공백, 참조코드 없음, 가맹점 이름 안의 쉼표·슬래시
   card("  Debit정상승인 SAMPLE USER님(**01)\n03-11-2026/13:17/154,800/SAMPLE  FOOD\nMARKET,출금가능금액\n450,000(VND)  ", "154800", "SAMPLE FOOD MARKET");
-  withdrawal("계좌번호 **1234 출금- VND 1,000,000. 사용 가능한 잔액. VND 5,000.", "1000000");
+  withdrawal("계좌번호 **1234 출금- VND 1,000,000. 사용 가능한 잔액. VND 5,000.", "1000000", "");
   // 이체 설명이 여러 단어여도 앞부분 금액만 읽고 메모는 비운다 (Task 76)
-  withdrawal("계좌번호 **1234 출금- VND 100,000. 사용 가능한 잔액. VND 1,500,000. SAMPLE USER TRANSFER", "100000");
-  withdrawal("계좌번호 **1234 출금- VND 50,000. 사용 가능한 잔액. VND 1,000. 월세 11월분 (집주인)", "50000");
-  withdrawal("계좌번호 **1234 출금- VND 25,000.", "25000");
+  withdrawal("계좌번호 **1234 출금- VND 100,000. 사용 가능한 잔액. VND 1,500,000. SAMPLE USER TRANSFER", "100000", "SAMPLE USER TRANSFER");
+  withdrawal("계좌번호 **1234 출금- VND 50,000. 사용 가능한 잔액. VND 1,000. 월세 11월분 (집주인)", "50000", "월세 11월분 (집주인)");
+  withdrawal("계좌번호 **1234 출금- VND 25,000.", "25000", "");
+  // 잔액 안내가 없거나 다른 순서면 금액 뒤 문구 전체가 대상이다
+  withdrawal("계좌번호 **1234 출금- VND 30,000. SAMPLE USER TRANSFER", "30000", "SAMPLE USER TRANSFER");
   card("Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/50,000/A/B, C,출금가능금액 1,000(VND)", "50000", "A/B, C");
 });
 
@@ -2423,6 +2426,12 @@ test("memo rules replace a card merchant by the first matching keyword, ignoring
   assert.deepEqual(applyMemoRules("METRO LINE", rules), { memo: "메트로", category: null }, "an unknown stored category is ignored");
   assert.deepEqual(applyMemoRules("LOTTE MART", rules), { memo: "LOTTE MART", category: null }, "no match keeps the merchant text");
   assert.deepEqual(applyMemoRules("Shopee", []), { memo: "Shopee", category: null });
+  // 계좌 출금용: 걸리는 규칙이 없으면 null (Task 77)
+  const { findMemoRule } = requireProject("lib/bank-notification/memo-rules.ts");
+  assert.deepEqual(findMemoRule("SAMPLE USER  shopee TRANSFER", rules), { memo: "쇼피", category: "생활" });
+  assert.equal(findMemoRule("LOTTE MART", rules), null);
+  assert.equal(findMemoRule("", rules), null);
+  assert.equal(findMemoRule("   ", [{ keyword: " ", memo: "빈칸" }]), null);
 
   assert.deepEqual(validateMemoRuleInput("  shopee   pay ", " 쇼피 "), { ok: true, keyword: "shopee pay", memo: "쇼피", category: null });
   assert.deepEqual(validateMemoRuleInput("shopee", "쇼피", "생활"), { ok: true, keyword: "shopee", memo: "쇼피", category: "생활" });
@@ -2486,13 +2495,50 @@ test("intake stores the rule memo for a matching card approval and keeps the raw
   assert.equal(rulesFailed.calls[1].ops.find(([op]) => op === "insert")[1].memo, "Shopee");
   assert.equal(rulesFailed.calls[1].ops.find(([op]) => op === "insert")[1].category, null);
 
-  const withdrawal = await invokeWithSupabase([{ data: null, error: null }], () => postIntake({
+  // 계좌 출금 (Task 77): 금액 뒤 문구가 없으면 규칙을 읽지 않는다.
+  const bareWithdrawal = await invokeWithSupabase([{ data: null, error: null }], () => postIntake({
     text: "계좌번호 **1234 출금- VND 100,000. 사용 가능한 잔액. VND 200,000.",
     receivedAt,
   }));
-  assert.equal(withdrawal.status, 201);
-  assert.deepEqual(withdrawal.calls.map((call) => call.table), ["bank_notifications"], "withdrawals have no merchant, so rules are not read");
-  assert.equal(withdrawal.calls[0].ops.find(([op]) => op === "insert")[1].category, null);
+  assert.equal(bareWithdrawal.status, 201);
+  assert.deepEqual(bareWithdrawal.calls.map((call) => call.table), ["bank_notifications"], "a withdrawal without trailing text has nothing to match");
+  assert.equal(bareWithdrawal.calls[0].ops.find(([op]) => op === "insert")[1].memo, "");
+  assert.equal(bareWithdrawal.calls[0].ops.find(([op]) => op === "insert")[1].category, null);
+
+  const transferText = "계좌번호 **1234 출금- VND 100,000. 사용 가능한 잔액. VND 1,500,000. SAMPLE USER TRANSFER";
+  const transferRules = { data: [{ keyword: "grab", memo: "그랩", category: null }, { keyword: "user transfer", memo: "집세", category: "주거" }], error: null };
+  const matchedWithdrawal = await invokeWithSupabase([transferRules, { data: null, error: null }], () => postIntake({ text: transferText, receivedAt }));
+  assert.equal(matchedWithdrawal.status, 201);
+  assert.deepEqual(matchedWithdrawal.calls.map((call) => call.table), ["bank_memo_rules", "bank_notifications"]);
+  const matchedInsert = matchedWithdrawal.calls[1].ops.find(([op]) => op === "insert")[1];
+  assert.equal(matchedInsert.kind, "account_withdrawal");
+  assert.equal(matchedInsert.amount_vnd, "100000");
+  assert.equal(matchedInsert.memo, "집세");
+  assert.equal(matchedInsert.category, "주거");
+  assert.equal(matchedInsert.raw_text, transferText);
+
+  const unmatchedWithdrawal = await invokeWithSupabase([
+    { data: [{ keyword: "shopee", memo: "쇼피", category: "생활" }], error: null },
+    { data: null, error: null },
+  ], () => postIntake({ text: transferText, receivedAt }));
+  const unmatchedInsert = unmatchedWithdrawal.calls[1].ops.find(([op]) => op === "insert")[1];
+  assert.equal(unmatchedInsert.memo, "", "an unmatched withdrawal keeps the memo empty (Task 76)");
+  assert.equal(unmatchedInsert.category, null);
+
+  // 잔액 숫자·안내 문구에는 규칙이 걸리지 않는다.
+  const balanceOnly = await invokeWithSupabase([
+    { data: [{ keyword: "1,875", memo: "잔액", category: "기타" }, { keyword: "사용 가능한 잔액", memo: "안내", category: "기타" }], error: null },
+    { data: null, error: null },
+  ], () => postIntake({ text: transferText, receivedAt }));
+  assert.equal(balanceOnly.calls[1].ops.find(([op]) => op === "insert")[1].memo, "");
+
+  const withdrawalRulesFailed = await invokeWithSupabase([
+    { data: null, error: { code: "42P01", message: "relation does not exist" } },
+    { data: null, error: null },
+  ], () => postIntake({ text: transferText, receivedAt }));
+  assert.equal(withdrawalRulesFailed.status, 201, "a rule lookup failure must not lose the withdrawal");
+  assert.equal(withdrawalRulesFailed.calls[1].ops.find(([op]) => op === "insert")[1].memo, "");
+  assert.equal(withdrawalRulesFailed.calls[1].ops.find(([op]) => op === "insert")[1].category, null);
 });
 
 test("memo rule API validates input, maps duplicates to 409 and deletes by id", async () => {

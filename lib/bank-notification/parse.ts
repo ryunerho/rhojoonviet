@@ -3,6 +3,7 @@ import { MEMO_MAX_LENGTH } from "@/types/transactions";
 
 // SOL VN(신한 베트남) 앱 알림 본문을 해석한다.
 // 금액·소비일자·메모만 채우고, 카테고리는 사용자가 앱에서 고른다.
+// ruleText는 Customize(메모 바꾸기) 규칙을 찾을 문구다. 카드는 가맹점, 계좌 출금은 금액 뒤 문구 (Task 77).
 
 export const BANK_NOTIFICATION_TIME_ZONE = "Asia/Ho_Chi_Minh";
 
@@ -16,6 +17,7 @@ export type BankNotificationResult =
       amountVnd: string;
       spentOn: string;
       memo: string;
+      ruleText: string;
     }
   | { status: "ignored"; kind: BankNotificationIgnoredKind }
   | { status: "unparsed" }
@@ -27,8 +29,10 @@ const AMOUNT = String.raw`(\d{1,3}(?:,\d{3}){0,5})`;
 const CARD_APPROVAL = new RegExp(
   String.raw`^Debit정상승인 .+?\(\*\*\d+\) \d{2}-\d{2}-\d{4}/\d{2}:\d{2}/${AMOUNT}/(.+),출금가능금액 [\d,]+\(VND\)$`,
 );
-// 계좌 출금은 앞부분(계좌번호·출금·VND 금액)만 본다. 뒤의 잔액·참조코드·이체 설명은 형식이 제각각이라 보지 않는다 (Task 76).
+// 계좌 출금 금액은 앞부분(계좌번호·출금·VND 금액)만 보고 읽는다. 뒤의 잔액·참조코드·이체 설명은 형식이 제각각이다 (Task 76).
 const ACCOUNT_WITHDRAWAL = new RegExp(String.raw`^계좌번호 \*\*\d+ 출금- VND ${AMOUNT}\.(?: |$)`);
+// 금액 뒤 문구에서 은행이 붙이는 잔액 안내는 규칙 대상에서 뺀다(잔액 숫자에 규칙이 걸리지 않게) (Task 77).
+const WITHDRAWAL_BALANCE = /^사용 가능한 잔액\. VND [\d,]+\.(?: |$)/;
 const CARD_CANCELLATION = /^Debit승인취소 /;
 const ACCOUNT_DEPOSIT = /^계좌번호 \*\*\d+ 입금 ?\+/;
 
@@ -113,7 +117,7 @@ export function parseBankNotification(text: unknown, receivedAt: unknown): BankN
     const memo = card[2].trim().slice(0, MEMO_MAX_LENGTH);
 
     return amountVnd && memo
-      ? { status: "accepted", kind: "card_approval", amountVnd, spentOn, memo }
+      ? { status: "accepted", kind: "card_approval", amountVnd, spentOn, memo, ruleText: memo }
       : { status: "unparsed" };
   }
 
@@ -121,9 +125,11 @@ export function parseBankNotification(text: unknown, receivedAt: unknown): BankN
 
   if (withdrawal) {
     const amountVnd = parseAmount(withdrawal[1]);
+    const ruleText = body.slice(withdrawal[0].length).replace(WITHDRAWAL_BALANCE, "").trim();
 
+    // 메모는 비운다. 규칙에 걸리면 접수 경로가 규칙의 메모로 채운다.
     return amountVnd
-      ? { status: "accepted", kind: "account_withdrawal", amountVnd, spentOn, memo: "" }
+      ? { status: "accepted", kind: "account_withdrawal", amountVnd, spentOn, memo: "", ruleText }
       : { status: "unparsed" };
   }
 

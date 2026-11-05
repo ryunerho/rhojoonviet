@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { passwordsMatch } from "@/lib/auth/password";
-import { MEMO_RULES_MAX_COUNT, applyMemoRules, type BankMemoRuleRow } from "@/lib/bank-notification/memo-rules";
+import { MEMO_RULES_MAX_COUNT, findMemoRule, type BankMemoRuleRow } from "@/lib/bank-notification/memo-rules";
 import { normalizeBankNotificationText, parseBankNotification, toVietnamDate } from "@/lib/bank-notification/parse";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { readJsonObject } from "@/lib/validation/input";
@@ -72,11 +72,12 @@ export async function POST(request: Request) {
     return respond({ error: "Supabase 환경변수가 설정되지 않았습니다." }, 503);
   }
 
-  // 카드 승인 알림만 가맹점 문구가 있다. 규칙을 못 읽으면 원래 문구·카테고리 없음으로 저장한다(사용자가 입력 시트에서 고칠 수 있다).
+  // 카드는 가맹점, 계좌 출금은 금액 뒤 문구로 규칙을 찾는다 (Task 77).
+  // 걸리는 규칙이 없거나 규칙을 못 읽으면 원래 메모(카드는 가맹점, 계좌 출금은 빈칸)·카테고리 없음으로 저장한다(사용자가 입력 시트에서 고칠 수 있다).
   let memo = result.status === "accepted" ? result.memo : "";
   let category: string | null = null;
 
-  if (result.status === "accepted" && result.kind === "card_approval" && memo) {
+  if (result.status === "accepted" && result.ruleText) {
     const { data: rules, error: rulesError } = await supabase
       .from("bank_memo_rules")
       .select("keyword, memo, category")
@@ -88,9 +89,12 @@ export async function POST(request: Request) {
     if (rulesError) {
       console.error("메모 바꾸기 규칙을 읽지 못해 원래 가맹점 문구로 저장합니다.", rulesError);
     } else {
-      const match = applyMemoRules(memo, (rules ?? []) as Pick<BankMemoRuleRow, "keyword" | "memo" | "category">[]);
-      memo = match.memo;
-      category = match.category;
+      const match = findMemoRule(result.ruleText, (rules ?? []) as Pick<BankMemoRuleRow, "keyword" | "memo" | "category">[]);
+
+      if (match) {
+        memo = match.memo;
+        category = match.category;
+      }
     }
   }
 
