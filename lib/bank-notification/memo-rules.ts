@@ -32,8 +32,9 @@ function normalizeText(value: string) {
   return value.replace(/\s+/g, " ").trim();
 }
 
+// 매칭용: 띄어쓰기까지 모두 지우고 대소문자를 무시한다 ("King Food" → "kingfood").
 function foldCase(value: string) {
-  return normalizeText(value).toLowerCase();
+  return value.replace(/\s+/g, "").toLowerCase();
 }
 
 export type MemoRuleInputResult =

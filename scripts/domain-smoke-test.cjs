@@ -2432,6 +2432,11 @@ test("memo rules replace a card merchant by the first matching keyword, ignoring
   assert.equal(findMemoRule("LOTTE MART", rules), null);
   assert.equal(findMemoRule("", rules), null);
   assert.equal(findMemoRule("   ", [{ keyword: " ", memo: "빈칸" }]), null);
+  // Task 81: 띄어쓰기 무시 — "King Food" 규칙이 붙여 쓴 문구에 걸린다.
+  const kingRules = [{ keyword: "King Food", memo: "킹푸드", category: "식비" }];
+  assert.deepEqual(findMemoRule("KINGFOODMA", kingRules), { memo: "킹푸드", category: "식비" });
+  assert.deepEqual(findMemoRule("king food ho chi minh", kingRules), { memo: "킹푸드", category: "식비" });
+  assert.equal(findMemoRule("KING FDOOD", kingRules), null);
 
   assert.deepEqual(validateMemoRuleInput("  shopee   pay ", " 쇼피 "), { ok: true, keyword: "shopee pay", memo: "쇼피", category: null });
   assert.deepEqual(validateMemoRuleInput("shopee", "쇼피", "생활"), { ok: true, keyword: "shopee", memo: "쇼피", category: "생활" });
