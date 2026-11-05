@@ -1,6 +1,6 @@
 "use client";
 
-import { Gauge, Save, Trash2, Zap } from "lucide-react";
+import { ChevronLeft, ChevronRight, Gauge, Save, Trash2, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { ElectricReplacementDialog } from "@/components/electric/electric-replacement-dialog";
@@ -12,7 +12,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { NoticeDialog } from "@/components/ui/notice-dialog";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
-import { formatDateLabel } from "@/lib/calendar/date";
+import { addMonths, formatDateLabel } from "@/lib/calendar/date";
 import { formatCurrencyAmount, sanitizeCurrencyAmount, type CurrencyCode } from "@/lib/fx/currency";
 import { convertCurrencyToKrw, convertKrwToCurrency, formatCurrencyInput, formatIntegerString } from "@/lib/fx/money";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
@@ -77,6 +77,11 @@ export function ElectricView() {
   const mutationPendingRef = useRef(false);
   const electricQuery = useElectricReadings();
   const { data, loading } = electricQuery;
+  // 요약 달 이동 (Task 80). 다음 달은 이번 달(최근 기록이 더 뒤면 그 달)까지.
+  const viewedMonth = electricQuery.month;
+  const lastMonth = [todayValue.slice(0, 7), electricQuery.latestMonth ?? ""].sort().at(-1) ?? todayValue.slice(0, 7);
+  const monthNavDisabled = !viewedMonth || saving || rateSaving || Boolean(mutatingId) || Boolean(pendingReplacement);
+  const latestMeterHint = electricQuery.latestReading ? formatMeterDisplay(electricQuery.latestReading.meterValue) : "";
 
   // 전기 기록은 저장할 때의 VND 환율을 함께 저장한다. 탭은 한 번 열면 화면에 남아 있으므로
   // 처음 연 순간의 환율이 아니라 설정 provider의 최신 환율을 쓰고, 탭을 다시 열 때 오래된 환율이면 다시 받는다.
@@ -140,6 +145,18 @@ export function ElectricView() {
       : "";
   const isEditingRate = editingRate && editingRateVersion === selectedCurrencyVersion;
   const canSave = Boolean(readingDate && meterValue && saveVndToKrw && !saving && !mutatingId && !pendingReplacement);
+
+  function changeViewedMonth(delta: number) {
+    if (!viewedMonth) return;
+    const nextMonth = addMonths(viewedMonth, delta);
+    if (delta > 0 && nextMonth > lastMonth) return;
+    // 다른 달 기록을 고른 채로 넘어가지 않게 선택·수정을 닫는다.
+    setSelectedReadingId(null);
+    setEditingReadingId(null);
+    setEditMeterValue("");
+    setSaveState({ type: "idle", message: "" });
+    electricQuery.setMonth(nextMonth);
+  }
 
   async function saveElectricityRate() {
     if (!isEditingRate) return;
@@ -433,9 +450,16 @@ export function ElectricView() {
                 setMeterValue(sanitizeMeterInput(event.currentTarget.value));
                 setSaveState({ type: "idle", message: "" });
               }}
-              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-1.5 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-              placeholder="0"
+              aria-describedby={latestMeterHint ? "electric-latest-meter-hint" : undefined}
+              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-1.5 text-sm font-semibold text-slate-950 outline-none transition placeholder:font-medium placeholder:text-slate-400 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+              // 비어 있으면 가장 최근 기록 수치를 흐리게 보여 준다(Task 80). 값으로 채우지는 않는다.
+              placeholder={latestMeterHint || "0"}
             />
+            {latestMeterHint && (
+              <span id="electric-latest-meter-hint" className="sr-only">
+                최근 기록 {formatDateLabel(electricQuery.latestReading?.readingDate ?? "")} {latestMeterHint}
+              </span>
+            )}
           </label>
         </div>
 
@@ -462,11 +486,31 @@ export function ElectricView() {
 
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Zap className="h-4 w-4 text-[var(--warning)]" />
-            <h2 className="text-base font-semibold text-slate-950">
-              {summary?.month ?? "이번 달"} 요약
+          <div className="flex min-w-0 items-center gap-1">
+            <Zap className="h-4 w-4 shrink-0 text-[var(--warning)]" />
+            <button
+              type="button"
+              data-electric-month-nav="previous"
+              aria-label="이전 달 요약"
+              disabled={monthNavDisabled}
+              onClick={() => changeViewedMonth(-1)}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-slate-600 disabled:text-slate-300"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <h2 className="whitespace-nowrap text-base font-semibold text-slate-950">
+              {viewedMonth ?? "이번 달"} 요약
             </h2>
+            <button
+              type="button"
+              data-electric-month-nav="next"
+              aria-label="다음 달 요약"
+              disabled={monthNavDisabled || (viewedMonth ?? "") >= lastMonth}
+              onClick={() => changeViewedMonth(1)}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-slate-600 disabled:text-slate-300"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
           </div>
           <CurrencyToggle
             currency={currency}
@@ -512,7 +556,8 @@ export function ElectricView() {
 
         {readings.length === 0 ? (
           <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-500">
-            입력된 계량기 기록이 없습니다.
+            {/* 달을 넘긴 직후 응답 전에는 "기록 없음"으로 보이지 않게 한다. */}
+            {loading && !data ? "불러오는 중입니다." : "입력된 계량기 기록이 없습니다."}
           </p>
         ) : (
           <div className="space-y-2">

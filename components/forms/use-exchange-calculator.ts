@@ -118,6 +118,8 @@ export function useExchangeCalculator() {
     handleUsdChange,
     handleKrwChange,
     handleSelectedChange,
+    // 금액 지우기 (Task 79): 연결된 금액을 모두 비우고 잠금을 푼다. 환율·환차익 칸은 그대로.
+    clearLinkedAmounts: () => updateLinkedAmounts(selectedCurrency, ""),
     loadingRates: loadingSettings,
     refreshingRates,
     refreshRates,

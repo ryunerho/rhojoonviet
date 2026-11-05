@@ -54,6 +54,7 @@ export function ExchangeCalculator() {
     handleUsdChange,
     handleKrwChange,
     handleSelectedChange,
+    clearLinkedAmounts,
     loadingRates,
     refreshingRates,
     refreshRates,
@@ -92,6 +93,7 @@ export function ExchangeCalculator() {
           krwDisabled={activeCurrency !== null && activeCurrency !== "KRW"}
           onForeignChange={handleSelectedChange}
           onKrwChange={handleKrwChange}
+          onClear={clearLinkedAmounts}
           onCopy={copyAmount}
           foreignInputMode={getCurrencyFractionDigits(selectedCurrency) > 0 ? "decimal" : "numeric"}
         />
@@ -105,6 +107,7 @@ export function ExchangeCalculator() {
           krwDisabled={activeCurrency !== null && activeCurrency !== "KRW"}
           onForeignChange={handleUsdChange}
           onKrwChange={handleKrwChange}
+          onClear={clearLinkedAmounts}
           onCopy={copyAmount}
           foreignInputMode="decimal"
         />}
@@ -233,6 +236,7 @@ type CurrencyPairProps = {
   krwDisabled: boolean;
   onForeignChange: (value: string) => void;
   onKrwChange: (value: string) => void;
+  onClear: () => void;
   onCopy: (value: string, currency: string) => void;
   foreignInputMode?: "numeric" | "decimal";
 };
@@ -245,6 +249,7 @@ function CurrencyPair({
   krwDisabled,
   onForeignChange,
   onKrwChange,
+  onClear,
   onCopy,
   foreignInputMode = "numeric",
 }: CurrencyPairProps) {
@@ -258,6 +263,7 @@ function CurrencyPair({
             value={foreignValue}
             readOnly={foreignDisabled}
             onChange={onForeignChange}
+            onClear={onClear}
             onCopy={(value) => onCopy(value, foreignLabel)}
             label={`${foreignLabel} 금액`}
           />
@@ -268,6 +274,7 @@ function CurrencyPair({
             value={krwValue}
             readOnly={krwDisabled}
             onChange={onKrwChange}
+            onClear={onClear}
             onCopy={(value) => onCopy(value, "KRW")}
             label={`${foreignLabel} 환산 KRW 금액`}
           />

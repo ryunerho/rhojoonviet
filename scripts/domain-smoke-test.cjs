@@ -3321,6 +3321,351 @@ test("Task 75: analytics edits confirm with the update popup, daily average keep
   assert.equal([line.props.children].flat().join(""), "200,000 VND / 10,400 KRW");
 });
 
+function createQuickRegisterHarness({ fetchResponse, online = true }) {
+  const hooks = [];
+  let index = 0;
+  const pendingEffects = [];
+  const sameDeps = (left, right) => left && right && left.length === right.length && left.every((value, offset) => value === right[offset]);
+  const settings = { loadingSettings: false, refreshingRates: false, rateStatus: "정상", ratesToKrw: { VND: "0.0056" }, refreshCalls: 0 };
+  settings.refreshRatesIfOld = () => { settings.refreshCalls += 1; };
+  const requests = [];
+  const cache = { applied: [], invalidated: 0 };
+  const events = [];
+  const react = {
+    useState: (initial) => {
+      const slot = index++;
+      if (!(slot in hooks)) hooks[slot] = initial;
+      return [hooks[slot], (value) => { hooks[slot] = typeof value === "function" ? value(hooks[slot]) : value; }];
+    },
+    useRef: (initial) => { const slot = index++; if (!(slot in hooks)) hooks[slot] = { current: initial }; return hooks[slot]; },
+    useCallback: (callback, deps) => {
+      const slot = index++;
+      if (!sameDeps(hooks[slot]?.deps, deps)) hooks[slot] = { deps, callback };
+      return hooks[slot].callback;
+    },
+    useEffect: (callback, deps) => {
+      const slot = index++;
+      if (deps === undefined || !sameDeps(hooks[slot]?.deps, deps)) {
+        hooks[slot] = { deps };
+        pendingEffects.push(callback);
+      }
+    },
+  };
+  const context = vm.createContext({
+    exports: {}, crypto: { randomUUID: () => "11111111-1111-4111-8111-111111111111" },
+    navigator: { onLine: online },
+    fetch: async (url, init) => { requests.push({ url, body: JSON.parse(init.body) }); return fetchResponse(requests.length); },
+    require: (request) => {
+      if (request === "react") return react;
+      if (request.includes("pwa-provider")) return { usePwa: () => ({ isOnline: online }) };
+      if (request.includes("app-settings-provider")) return { useAppSettings: () => settings };
+      if (request.includes("transaction-cache")) {
+        return { applyTransactionToCache: (row) => cache.applied.push(row), invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; } };
+      }
+      return requireProject(request.slice(2));
+    },
+  });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/calendar/use-bank-notification-quick-register.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-bank-notification-quick-register.ts",
+  }).outputText, context);
+  const options = {
+    onRegistered: (id, date) => events.push(["registered", id, date]),
+    onUnavailable: (id, message) => events.push(["unavailable", id, message]),
+    onError: (message) => events.push(["error", message]),
+  };
+  const render = () => {
+    index = 0;
+    const value = context.exports.useBankNotificationQuickRegister(options);
+    pendingEffects.splice(0).forEach((effect) => effect());
+    return value;
+  };
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  return { cache, events, flush, render, requests, settings };
+}
+
+const quickNotification = {
+  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  kind: "account_withdrawal",
+  amountVnd: "100000",
+  spentDate: "2026-11-05",
+  memo: " 집세 ",
+  category: "주거",
+  receivedAt: "2026-11-05T01:00:00Z",
+  rawText: "계좌번호 **1234 출금- VND 100,000.",
+};
+
+test("Task 78: rule-categorized bank notifications register in one tap with the sheet's saving rules", async () => {
+  const { buildQuickRegisterDraft, canQuickRegisterBankNotification } = requireProject("lib/bank-notification/quick-register.ts");
+  const { calculateTransactionAmounts, validateConvertedTransactionAmounts } = requireProject("lib/fx/transaction-amounts.ts");
+
+  // 등록 가능: 금액이 있고 규칙이 카테고리까지 정한 카드·출금 알림만.
+  assert.equal(canQuickRegisterBankNotification(quickNotification), true);
+  assert.equal(canQuickRegisterBankNotification({ ...quickNotification, kind: "card_approval", memo: "쇼피", category: "생활" }), true);
+  assert.equal(canQuickRegisterBankNotification({ ...quickNotification, category: null }), false, "no rule category → sheet only");
+  assert.equal(canQuickRegisterBankNotification({ ...quickNotification, kind: "unparsed" }), false);
+  assert.equal(canQuickRegisterBankNotification({ ...quickNotification, amountVnd: null }), false);
+  assert.equal(canQuickRegisterBankNotification({ ...quickNotification, amountVnd: "0" }), false);
+
+  // 저장 값: 시트의 VND 고정 저장과 같은 계산, 메모 다듬기, 알림 연결.
+  const draft = buildQuickRegisterDraft(quickNotification, { vndToKrw: "0.0056", rateStatus: "정상", clientTransactionId: "c1" });
+  const expected = calculateTransactionAmounts("100000", "VND", "0.0056", "0.0056");
+  assert.deepEqual({ ...draft }, {
+    clientTransactionId: "c1", spentDate: "2026-11-05", category: "주거",
+    amountVnd: expected.amountVnd, amountKrw: expected.amountKrw, inputCurrency: "VND", inputAmount: "100000",
+    inputToKrw: "0.0056", vndToKrw: "0.0056", exchangeRateStatus: "정상", memo: "집세",
+    bankNotificationId: quickNotification.id,
+  });
+  assert.equal(draft.amountKrw, "560");
+  assert.equal(validateConvertedTransactionAmounts(draft), null, "the server's amount check accepts it");
+  assert.equal(buildQuickRegisterDraft({ ...quickNotification, memo: "  " }, { vndToKrw: "0.0056", rateStatus: "정상" }).memo, null);
+  assert.equal(buildQuickRegisterDraft(quickNotification, { vndToKrw: undefined, rateStatus: "정상" }), null);
+
+  // 오프라인: 저장하지 않고 시트와 같은 문구.
+  let harness = createQuickRegisterHarness({ online: false, fetchResponse: () => ({ ok: true, json: async () => ({}) }) });
+  let hook = harness.render();
+  hook.register(quickNotification);
+  hook = harness.render();
+  await harness.flush();
+  assert.equal(harness.requests.length, 0);
+  assert.deepEqual(harness.events, [["error", "알림 등록은 인터넷에 연결된 상태에서 할 수 있습니다."]]);
+
+  // 환율을 다시 받는 중이면 끝난 뒤 새 환율로 저장한다. 성공하면 캐시 반영 후 등록 처리.
+  harness = createQuickRegisterHarness({ fetchResponse: () => ({ ok: true, json: async () => ({ transaction: { id: "t-1" } }) }) });
+  hook = harness.render();
+  hook.register(quickNotification);
+  assert.equal(harness.settings.refreshCalls, 1, "a rate older than a minute is fetched again");
+  harness.settings.refreshingRates = true;
+  hook = harness.render();
+  assert.equal(hook.registeringId, quickNotification.id);
+  await harness.flush();
+  assert.equal(harness.requests.length, 0, "never saves while the rate is being refreshed");
+  hook.register({ ...quickNotification, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" });
+  harness.settings.refreshingRates = false;
+  harness.settings.ratesToKrw = { VND: "0.0057" };
+  hook = harness.render();
+  await harness.flush();
+  hook = harness.render();
+  assert.equal(harness.requests.length, 1, "a second tap while one is pending is ignored");
+  assert.equal(harness.requests[0].url, "/api/transactions");
+  assert.equal(harness.requests[0].body.vndToKrw, "0.0057");
+  assert.equal(harness.requests[0].body.amountKrw, "570");
+  assert.equal(harness.requests[0].body.bankNotificationId, quickNotification.id);
+  assert.equal(harness.cache.applied[0].id, "t-1");
+  assert.equal(harness.cache.applied[0].memo, "집세");
+  assert.deepEqual(harness.events, [["registered", quickNotification.id, "2026-11-05"]]);
+  assert.equal(hook.registeringId, null);
+
+  // 이미 처리된 알림(409) → 목록에서 빼는 경로, 그 밖의 실패·끊김 → 오류 문구.
+  const outcomes = [
+    [{ ok: false, json: async () => ({ code: "BANK_NOTIFICATION_NOT_PENDING", error: "이미 등록했거나 무시한 알림입니다." }) }, ["unavailable", quickNotification.id, "이미 등록했거나 무시한 알림입니다."]],
+    [{ ok: false, json: async () => ({ error: "환율 정보를 확인해 주세요." }) }, ["error", "환율 정보를 확인해 주세요."]],
+    [null, ["error", "저장에 실패했습니다."]],
+  ];
+  for (const [response, event] of outcomes) {
+    harness = createQuickRegisterHarness({ fetchResponse: () => { if (!response) throw new TypeError("Load failed"); return response; } });
+    hook = harness.render();
+    hook.register(quickNotification);
+    harness.render();
+    await harness.flush();
+    hook = harness.render();
+    assert.deepEqual(harness.events, [event]);
+    assert.equal(harness.cache.applied.length, 0);
+    assert.equal(hook.registeringId, null, "the button is usable again");
+  }
+
+  // 화면: 등록 가능한 알림에만 버튼, 성공은 시트 저장과 같은 처리(저장 완료 팝업·목록에서 빼기).
+  const view = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-view.tsx"), "utf8");
+  assert.match(view, /const registrable = canQuickRegisterBankNotification\(notification\) \? notification : null;/);
+  assert.match(view, /\{registrable && \(\s*<button\s+type="button"\s+data-bank-notification-register/);
+  assert.match(view, /onRegistered: \(id, date\) => handleBankNotificationSaved\(id, date\)/);
+  assert.match(view, /onUnavailable: \(id, nextMessage\) => finishBankNotification\(id, nextMessage\)/);
+  assert.match(view, /className="mr-2 h-11 shrink-0/, "44px touch target");
+  assert.doesNotMatch(view, /<button[^>]*key=\{notification\.id\}[\s\S]{0,400}data-bank-notification-register/, "no nested buttons");
+});
+
+test("Task 79: the calculator clear button empties linked amounts and unlocks every field", () => {
+  const hooks = [], effects = [];
+  let index = 0;
+  const react = {
+    useRef: (initial) => { const slot = index++; return hooks[slot] ??= { current: initial }; },
+    useState: (initial) => { const slot = index++; if (!(slot in hooks)) hooks[slot] = initial; return [hooks[slot], (value) => { hooks[slot] = value; }]; },
+    useMemo: (callback) => callback(),
+    useEffect: (callback) => { const slot = index++; if (!(slot in hooks)) effects.push(() => { hooks[slot] = { cleanup: callback() }; }); },
+  };
+  const context = vm.createContext({ exports: {}, require: (request) => {
+    if (request === "react") return react;
+    if (request.includes("app-settings-provider")) return { useAppSettings: () => ({ selectedCurrency: "PHP", ratesToKrw: { PHP: "25.3", USD: "1420.5", KRW: "1" }, rateStatus: "정상", loadingSettings: false }) };
+    return requireProject(request.slice(2));
+  } });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/forms/use-exchange-calculator.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-exchange-calculator.ts",
+  }).outputText, context);
+  const render = () => { index = 0; const value = context.exports.useExchangeCalculator(); effects.splice(0).forEach((effect) => effect()); return value; };
+  let value = render();
+  value.handleUsdChange("10");
+  value.handleFxAmountChange("500");
+  value.handleCurrentRateChange("7.2");
+  value = render();
+  assert.equal(value.activeCurrency, "USD");
+  assert.equal(value.formattedAmountKrw, "14,205");
+  value.clearLinkedAmounts();
+  value = render();
+  assert.equal(value.activeCurrency, null, "every linked field is editable again");
+  assert.equal(value.formattedAmountSelected, "");
+  assert.equal(value.formattedAmountUsd, "");
+  assert.equal(value.formattedAmountKrw, "");
+  assert.equal(value.formattedFxAmount, "500", "the gain/loss amount is not touched");
+  assert.equal(value.currentRate, "7.2", "an edited rate is kept");
+  value.handleKrwChange("25300");
+  value = render();
+  assert.equal(value.activeCurrency, "KRW");
+  assert.equal(value.formattedAmountSelected, "1,000");
+
+  const input = fs.readFileSync(path.join(rootDir, "components/forms/calculator-amount-input.tsx"), "utf8");
+  assert.match(input, /const canClear = Boolean\(onClear\) && !readOnly && value !== "";/, "only the field being typed in, and only with an amount");
+  assert.match(input, /\{canClear && \(\s*<button\s+type="button"\s+data-calculator-clear\s+aria-label="금액 지우기"/);
+  assert.match(input, /onPointerDown=\{\(event\) => event\.preventDefault\(\)\}/, "keeps the keyboard open");
+  assert.match(input, /onClear\?\.\(\);\s*inputRef\.current\?\.focus\(\);/);
+  assert.match(input, /grid w-10 place-items-center/);
+  assert.match(input, /\$\{canClear \? "pr-10" : ""\}/, "the amount text never runs under the button");
+  const calculator = fs.readFileSync(path.join(rootDir, "components/forms/exchange-calculator.tsx"), "utf8");
+  assert.equal((calculator.match(/onClear=\{clearLinkedAmounts\}/g) ?? []).length, 2, "both currency pairs");
+  assert.equal((calculator.match(/onClear=\{onClear\}/g) ?? []).length, 2, "foreign and KRW fields");
+});
+
+function electricResponse(month, latestDate, latestMeterValue, readings = []) {
+  return {
+    summary: {
+      month, baseDate: latestDate, baseMeterValue: latestMeterValue, latestDate, latestMeterValue,
+      totalUsage: "0", totalAmountVnd: "0", totalAmountKrw: "0", averageDailyAmountVnd: "0", averageDailyAmountKrw: "0",
+      daysFromBase: 0, vndToKrw: null, guideMessage: null, electricityRateAmount: "4400", electricityRateCurrency: "VND", electricityRateToKrw: null,
+    },
+    readings,
+    supabaseConfigured: true,
+  };
+}
+
+test("Task 80: the electric tab browses other months and hints the latest meter value", async () => {
+  const hooks = [];
+  let index = 0;
+  const pendingEffects = [];
+  const cleanups = new Map();
+  const sameDeps = (left, right) => left && right && left.length === right.length && left.every((value, offset) => value === right[offset]);
+  const react = {
+    useState: (initial) => {
+      const slot = index++;
+      if (!(slot in hooks)) hooks[slot] = typeof initial === "function" ? initial() : initial;
+      return [hooks[slot], (value) => { hooks[slot] = typeof value === "function" ? value(hooks[slot]) : value; }];
+    },
+    useRef: (initial) => { const slot = index++; if (!(slot in hooks)) hooks[slot] = { current: initial }; return hooks[slot]; },
+    useCallback: (callback, deps) => {
+      const slot = index++;
+      if (!sameDeps(hooks[slot]?.deps, deps)) hooks[slot] = { deps, callback };
+      return hooks[slot].callback;
+    },
+    useEffect: (callback, deps) => {
+      const slot = index++;
+      if (!sameDeps(hooks[slot]?.deps, deps)) {
+        hooks[slot] = { deps };
+        pendingEffects.push(() => { cleanups.get(slot)?.(); cleanups.set(slot, callback()); });
+      }
+    },
+  };
+  const cacheMap = new Map();
+  const responses = new Map();
+  const requests = [];
+  const context = vm.createContext({
+    exports: {}, AbortController, Promise,
+    fetch: async (url) => {
+      requests.push(url);
+      const body = responses.get(url);
+      return { ok: Boolean(body), json: async () => body ?? { error: "없음" } };
+    },
+    require: (request) => {
+      if (request === "react") return react;
+      if (request.includes("response-cache")) {
+        return {
+          getCachedResponse: (key) => cacheMap.get(key),
+          setCachedResponse: (key, data) => cacheMap.set(key, { data, updatedAt: Date.now() }),
+          isCachedResponseFresh: (entry, maxAgeMs) => Date.now() - entry.updatedAt < maxAgeMs,
+        };
+      }
+      return requireProject(request.slice(2));
+    },
+  });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/electric/use-electric-readings.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-electric-readings.ts",
+  }).outputText, context);
+  const render = () => {
+    index = 0;
+    const value = context.exports.useElectricReadings();
+    pendingEffects.splice(0).forEach((effect) => effect());
+    return value;
+  };
+  const settle = async () => {
+    for (let round = 0; round < 4; round += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      render();
+    }
+    return render();
+  };
+
+  const november = electricResponse("2026-11", "2026-11-04", "1250.5");
+  const october = electricResponse("2026-10", "2026-10-31", "1190");
+  responses.set("/api/electric-readings", november);
+  responses.set("/api/electric-readings?month=2026-10", october);
+
+  let hook = render();
+  hook = await settle();
+  assert.equal(hook.month, "2026-11", "starts on the latest reading month");
+  assert.equal(hook.data.summary.month, "2026-11");
+  assert.deepEqual({ ...hook.latestReading }, { readingDate: "2026-11-04", meterValue: "1250.5" });
+
+  // 지난달로: 그 달만 읽고, 응답 전에는 이번 달 내용을 보여 주지 않는다. 최근 수치는 그대로.
+  hook.setMonth("2026-10");
+  hook = render();
+  assert.equal(hook.month, "2026-10");
+  assert.equal(hook.data, null, "no stale month while loading");
+  assert.equal(hook.loading, true);
+  hook = await settle();
+  assert.equal(hook.data.summary.month, "2026-10");
+  assert.equal(hook.loading, false);
+  assert.equal(hook.latestReading.meterValue, "1250.5", "the hint stays on the newest reading overall");
+  assert.ok(requests.includes("/api/electric-readings?month=2026-10"));
+
+  // 지난달 기록을 수정하면 그 달을 보여 주고 최근 기록도 다시 읽는다.
+  const latestReads = () => requests.filter((url) => url === "/api/electric-readings").length;
+  const before = latestReads();
+  hook.update(electricResponse("2026-10", "2026-10-31", "1195"));
+  hook = render();
+  assert.equal(hook.month, "2026-10");
+  assert.equal(hook.data.summary.latestMeterValue, "1195");
+  hook = await settle();
+  assert.equal(latestReads(), before + 1);
+
+  // 새 달 첫 기록: 저장 응답을 바로 보여 주고, 최근 달이 그 달로 바뀐다.
+  const december = electricResponse("2026-12", "2026-12-01", "1300");
+  responses.set("/api/electric-readings", december);
+  hook.update(december);
+  hook = render();
+  assert.equal(hook.month, "2026-12");
+  assert.equal(hook.data.summary.month, "2026-12");
+  hook = await settle();
+  assert.equal(hook.latestMonth, "2026-12");
+  assert.equal(hook.latestReading.meterValue, "1300");
+  assert.equal(hook.data.summary.month, "2026-12");
+
+  // 화면: 제목 양옆 버튼, 다음 달 제한, 최근 수치 placeholder(값을 채우지 않음).
+  const view = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
+  assert.match(view, /data-electric-month-nav="previous"[\s\S]*?\{viewedMonth \?\? "이번 달"\} 요약[\s\S]*?data-electric-month-nav="next"/);
+  assert.match(view, /disabled=\{monthNavDisabled \|\| \(viewedMonth \?\? ""\) >= lastMonth\}/);
+  assert.match(view, /const lastMonth = \[todayValue\.slice\(0, 7\), electricQuery\.latestMonth \?\? ""\]\.sort\(\)\.at\(-1\)/);
+  assert.match(view, /placeholder=\{latestMeterHint \|\| "0"\}/);
+  assert.match(view, /placeholder:text-slate-400/);
+  assert.doesNotMatch(view, /setMeterValue\(electricQuery\.latestReading/, "the hint never becomes the value");
+  assert.equal((view.match(/className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-slate-600/g) ?? []).length, 2, "44px targets");
+});
+
 (async () => {
   for (const { name, run } of tests) {
     await run();

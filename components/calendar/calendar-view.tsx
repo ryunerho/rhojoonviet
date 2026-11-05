@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { CalendarQuickAddSheet } from "@/components/calendar/calendar-quick-add-sheet";
+import { useBankNotificationQuickRegister } from "@/components/calendar/use-bank-notification-quick-register";
 import { useBankNotifications } from "@/components/calendar/use-bank-notifications";
 import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
@@ -34,6 +35,7 @@ import {
   BANK_NOTIFICATION_NOT_PENDING_MESSAGE,
   type PendingBankNotification,
 } from "@/lib/bank-notification/pending";
+import { canQuickRegisterBankNotification } from "@/lib/bank-notification/quick-register";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { getTransactionDisplayAmount } from "@/lib/transactions/display-amount";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
@@ -367,6 +369,12 @@ export function CalendarView() {
     finishBankNotification(id);
   }
 
+  const quickRegister = useBankNotificationQuickRegister({
+    onRegistered: (id, date) => handleBankNotificationSaved(id, date),
+    onUnavailable: (id, nextMessage) => finishBankNotification(id, nextMessage),
+    onError: setEditMessage,
+  });
+
   async function handleBankNotificationDismiss(id: string) {
     const result = await bankNotifications.dismiss(id);
     finishBankNotification(id, result === "dismissed" ? "알림을 무시했습니다." : BANK_NOTIFICATION_NOT_PENDING_MESSAGE);
@@ -385,7 +393,7 @@ export function CalendarView() {
   }
 
   return (
-    <div className="space-y-4" data-pull-refresh-draft={Boolean(quickAddDate || bankNotificationDraft || transactionEdit.editingTransaction)} data-pull-refresh-busy={transactionEdit.saving || transactionEdit.deleting}>
+    <div className="space-y-4" data-pull-refresh-draft={Boolean(quickAddDate || bankNotificationDraft || transactionEdit.editingTransaction)} data-pull-refresh-busy={transactionEdit.saving || transactionEdit.deleting || quickRegister.registeringId !== null}>
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
         <div className="mb-4 flex items-center justify-between">
           <button
@@ -478,21 +486,41 @@ export function CalendarView() {
               const amountLabel = notification.amountVnd
                 ? formatFullAmount(notification.amountVnd, "VND")
                 : "금액 확인";
+              const memoLabel = notification.memo || kindLabel;
+              // 규칙이 카테고리까지 정한 알림은 시트 없이 바로 등록할 수 있다 (Task 78).
+              const registrable = canQuickRegisterBankNotification(notification) ? notification : null;
+              const registering = quickRegister.registeringId === notification.id;
 
               return (
-                <button
-                  key={notification.id}
-                  type="button"
-                  onClick={() => openBankNotification(notification)}
-                  aria-label={`${formatDateLabel(notification.spentDate)} ${notification.memo || kindLabel} ${amountLabel}. 분류해서 등록하기`}
-                  className="flex w-full items-center justify-between rounded-md bg-slate-50 px-3 py-3 text-left"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-slate-900">{notification.memo || kindLabel}</p>
-                    <p className="truncate text-xs text-slate-500">{formatDateLabel(notification.spentDate)} · {kindLabel}</p>
-                  </div>
-                  <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">{amountLabel}</p>
-                </button>
+                <div key={notification.id} data-bank-notification-row className="flex items-center rounded-md bg-slate-50">
+                  <button
+                    type="button"
+                    disabled={registering}
+                    onClick={() => openBankNotification(notification)}
+                    aria-label={`${formatDateLabel(notification.spentDate)} ${memoLabel} ${amountLabel}. 분류해서 등록하기`}
+                    className="flex min-w-0 flex-1 items-center justify-between px-3 py-3 text-left"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900">{memoLabel}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        {formatDateLabel(notification.spentDate)} · {kindLabel}{registrable ? ` · ${registrable.category}` : ""}
+                      </p>
+                    </div>
+                    <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">{amountLabel}</p>
+                  </button>
+                  {registrable && (
+                    <button
+                      type="button"
+                      data-bank-notification-register
+                      disabled={quickRegister.registeringId !== null}
+                      onClick={() => quickRegister.register(registrable)}
+                      aria-label={`${formatDateLabel(registrable.spentDate)} ${memoLabel} ${amountLabel} ${registrable.category}. 바로 등록하기`}
+                      className="mr-2 h-11 shrink-0 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-white disabled:bg-slate-300 disabled:text-slate-500"
+                    >
+                      {registering ? "등록 중" : "등록"}
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>
