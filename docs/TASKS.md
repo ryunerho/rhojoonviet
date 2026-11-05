@@ -1327,3 +1327,14 @@
 - 미실행: 화면은 구조·훅 테스트로만 확인했다(헤드리스 렌더링 없음). 390px 폭에서 제목·버튼·통화 전환이 한 줄에 들어가는지는 계산으로만 확인했다(약 331px / 358px). 운영 데이터로 지난달 조회를 확인하지 않았다(배포 전).
 
 - 운영 QA(사용자, 2026-11-05): Task 80 통과.
+
+### Task 81: Customize 포함 문구 비교에서 띄어쓰기 무시 (2026-11-05)
+
+- 배경: 사용자 보고. 규칙 포함 문구 "King Food"로 만든 규칙이 실제 알림 "KINGFOODMA"에 걸리지 않았다. 지금은 대소문자와 연속 공백만 무시하고 띄어쓰기는 비교한다.
+- 범위: `lib/bank-notification/memo-rules.ts`, `scripts/domain-smoke-test.cjs`.
+  - 규칙 매칭(`findMemoRule`, 카드·계좌 출금 공통) 때 문구 양쪽의 모든 공백을 지우고 대소문자를 무시한다. 저장되는 포함 문구·메모 값은 그대로(연속 공백만 한 칸으로 줄임).
+- 완료 기준: `npm run verify:isolated` 통과. "King Food" 규칙이 "KINGFOODMA"에 걸리고, 기존 매칭 테스트가 그대로 통과.
+- 주의: 이미 들어온 알림은 바뀌지 않는다(Task 77과 같음). 공백만 다른 문구도 걸리므로 규칙이 넓어진다.
+- 결과: 규칙 매칭 때 문구의 모든 공백을 지우고 대소문자를 무시한다. "King Food" 규칙이 "KINGFOODMA"·"king food ho chi minh"에 걸리고, "KING FDOOD"는 걸리지 않는다. 저장 값은 그대로다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 100개(기존 테스트에 띄어쓰기 무시 검사 3개 추가), route 41, Origin 47, intake 15, build 성공.
+- 미실행: 운영에서 실제 "KINGFOODMA" 알림으로 확인하지 않았다(배포 전). 이미 들어온 알림은 바뀌지 않는다.
