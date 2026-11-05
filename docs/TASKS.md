@@ -1256,6 +1256,7 @@
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 97개(96 → 97, 새 1개: 수정 팝업 먼저·문구·글자 알림 제거, 잔여 코드 없음, 기타 포함·주거 제외 일평균 렌더링 "200,000 VND / 10,400 KRW"). Task 70 테스트는 날 수 함수(윤년 포함)로 바꿨고, Task 72·74 테스트를 새 이름에 맞게 고쳤다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 화면은 구조·렌더링 테스트로만 확인했다(헤드리스 렌더링 없음). 수정으로 날짜를 다른 달로 옮기면 팝업이 뜬 채 그 달로 넘어가는 동작은 실제 화면에서 보지 않았다.
 - 배포(2026-11-04, 사용자 승인): `6ec1d01`(앱)·`f9768e8`(docs) push. CI Quality run `41780209692` success, Vercel `dpl_KtmpkBD4c5NbbmMo3LMbK6dpo9Et` Ready·production, `f9768e8` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+- 운영 QA(사용자, 2026-11-05): 통과.
 
 ### Task 76: 계좌 출금 알림을 앞부분으로만 해석 (2026-11-04)
 
@@ -1267,3 +1268,17 @@
 - 결과: 계좌 출금 규칙을 `^계좌번호 \*\*\d+ 출금- VND 금액\.(?: |$)`로 바꿨다. 금액 바로 뒤는 마침표여야 해서 `100,0000.`·`100,000.5.`·마침표 없는 문구는 여전히 해석 불가. USD 출금·입금·카드 규칙은 그대로. 계좌번호는 `**1234`으로 고정하지 않고 지금처럼 숫자면 받는다.
 - 검증: `npm run verify:isolated` exit 0. 도메인 97개(기존 테스트에 사례 추가: 운영 원문 → 100,000 VND·메모 빈칸, 한글·괄호 설명, 뒤 문구 없음 / 해석 불가 3건), build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 이미 "해석 불가"로 저장된 운영 알림(100,000 VND, 2026-11-04)은 고치지 않았다. 배포 전이라 실제 알림으로 확인하지 않았다.
+- 배포(2026-11-04, 사용자 승인): `be221fb`(앱)·`6e9b56a`(docs) push(첫 시도는 GitHub 500으로 거부, 재시도 성공). CI Quality run `41810530330` success, Vercel `dpl_CzYVa4VYGAT5ao5ieixLff1rXy1K` Ready·production, `6e9b56a` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+- 운영 확인(사용자, 2026-11-05): 통과.
+
+### Task 77: 계좌 출금 알림에도 Customize 규칙 적용 (2026-11-05)
+
+- 배경: 사용자 요청. 지금은 카드 결제 알림만 Customize(메모 바꾸기) 규칙을 쓴다.
+- 범위: `lib/bank-notification/parse.ts`, `lib/bank-notification/memo-rules.ts`, `app/api/bank-notifications/intake/route.ts`, `scripts/domain-smoke-test.cjs`.
+  - 계좌 출금 알림의 금액 뒤 문구(은행이 붙이는 "사용 가능한 잔액. VND 금액." 부분은 뺀다)에 규칙의 포함 문구가 있으면 카드와 같이 규칙의 메모·카테고리로 저장한다.
+  - 걸리는 규칙이 없으면 지금처럼 메모는 비우고 카테고리는 없음(Task 76 결정 유지).
+  - 규칙 화면·API·DB 변경 없음. 이미 들어온 알림은 바꾸지 않는다.
+- 완료 기준: `npm run verify:isolated` 통과. 규칙 일치·불일치·뒤 문구 없음·규칙 조회 실패를 접수 테스트로 확인.
+- 결과: 계좌 출금 알림의 금액 뒤 문구로 Customize 규칙을 찾는다. 은행이 붙이는 "사용 가능한 잔액. VND 금액." 부분은 빼서 잔액 숫자에 규칙이 걸리지 않게 했다. 예: `… VND 1,500,000. SAMPLE USER TRANSFER` → "SAMPLE USER TRANSFER"에서 찾는다. 규칙에 걸리면 카드와 같이 규칙의 메모·카테고리로 저장하고, 안 걸리거나 규칙을 못 읽으면 메모 빈칸·카테고리 없음(지금과 같음). 금액 뒤 문구가 없으면 규칙을 읽지 않는다. 카드 결제 동작은 그대로(`applyMemoRules`는 새 `findMemoRule`을 감싼다). 규칙 화면·API·DB는 바꾸지 않았다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 97개(기존 테스트에 사례 추가: 출금 규칙 대상 문구 7건, `findMemoRule` 4건, 접수 시 규칙 일치→"집세"·주거 / 불일치→빈 메모 / 잔액 숫자·안내 문구에 안 걸림 / 규칙 조회 실패→저장 유지 / 뒤 문구 없음→규칙 안 읽음), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 실제 계좌 출금 알림으로 확인하지 않았다(배포 전). 이미 들어온 알림은 바뀌지 않는다.
