@@ -1414,3 +1414,16 @@
   - 동작 변화: 거래 저장·수정 API에 19자리 이상 VND/KRW 금액이 오면 DB 오류(500) 대신 400 "VND/KRW 금액을 확인해 주세요."를 준다. 앞자리 0 금액은 400 그대로이고 문구만 금액 일치 문구에서 위 문구로 바뀐다. 결정 2·3은 서버 동작이 그대로다.
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 102개(101 → 102, 새 1개 "Task 86": 세 API를 직접 호출해 insert 행·select·옛 VND 거래 대체값이 module과 같은지, 19자리·앞자리 0·0원·공백 환율·소수 9자리 환율이 DB 호출 없이 400인지, 오프라인 동기화 0원 금액이 insert 없이 400인지). Task 85 테스트는 정수 규칙(18자리, 앞자리 0 불허)과 select 복사본 없음 확인으로 고쳤다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 운영 배포 후 실제 저장·수정·오프라인 동기화는 하지 않았다(로그인 후 쓰기라 smoke 범위 밖). 클라이언트 쪽 module 사용과 캐시 불일치 수정은 1c.
+
+### Task 87: 거래 기록 module 1c — 클라이언트가 module 사용, 수정 후 캐시·DB 불일치 수정 (2026-11-06)
+
+- 배경: 아키텍처 계획 2번의 마지막 단계. 입력 시트·알림 바로 등록·수정 시트가 저장 금액을 각자 계산하고, 수정 후 캐시가 옛 거래의 입력 통화 환율을 `null`로 넣어 DB와 달랐다(`use-transaction-edit.ts:99`, 서버는 대체값을 저장).
+- 범위: `components/transactions/use-transaction-edit.ts`, `components/transactions/transaction-edit-sheet.tsx`, `components/forms/use-spending-form.ts`, `lib/bank-notification/quick-register.ts`, `lib/transactions/transaction-record.ts`(주석·매개변수 타입), `scripts/domain-smoke-test.cjs`.
+- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. 수정 후 캐시 값이 서버 `resolveStoredInputToKrw`와 같은지 hook을 실행해 확인한다.
+- 결과(앱 변경은 `fix:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
+  - 수정 후 캐시: `inputToKrw`를 `resolveStoredInputToKrw`로 채운다. 옛 VND 거래는 `vnd_to_krw`, 옛 KRW 거래는 `1`, 그 밖의 옛 거래는 `null`로 서버가 DB에 저장하는 값과 같다. 다시 불러오기 전에도 캐시와 DB가 맞는다.
+  - 입력 시트·알림 바로 등록: 저장 금액 6필드를 `buildTransactionRecordAmounts`로 만든다. 따로 계산하던 `amountKrw`(`convertCurrencyToKrw`)와 `calculateTransactionAmounts` 결과가 하나로 합쳐졌다(값은 같다).
+  - 수정 시트: 로컬 `isUsableRate`(공백 자름, 소수 자릿수 제한 없음)를 module `isStoredRate`로, 옛 거래 대체값을 `resolveStoredInputToKrw`로, 금액 계산을 `buildTransactionRecordAmounts`로 바꿨다(Task 86 결정 3).
+  - 동작 변화(Task 86 결정 2): 반올림해 0원이 되는 금액은 서버에 보내지 않는다. 입력 시트는 "입력 금액을 확인해 주세요."를 보이고, 알림 바로 등록은 draft를 만들지 않아 기존 환율 안내 문구를 보이며, 수정 시트는 저장 버튼이 꺼진다. 전에는 서버로 보내 400을 받았다. 저장 가능한 금액의 값은 그대로다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 103개(102 → 103, 새 1개 "Task 87": 수정 hook을 실행해 옛 VND·KRW·기타 통화·환율 있는 거래 4경우의 캐시 `inputToKrw`가 `resolveStoredInputToKrw`와 같은지, 알림 바로 등록 0원·잘못된 환율이 draft 없음인지, 입력 시트·수정 시트가 module을 쓰고 복사본이 없는지). 옛 hook으로 돌리면 이 테스트가 `null !== '0.055'`로 실패하는 것을 확인했다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 입력 시트·수정 시트 화면 저장 흐름은 동작 테스트가 아니라 source 확인이다(4번 save gateway에서 동작 테스트로 바꿀 예정). 운영에서 실제 저장·수정은 하지 않았다. iPhone 실기기 미검증.
