@@ -1283,6 +1283,7 @@
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 97개(기존 테스트에 사례 추가: 출금 규칙 대상 문구 7건, `findMemoRule` 4건, 접수 시 규칙 일치→"집세"·주거 / 불일치→빈 메모 / 잔액 숫자·안내 문구에 안 걸림 / 규칙 조회 실패→저장 유지 / 뒤 문구 없음→규칙 안 읽음), PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 실제 계좌 출금 알림으로 확인하지 않았다(배포 전). 이미 들어온 알림은 바뀌지 않는다.
 - 배포(2026-11-05, 사용자 승인): `90732ba`(앱)·`bfe7f19`(docs) push. CI Quality run `41951179634` success, Vercel `dpl_9Xkjt1jnR9mZbhNsycbMH7JXhgfR` Ready·production, `bfe7f19` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
+- 운영 QA(사용자, 2026-11-06): Task 77 통과. 실제 계좌 출금 알림에서 Customize 규칙 적용을 사용자가 확인.
 
 ### Task 78: 분류 대기에서 규칙에 걸린 알림 바로 등록 (2026-11-05)
 
