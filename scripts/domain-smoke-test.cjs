@@ -1294,7 +1294,7 @@ function electricRow(id, readingDate, meterValue) {
   };
 }
 
-async function invokeElectricSave(body, { existingReading = null, lookupError = null } = {}) {
+async function invokeElectricSave(body, { existingReading = null, lookupError = null, rateSettings = null, serverRatesToKrw = null } = {}) {
   const supabaseModule = requireProject("lib/supabase/server.ts");
   const exchangeModule = requireProject("lib/fx/server-exchange-rate.ts");
   const originalGetClient = supabaseModule.getSupabaseAdminClient;
@@ -1314,7 +1314,7 @@ async function invokeElectricSave(body, { existingReading = null, lookupError = 
           eq() { return query; },
           async maybeSingle() {
             return {
-              data: {
+              data: rateSettings ?? {
                 electricity_rate_amount: "4400",
                 electricity_rate_currency: "VND",
                 electricity_rate_to_krw: "0.005",
@@ -1366,7 +1366,7 @@ async function invokeElectricSave(body, { existingReading = null, lookupError = 
       status: "정상",
       usdToKrw: "1400",
       usdStatus: "정상",
-      ratesToKrw: { VND: "0.005", KRW: "1", USD: "1400" },
+      ratesToKrw: serverRatesToKrw ?? { VND: "0.005", KRW: "1", USD: "1400" },
     });
     globalThis.fetch = async () => { throw new Error("Network access is forbidden in electric route unit tests"); };
     console.error = (...args) => loggedErrors.push(args);
@@ -2591,6 +2591,147 @@ test("Task 87: client saves, quick register and edits use the transaction record
   assert.doesNotMatch(sheet, /isUsableRate|calculateTransactionAmounts/);
   assert.match(sheet, /resolveStoredInputToKrw\(transaction\)/);
   assert.match(sheet, /buildTransactionRecordAmounts\(\{/);
+});
+
+function createElectricStoreClient({ rows = [], rowsError = null, settingsRow = null, settingsError = null, currentRow = null } = {}) {
+  const calls = [];
+  const client = {
+    from(table) {
+      if (table === "app_settings") {
+        const query = {
+          select(columns) { calls.push(["settings", columns]); return query; },
+          eq() { return query; },
+          async maybeSingle() { return { data: settingsRow, error: settingsError }; },
+        };
+        return query;
+      }
+      assert.equal(table, "electric_meter_readings");
+      let deleting = false;
+      const query = {
+        select(columns) { calls.push(["readings", columns]); return query; },
+        delete() { deleting = true; calls.push(["delete"]); return query; },
+        is() { return query; },
+        eq() { return query; },
+        gte() { return query; },
+        lt() { return query; },
+        async maybeSingle() { return { data: currentRow, error: null }; },
+        async order() { calls.push(["month"]); return { data: rows, error: rowsError }; },
+        then(resolve, reject) { return deleting ? Promise.resolve({ error: null }).then(resolve, reject) : undefined; },
+      };
+      return query;
+    },
+  };
+  return { client, calls };
+}
+
+test("Task 88: electric routes read month rows and rate settings through one electric record store", async () => {
+  const store = requireProject("lib/electric/electric-record-store.ts");
+  const { buildElectricReadingsResponse } = requireProject("lib/electric/calculations.ts");
+  const { DEFAULT_ELECTRICITY_RATE_SETTINGS } = requireProject("lib/electric/constants.ts");
+  const rows = [
+    { id: "r1", reading_date: "2026-11-01", meter_value: "100", rate_vnd_per_unit: "4400", vnd_to_krw: "0.055", rate_currency: "VND", rate_amount_per_unit: "4400", rate_to_krw: "0.055" },
+    { id: "r2", reading_date: "2026-11-05", meter_value: 112.5, rate_vnd_per_unit: 4400, vnd_to_krw: 0.055, rate_currency: "VND", rate_amount_per_unit: 4400, rate_to_krw: 0.055 },
+  ];
+  const settingsRow = { electricity_rate_amount: 3, electricity_rate_currency: "USD", electricity_rate_to_krw: 1400 };
+
+  // 단가 설정 행 → 문자열 설정. 행이 없으면 기본 단가.
+  assert.deepEqual({ ...store.toElectricityRateSettings(settingsRow) }, { electricityRateAmount: "3", electricityRateCurrency: "USD", electricityRateToKrw: "1400" });
+  assert.deepEqual({ ...store.toElectricityRateSettings(null) }, { ...DEFAULT_ELECTRICITY_RATE_SETTINGS });
+  assert.equal(DEFAULT_ELECTRICITY_RATE_SETTINGS.electricityRateAmount, "4400");
+
+  // 월 응답: 기록 → 설정 순서로 읽고, 응답은 기존 buildElectricReadingsResponse 그대로.
+  let fake = createElectricStoreClient({ rows, settingsRow });
+  let response = await store.respondWithElectricMonth(fake.client, "2026-11");
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), JSON.parse(JSON.stringify(buildElectricReadingsResponse(rows, "2026-11", true, store.toElectricityRateSettings(settingsRow)))));
+  assert.deepEqual(fake.calls, [["readings", store.ELECTRIC_READING_SELECT], ["month"], ["settings", store.ELECTRICITY_RATE_SETTINGS_SELECT]]);
+
+  const originalConsoleError = console.error;
+  console.error = () => {};
+  try {
+    fake = createElectricStoreClient({ rows, rowsError: { message: "down" }, settingsRow });
+    response = await store.respondWithElectricMonth(fake.client, "2026-11");
+    assert.equal(response.status, 500);
+    assert.equal((await response.json()).error, "전기 데이터를 불러오지 못했습니다.");
+    assert.ok(!fake.calls.some(([kind]) => kind === "settings"), "settings are not read after a rows error");
+
+    fake = createElectricStoreClient({ rows, settingsError: { message: "down" } });
+    response = await store.respondWithElectricMonth(fake.client, "2026-11");
+    assert.equal(response.status, 500);
+    assert.equal((await response.json()).error, "전기 단가 설정을 불러오지 못했습니다.");
+  } finally {
+    console.error = originalConsoleError;
+  }
+
+  // 삭제 API도 같은 저장소로 응답한다. 설정 행이 없으면 기본 단가가 응답에 들어간다.
+  const supabaseModule = requireProject("lib/supabase/server.ts");
+  const originalGetClient = supabaseModule.getSupabaseAdminClient;
+  fake = createElectricStoreClient({ rows, currentRow: rows[1] });
+  try {
+    supabaseModule.getSupabaseAdminClient = () => fake.client;
+    const { DELETE } = requireProject("app/api/electric-readings/[id]/route.ts");
+    response = await DELETE(new Request(`http://localhost/api/electric-readings/${CLIENT_TX_ID}`, { method: "DELETE" }), { params: Promise.resolve({ id: CLIENT_TX_ID }) });
+  } finally {
+    supabaseModule.getSupabaseAdminClient = originalGetClient;
+  }
+  assert.equal(response.status, 200);
+  const deleted = await response.json();
+  assert.equal(deleted.summary.electricityRateAmount, "4400");
+  assert.equal(deleted.summary.electricityRateCurrency, "VND");
+  assert.deepEqual(fake.calls.map(([kind]) => kind), ["readings", "delete", "readings", "month", "settings"]);
+
+  // 복사본이 남지 않았다: 조회 열·월 조회·설정 조회는 저장소에만, 기본 단가 "4400"은 constants에만.
+  for (const file of ["app/api/electric-readings/route.ts", "app/api/electric-readings/[id]/route.ts"]) {
+    const source = fs.readFileSync(path.join(rootDir, file), "utf8");
+    assert.doesNotMatch(source, /ELECTRIC_SELECT =|function fetchMonthRows|function fetchRateSettings|function fetchElectricityRateSettings|from\("app_settings"\)/, file);
+    assert.match(source, /respondWithElectricMonth\(supabase, month\)/, file);
+  }
+  const settingsRoute = fs.readFileSync(path.join(rootDir, "app/api/settings/route.ts"), "utf8");
+  assert.match(settingsRoute, /\.\.\.toElectricityRateSettings\(settings\)/);
+  const offenders = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(path.join(rootDir, dir), { withFileTypes: true })) {
+      const relative = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(relative);
+      else if (/\.(ts|tsx)$/.test(entry.name) && relative !== path.join("lib", "electric", "constants.ts")
+        && fs.readFileSync(path.join(rootDir, relative), "utf8").includes('"4400"')) offenders.push(relative);
+    }
+  };
+  for (const dir of ["app", "lib", "components"]) walk(dir);
+  assert.deepEqual(offenders, [], "the default electricity rate lives only in lib/electric/constants.ts");
+});
+
+test("Task 89: an electric record converts its tariff to VND with its own vnd_to_krw only", async () => {
+  const { electricRateVndPerUnit } = requireProject("lib/electric/calculations.ts");
+  const { convertCurrencyToKrw, convertKrwToCurrency } = requireProject("lib/fx/money.ts");
+
+  // VND 단가는 환율과 상관없이 그대로. 다른 통화는 단가 환율 → KRW → 그 기록의 vnd_to_krw.
+  assert.equal(electricRateVndPerUnit({ rateAmount: "4400", rateCurrency: "VND", rateToKrw: "0.0056", vndToKrw: "0.0055" }), "4400");
+  const usdKrw = convertCurrencyToKrw("0.17", "USD", "1400");
+  assert.equal(
+    electricRateVndPerUnit({ rateAmount: "0.17", rateCurrency: "USD", rateToKrw: "1400", vndToKrw: "0.0055" }),
+    convertKrwToCurrency(usdKrw, "VND", "0.0055"),
+  );
+  assert.equal(electricRateVndPerUnit({ rateAmount: "abc", rateCurrency: "USD", rateToKrw: "1400", vndToKrw: "0.0055" }), "");
+
+  // 저장 API: 앱이 보낸 환율(0.0055)과 서버가 새로 받은 환율(0.005)이 달라도 rate_vnd_per_unit은 기록의 환율로만 구한다.
+  const body = { readingDate: "2026-11-06", meterValue: "130", vndToKrw: "0.0055" };
+  const vnd = await invokeElectricSave(body, {
+    rateSettings: { electricity_rate_amount: "4400", electricity_rate_currency: "VND", electricity_rate_to_krw: "0.0056" },
+  });
+  assert.equal(vnd.status, 200);
+  assert.equal(vnd.rpcCalls[0].params.p_rate_vnd_per_unit, "4400", "a VND tariff is stored as typed");
+  assert.equal(vnd.rpcCalls[0].params.p_vnd_to_krw, "0.0055");
+  assert.equal(vnd.rpcCalls[0].params.p_rate_to_krw, "0.0056", "the tariff's own rate is unchanged");
+
+  const usd = await invokeElectricSave(body, {
+    rateSettings: { electricity_rate_amount: "0.17", electricity_rate_currency: "USD", electricity_rate_to_krw: null },
+    serverRatesToKrw: { VND: "0.005", KRW: "1", USD: "1400" },
+  });
+  assert.equal(usd.status, 200);
+  assert.equal(usd.rpcCalls[0].params.p_rate_to_krw, "1400", "a missing tariff rate still comes from the server");
+  assert.equal(usd.rpcCalls[0].params.p_rate_vnd_per_unit, convertKrwToCurrency(usdKrw, "VND", "0.0055"));
+  assert.notEqual(usd.rpcCalls[0].params.p_rate_vnd_per_unit, convertKrwToCurrency(usdKrw, "VND", "0.005"), "not the server's VND rate");
 });
 
 test("dismissing a bank notification only changes a pending one and reports a processed one as 409", async () => {

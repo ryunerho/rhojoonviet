@@ -1,4 +1,5 @@
 import { badRequest, internalServerError, jsonError, jsonOk, serviceUnavailable } from "@/lib/api/errors";
+import { toElectricityRateSettings } from "@/lib/electric/electric-record-store";
 import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
 import { convertCurrencyToKrw, convertKrwToCurrency } from "@/lib/fx/money";
 import { getCurrentExchangeRates } from "@/lib/fx/server-exchange-rate";
@@ -41,9 +42,7 @@ export async function GET() {
     return jsonOk({
       selectedCurrency,
       supabaseConfigured: true,
-      electricityRateAmount: settings?.electricity_rate_amount.toString() ?? "4400",
-      electricityRateCurrency: settings?.electricity_rate_currency ?? "VND",
-      electricityRateToKrw: settings?.electricity_rate_to_krw?.toString() ?? null,
+      ...toElectricityRateSettings(settings),
       ...rates,
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

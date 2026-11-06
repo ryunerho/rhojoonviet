@@ -1,5 +1,6 @@
-import { convertKrwToVnd } from "@/lib/fx/money";
+import { convertCurrencyToKrw, convertKrwToCurrency, convertKrwToVnd } from "@/lib/fx/money";
 import { getCurrencyFractionDigits } from "@/lib/fx/currency";
+import { DEFAULT_ELECTRICITY_RATE_SETTINGS } from "@/lib/electric/constants";
 import type { ElectricMeterReading, ElectricReadingsResponse, ElectricSummary } from "@/types/electric";
 
 export type ElectricReadingRow = {
@@ -26,11 +27,7 @@ export function buildElectricReadingsResponse(
   rows: ElectricReadingRow[],
   month: string,
   supabaseConfigured: boolean,
-  rateSettings: ElectricityRateSettings = {
-    electricityRateAmount: "4400",
-    electricityRateCurrency: "VND",
-    electricityRateToKrw: null,
-  },
+  rateSettings: ElectricityRateSettings = DEFAULT_ELECTRICITY_RATE_SETTINGS,
 ): ElectricReadingsResponse {
   const sortedRows = [...rows].sort((a, b) => a.reading_date.localeCompare(b.reading_date));
   const baseRow = sortedRows[0] ?? null;
@@ -68,6 +65,21 @@ export function buildElectricReadingsResponse(
     readings: mappedRows,
     supabaseConfigured,
   };
+}
+
+/**
+ * 전기 단가의 VND 환산값(옛 호환 열 rate_vnd_per_unit). VND 단가는 그대로 쓰고, 다른 통화는 단가 환율로 KRW를 구한 뒤
+ * 그 기록의 vnd_to_krw로 VND로 바꾼다. 환산할 수 없으면 빈 문자열.
+ */
+export function electricRateVndPerUnit(input: { rateAmount: string; rateCurrency: string; rateToKrw: string; vndToKrw: string }) {
+  if (input.rateCurrency === "VND") return input.rateAmount;
+
+  try {
+    const rateAmountKrw = convertCurrencyToKrw(input.rateAmount, input.rateCurrency, input.rateToKrw);
+    return rateAmountKrw ? convertKrwToCurrency(rateAmountKrw, "VND", input.vndToKrw) : "";
+  } catch {
+    return "";
+  }
 }
 
 export function getMonthFromDate(date: string) {

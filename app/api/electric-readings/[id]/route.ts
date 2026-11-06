@@ -1,14 +1,8 @@
-import { badRequest, internalServerError, jsonError, jsonOk, notFound, serviceUnavailable } from "@/lib/api/errors";
-import {
-  buildElectricReadingsResponse,
-  getMonthFromDate,
-  getMonthRange,
-  normalizeMeterValue,
-  type ElectricReadingRow,
-} from "@/lib/electric/calculations";
+import { badRequest, internalServerError, jsonError, notFound, serviceUnavailable } from "@/lib/api/errors";
+import { getMonthFromDate, normalizeMeterValue } from "@/lib/electric/calculations";
+import { ELECTRIC_READING_SELECT, respondWithElectricMonth } from "@/lib/electric/electric-record-store";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { isIsoDate, isUuid, readJsonObject } from "@/lib/validation/input";
-import type { ElectricReadingsResponse } from "@/types/electric";
 
 type RouteContext = {
   params: Promise<{
@@ -23,9 +17,6 @@ type UpdateElectricReadingBody = {
   /** 생략하면 기존 일자를 유지한다. 바꾸면 기존 기록과 같은 달이어야 한다. */
   readingDate?: string;
 };
-
-const ELECTRIC_SELECT =
-  "id, reading_date, meter_value, rate_vnd_per_unit, vnd_to_krw, rate_currency, rate_amount_per_unit, rate_to_krw";
 
 export async function PATCH(request: Request, context: RouteContext) {
   const { id } = await context.params;
@@ -58,7 +49,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   const { data: currentRow, error: currentError } = await supabase
     .from("electric_meter_readings")
-    .select(ELECTRIC_SELECT)
+    .select(ELECTRIC_READING_SELECT)
     .eq("id", id)
     .is("user_id", null)
     .maybeSingle();
@@ -110,18 +101,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     return internalServerError("전기 기록 수정 중 오류가 발생했습니다.", updateError);
   }
 
-  const nextRows = await fetchMonthRows(month);
-
-  if (nextRows.error) {
-    return internalServerError("전기 데이터를 불러오지 못했습니다.", nextRows.error);
-  }
-
-  const settings = await fetchRateSettings();
-  if (settings.error) return internalServerError("전기 단가 설정을 불러오지 못했습니다.", settings.error);
-
-  return jsonOk<ElectricReadingsResponse>(
-    buildElectricReadingsResponse(nextRows.data, month, true, settings.data),
-  );
+  return respondWithElectricMonth(supabase, month);
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
@@ -138,7 +118,7 @@ export async function DELETE(_request: Request, context: RouteContext) {
 
   const { data: currentRow, error: currentError } = await supabase
     .from("electric_meter_readings")
-    .select(ELECTRIC_SELECT)
+    .select(ELECTRIC_READING_SELECT)
     .eq("id", id)
     .is("user_id", null)
     .maybeSingle();
@@ -162,72 +142,5 @@ export async function DELETE(_request: Request, context: RouteContext) {
     return internalServerError("전기 기록 삭제 중 오류가 발생했습니다.", deleteError);
   }
 
-  const nextRowsResult = await fetchMonthRows(month);
-
-  if (nextRowsResult.error) {
-    return internalServerError("전기 데이터를 불러오지 못했습니다.", nextRowsResult.error);
-  }
-
-  const settings = await fetchRateSettings();
-  if (settings.error) return internalServerError("전기 단가 설정을 불러오지 못했습니다.", settings.error);
-
-  return jsonOk<ElectricReadingsResponse>(
-    buildElectricReadingsResponse(nextRowsResult.data, month, true, settings.data),
-  );
-}
-
-async function fetchMonthRows(month: string) {
-  const supabase = getSupabaseAdminClient();
-
-  if (!supabase) {
-    return {
-      data: [],
-      error: "Supabase 환경변수가 설정되지 않았습니다.",
-    };
-  }
-
-  const range = getMonthRange(month);
-  const { data, error } = await supabase
-    .from("electric_meter_readings")
-    .select(ELECTRIC_SELECT)
-    .is("user_id", null)
-    .gte("reading_date", range.start)
-    .lt("reading_date", range.end)
-    .order("reading_date", { ascending: true });
-
-  if (error) {
-    return {
-      data: [],
-      error,
-    };
-  }
-
-  return {
-    data: (data ?? []) as ElectricReadingRow[],
-    error: null,
-  };
-}
-
-async function fetchRateSettings() {
-  const supabase = getSupabaseAdminClient();
-  if (!supabase) return { data: { electricityRateAmount: "4400", electricityRateCurrency: "VND", electricityRateToKrw: null }, error: null };
-  const { data, error } = await supabase
-    .from("app_settings")
-    .select("electricity_rate_amount, electricity_rate_currency, electricity_rate_to_krw")
-    .eq("id", true)
-    .maybeSingle();
-  if (error) return { data: null, error };
-  const row = data as {
-    electricity_rate_amount: string | number;
-    electricity_rate_currency: string;
-    electricity_rate_to_krw: string | number | null;
-  } | null;
-  return {
-    data: {
-      electricityRateAmount: row?.electricity_rate_amount.toString() ?? "4400",
-      electricityRateCurrency: row?.electricity_rate_currency ?? "VND",
-      electricityRateToKrw: row?.electricity_rate_to_krw?.toString() ?? null,
-    },
-    error: null,
-  };
+  return respondWithElectricMonth(supabase, month);
 }

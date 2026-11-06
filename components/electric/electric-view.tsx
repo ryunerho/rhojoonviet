@@ -13,6 +13,7 @@ import { NoticeDialog } from "@/components/ui/notice-dialog";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
 import { addMonths, formatDateLabel } from "@/lib/calendar/date";
+import { DEFAULT_ELECTRICITY_RATE_SETTINGS } from "@/lib/electric/constants";
 import { formatCurrencyAmount, sanitizeCurrencyAmount, type CurrencyCode } from "@/lib/fx/currency";
 import { convertCurrencyToKrw, convertKrwToCurrency, formatCurrencyInput, formatIntegerString } from "@/lib/fx/money";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
@@ -136,7 +137,7 @@ export function ElectricView() {
   const displayedAverageAmount = summary ? formatKrwForDisplay(summary.averageDailyAmountKrw) : formatAmount("0", currency);
   const storedRateCurrency = summary?.electricityRateCurrency ?? "VND";
   const storedRateToKrw = summary?.electricityRateToKrw ?? ratesToKrw[storedRateCurrency];
-  const storedRateAmount = summary?.electricityRateAmount ?? "4400";
+  const storedRateAmount = summary?.electricityRateAmount ?? DEFAULT_ELECTRICITY_RATE_SETTINGS.electricityRateAmount;
   const storedRateKrw = storedRateToKrw
     ? convertCurrencyToKrw(storedRateAmount, storedRateCurrency, storedRateToKrw)
     : "";
