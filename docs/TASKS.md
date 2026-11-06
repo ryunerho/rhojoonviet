@@ -1396,3 +1396,21 @@
     3. 수정 시트의 `isUsableRate`는 공백을 잘라 내고 소수 자릿수 제한이 없다. module의 `isStoredRate`는 둘 다 허용하지 않는다(거래 route와 같음).
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 101개(100 → 101, 새 1개: 형식 검사, 금액·환율 필드 문구, 옛 거래 대체값, 저장 금액 계산이 서버 검사를 통과하고 알림 바로 등록·오프라인 동기화 결과와 같은지, insert 행이 지금 두 API 열과 같은지, select 문자열이 POST route와 같은지). PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 새 module을 쓰는 코드가 아직 없어서 운영 동작은 바뀌지 않는다. 운영 배포 후 확인할 동작 변화도 없다.
+
+### Task 86: 거래 기록 module 1b — 서버 route가 module 사용 (2026-11-06)
+
+- 배경: 아키텍처 계획 2번의 두 번째 단계. Task 85에서 만든 `lib/transactions/transaction-record.ts`를 서버 쪽이 쓰게 해서 금액·환율 검사와 insert 열 목록의 복사본을 없앤다.
+- 범위: `app/api/transactions/route.ts`, `app/api/transactions/[id]/route.ts`, `app/api/transactions/offline-sync/route.ts`, `lib/transactions/offline-sync.ts`, `lib/transactions/transaction-record.ts`, `scripts/domain-smoke-test.cjs`. 클라이언트(입력 시트·알림 등록·수정 시트)와 캐시 불일치 수정은 1c.
+- 사용자 결정(2026-11-06, Task 85의 차이 3개):
+  1. 정수 금액 검사는 DB numeric(18,0)에 맞춰 `^[1-9]\d{0,17}$`로 통일한다. 거래 저장·수정 API에서 19자리 이상은 DB 오류(500) 대신 400이 된다. 앞자리 0은 지금도 금액 일치 검사에서 400이고 문구만 "VND/KRW 금액을 확인해 주세요."로 바뀐다.
+  2. 반올림해 0원이 되는 금액은 거부한다. 서버는 지금도 400이라 서버 동작은 그대로다.
+  3. 환율 형식은 서버 규칙(공백 불허, 소수 8자리)을 유지한다. 서버 동작은 그대로이고, 수정 시트 `isUsableRate`는 1c에서 맞춘다.
+- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0, 기존 route 테스트 통과. 도메인 테스트에서 세 API를 직접 호출해 검사 결과(상태 코드·문구·insert 행)를 module 규칙과 대조한다.
+- 결과(앱 변경은 `feat:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
+  - 거래 저장 API(`transactions/route.ts`): 금액 4필드·환율 2필드 검사를 `validateTransactionAmountFields`·`validateTransactionRateFields`로, insert 열 목록을 `toTransactionInsertRow`로, select 문자열을 `TRANSACTION_RECORD_SELECT`로 바꿨다. 로컬 `isPositiveInteger`·`isPositiveCurrencyAmount`를 지웠다. 검사 순서와 오류 문구는 그대로다.
+  - 거래 수정 API(`[id]/route.ts`): 금액 4필드 검사, 옛 거래 입력 통화 환율 대체값(`resolveStoredInputToKrw`), select 문자열을 module로 바꿨다. 로컬 헬퍼 2개를 지웠다.
+  - 오프라인 동기화 API·`lib/transactions/offline-sync.ts`: `isPositiveIntegerAmount`·`isPositiveCurrencyAmount`·insert 행을 module 것으로 바꿨다.
+  - module `isPositiveIntegerAmount`를 `^[1-9]\d{0,17}$`로 바꿨다(결정 1).
+  - 동작 변화: 거래 저장·수정 API에 19자리 이상 VND/KRW 금액이 오면 DB 오류(500) 대신 400 "VND/KRW 금액을 확인해 주세요."를 준다. 앞자리 0 금액은 400 그대로이고 문구만 금액 일치 문구에서 위 문구로 바뀐다. 결정 2·3은 서버 동작이 그대로다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 102개(101 → 102, 새 1개 "Task 86": 세 API를 직접 호출해 insert 행·select·옛 VND 거래 대체값이 module과 같은지, 19자리·앞자리 0·0원·공백 환율·소수 9자리 환율이 DB 호출 없이 400인지, 오프라인 동기화 0원 금액이 insert 없이 400인지). Task 85 테스트는 정수 규칙(18자리, 앞자리 0 불허)과 select 복사본 없음 확인으로 고쳤다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 운영 배포 후 실제 저장·수정·오프라인 동기화는 하지 않았다(로그인 후 쓰기라 smoke 범위 밖). 클라이언트 쪽 module 사용과 캐시 불일치 수정은 1c.
