@@ -2521,6 +2521,9 @@ function loadClientWriteModule(file, { fetch, cache }) {
     const context = vm.createContext({
       exports: {},
       fetch,
+      URLSearchParams,
+      FormData,
+      Blob,
       require: (request) => {
         if (request.includes("transaction-cache")) {
           return { applyTransactionToCache: (row) => cache.applied.push(row), invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; } };
@@ -3040,6 +3043,247 @@ test("Task 92: the electric controller saves, replaces, edits, deletes and saves
   assert.doesNotMatch(view, /\bfetch\(|response\.json|ELECTRIC_READING_EXISTS|ELECTRIC_READING_DATE_EXISTS/);
 });
 
+function createDatabaseHookHarness(file, exportName, { fetchResponse, options }) {
+  const hooks = [];
+  let index = 0;
+  const requests = [];
+  const cache = { applied: [], invalidated: 0 };
+  const dom = { clicked: [], events: [], revoked: 0 };
+  const gateway = loadClientWriteModule("lib/client/db-excel-gateway.ts", {
+    cache,
+    fetch: async (url, init = {}) => {
+      const body = init.body instanceof FormData ? Object.fromEntries([...init.body.entries()].map(([key, value]) => [key, typeof value === "string" ? value : `file:${value.name}`])) : undefined;
+      requests.push({ url, method: init.method ?? "GET", body });
+      return fetchResponse(requests.length, requests.at(-1));
+    },
+  });
+  const react = {
+    useState: (initial) => {
+      const slot = index++;
+      if (!(slot in hooks)) hooks[slot] = typeof initial === "function" ? initial() : initial;
+      return [hooks[slot], (value) => { hooks[slot] = typeof value === "function" ? value(hooks[slot]) : value; }];
+    },
+    useRef: (initial) => { const slot = index++; if (!(slot in hooks)) hooks[slot] = { current: initial }; return hooks[slot]; },
+    useMemo: (callback) => { index++; return callback(); },
+  };
+  const context = vm.createContext({
+    exports: {},
+    URLSearchParams,
+    FormData,
+    URL: { createObjectURL: (blob) => `blob:${blob.size}`, revokeObjectURL: () => { dom.revoked += 1; } },
+    CustomEvent: class { constructor(type) { this.type = type; } },
+    window: { dispatchEvent: (event) => dom.events.push(event.type) },
+    document: {
+      createElement: () => ({ click() { dom.clicked.push({ href: this.href, download: this.download }); }, remove() {} }),
+      body: { appendChild: () => {} },
+    },
+    require: (request) => {
+      if (request === "react") return react;
+      if (request.includes("db-excel-gateway")) return gateway;
+      if (request.includes("transaction-cache")) return { invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; } };
+      if (request.includes("pwa-provider")) return { TRANSACTIONS_SYNCED_EVENT: "transactions-synced" };
+      return requireProject(request.slice(2));
+    },
+  });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, file), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: path.basename(file),
+  }).outputText, context);
+  const render = (overrides = {}) => { index = 0; Object.assign(options, overrides); return context.exports[exportName](options); };
+  return { cache, dom, render, requests };
+}
+
+test("Task 93: the settings tab Excel and memo search controllers follow one response rule", async () => {
+  const xlsx = new File(["x".repeat(1024)], "tx.xlsx");
+  const preview = {
+    supabaseConfigured: true, currency: "VND", scope: "all", from: null, to: null, totalRows: 2, validRows: 2, errorRows: 0,
+    existingRowsToReplace: 5, commitAuthorizationConfigured: true, previewToken: "token-1", canCommit: true, errors: [],
+  };
+  const reply = (response) => () => (response === NETWORK_FAILURE ? (() => { throw new TypeError("Load failed"); })() : response);
+  const blobResponse = (size) => ({ ok: true, status: 200, json: async () => { throw new SyntaxError("binary"); }, blob: async () => new Blob(["x".repeat(size)]) });
+  const excelHarness = (fetchResponse) => {
+    const committed = [];
+    const harness = createDatabaseHookHarness("components/database/use-transactions-excel.ts", "useTransactionsExcel", {
+      fetchResponse, options: { selectedCurrency: "VND", onCommitted: () => { committed.push("committed"); } },
+    });
+    return { ...harness, committed };
+  };
+  // 미리보기를 받은 상태까지 만든다(1번째 요청 = 미리보기).
+  const previewed = async (commitResponse) => {
+    const harness = excelHarness((count) => (count === 1 ? jsonResponse(200, preview) : (typeof commitResponse === "function" ? commitResponse() : reply(commitResponse)())));
+    harness.render().handleFileChange(xlsx);
+    await harness.render().handlePreview();
+    harness.render().setConfirmed(true);
+    return harness;
+  };
+
+  // 미리보기: 파일·기간·통화를 보내고 결과를 보여준다.
+  let harness = await previewed(jsonResponse(200, { deletedRows: 5, insertedRows: 2 }));
+  let state = harness.render();
+  assert.deepEqual(harness.requests[0], { url: "/api/transactions/import/preview", method: "POST", body: { scope: "all", currency: "VND", file: "file:tx.xlsx" } });
+  assert.equal(state.preview.previewToken, "token-1");
+  assert.deepEqual({ ...state.status }, { type: "success", message: "미리보기가 준비되었습니다." });
+  assert.equal(state.canCommit, true);
+
+  // 반영 성공: 서명 토큰을 보내고, 캐시를 비우고, 달력에 알리고, 검색을 갱신한다.
+  await state.handleCommit();
+  state = harness.render();
+  assert.equal(harness.requests[1].url, "/api/transactions/import/commit");
+  assert.equal(harness.requests[1].body.preview_token, "token-1");
+  assert.deepEqual({ ...state.status }, { type: "success", message: "반영 완료: 기존 5건 삭제, 신규 2건 삽입" });
+  assert.deepEqual([harness.cache.invalidated, harness.dom.events, harness.committed], [1, ["transactions-synced"], ["committed"]]);
+  assert.equal(state.preview, null);
+  assert.equal(state.committing, false);
+
+  // 반영 2xx인데 본문을 못 읽음 → 반영 완료(사용자 결정 1).
+  harness = await previewed(htmlResponse(200));
+  await harness.render().handleCommit();
+  state = harness.render();
+  assert.deepEqual({ ...state.status }, { type: "success", message: "반영했습니다." });
+  assert.deepEqual([harness.cache.invalidated, harness.dom.events.length, harness.committed.length], [1, 1, 1]);
+
+  // 반영 요청 뒤 응답 없음 → 캐시 비우고 안내, 미리보기는 남겨 다시 누를 수 있다(사용자 결정 2).
+  harness = await previewed(NETWORK_FAILURE);
+  await harness.render().handleCommit();
+  state = harness.render();
+  assert.deepEqual({ ...state.status }, { type: "error", message: "Excel 반영 결과를 확인하지 못했습니다. 달력에서 반영 여부를 확인해 주세요." });
+  assert.deepEqual([harness.cache.invalidated, harness.dom.events.length, harness.committed.length], [1, 1, 0]);
+  assert.equal(state.preview.previewToken, "token-1");
+  assert.equal(state.canCommit, true, "the user can press commit again");
+
+  // 반영 거절: 서버 문구 또는 기본 문구, 캐시는 그대로.
+  for (const [response, message] of [
+    [jsonResponse(400, { error: "미리보기 이후 대상 데이터가 변경되었습니다. 미리보기를 다시 생성해 주세요." }), "미리보기 이후 대상 데이터가 변경되었습니다. 미리보기를 다시 생성해 주세요."],
+    [htmlResponse(502), "Excel 업로드 반영에 실패했습니다."],
+  ]) {
+    harness = await previewed(response);
+    await harness.render().handleCommit();
+    state = harness.render();
+    assert.deepEqual({ ...state.status }, { type: "error", message });
+    assert.deepEqual([harness.cache.invalidated, harness.committed.length], [0, 0]);
+    assert.ok(state.preview);
+  }
+
+  // 미리보기 실패: 서버 문구, 읽을 수 없는 응답(2xx 포함)·연결 실패는 기본 문구. 미리보기는 비운다.
+  for (const [response, message] of [
+    [jsonResponse(400, { error: "Excel 파일 형식이 올바르지 않습니다." }), "Excel 파일 형식이 올바르지 않습니다."],
+    [htmlResponse(200), "업로드 미리보기에 실패했습니다."],
+    [NETWORK_FAILURE, "업로드 미리보기에 실패했습니다."],
+  ]) {
+    harness = excelHarness(reply(response));
+    harness.render().handleFileChange(xlsx);
+    await harness.render().handlePreview();
+    state = harness.render();
+    assert.deepEqual({ ...state.status }, { type: "error", message });
+    assert.equal(state.preview, null);
+  }
+
+  // 파일 없음·2MB 초과는 요청하지 않는다.
+  harness = excelHarness(reply(jsonResponse(200, preview)));
+  await harness.render().handlePreview();
+  assert.equal(harness.render().status.message, "업로드할 Excel 파일을 선택해 주세요.");
+  harness.render().handleFileChange({ name: "big.xlsx", size: 3 * 1024 * 1024 });
+  state = harness.render();
+  assert.equal(state.file, null);
+  assert.equal(state.visibleFileInputError, true);
+  assert.equal(harness.requests.length, 0);
+
+  // 통화가 바뀌면 이전 통화 기준의 미리보기를 비운다.
+  harness = await previewed(jsonResponse(200, {}));
+  harness.render({ selectedCurrency: "USD" });
+  state = harness.render();
+  assert.equal(state.preview, null);
+  assert.equal(state.confirmed, false);
+
+  // 다운로드: 성공은 파일 저장, 실패는 서버 문구 또는 기본 문구. 기간 오류는 요청하지 않는다.
+  harness = excelHarness(reply(blobResponse(3)));
+  await harness.render().handleDownload();
+  assert.deepEqual(harness.requests[0], { url: "/api/transactions/export?scope=all&currency=VND", method: "GET", body: undefined });
+  assert.deepEqual(harness.dom.clicked, [{ href: "blob:3", download: "transactions-VND-all.xlsx" }]);
+  assert.equal(harness.dom.revoked, 1);
+  assert.deepEqual({ ...harness.render().status }, { type: "success", message: "Excel 다운로드를 시작했습니다." });
+  for (const [response, message] of [[jsonResponse(400, { error: "기간을 확인해 주세요." }), "기간을 확인해 주세요."], [htmlResponse(500), "Excel 다운로드에 실패했습니다."], [NETWORK_FAILURE, "Excel 다운로드에 실패했습니다."]]) {
+    harness = excelHarness(reply(response));
+    await harness.render().handleDownload();
+    assert.deepEqual({ ...harness.render().status }, { type: "error", message });
+    assert.equal(harness.dom.clicked.length, 0);
+  }
+  harness = excelHarness(reply(blobResponse(3)));
+  harness.render().handleScopeChange("range");
+  harness.render().setFrom("2026-11-10");
+  harness.render().setTo("2026-11-01");
+  await harness.render().handleDownload();
+  assert.equal(harness.requests.length, 0);
+  assert.equal(harness.render().status.message, "시작일은 종료일보다 늦을 수 없습니다.");
+
+  // 메모 검색.
+  const searchHarness = (fetchResponse) => createDatabaseHookHarness("components/database/use-transaction-search.ts", "useTransactionSearch", { fetchResponse, options: { selectedCurrency: "VND" } });
+  const found = { transactions: [{ id: "t1", memo: "Grab Food" }], supabaseConfigured: true };
+  const submit = async (harness, query) => {
+    harness.render().setSearchQuery(query);
+    await harness.render().handleSearch({ preventDefault() {} });
+    return harness.render();
+  };
+  let finder = searchHarness(reply(jsonResponse(200, found)));
+  state = await submit(finder, " Grab Food ");
+  assert.equal(finder.requests[0].url, "/api/transactions/search?memo=Grab+Food");
+  assert.deepEqual([...state.searchResults.map((item) => item.id)], ["t1"]);
+  assert.equal(state.searchSubmitted, true);
+  assert.equal(state.searching, false);
+
+  finder = searchHarness(reply(jsonResponse(200, found)));
+  state = await submit(finder, "   ");
+  assert.equal(finder.requests.length, 0);
+  assert.equal(state.searchInputError, true);
+  assert.equal(state.searchStatus.message, "검색어를 입력해 주세요.");
+
+  for (const [response, message] of [[jsonResponse(500, { error: "검색 중 오류가 발생했습니다." }), "검색 중 오류가 발생했습니다."], [htmlResponse(200), "검색에 실패했습니다."], [NETWORK_FAILURE, "검색에 실패했습니다."]]) {
+    finder = searchHarness(reply(response));
+    state = await submit(finder, "grab");
+    assert.deepEqual({ ...state.searchStatus }, { type: "error", message });
+    assert.equal(state.searchResults.length, 0);
+    assert.equal(state.searching, false);
+  }
+
+  finder = searchHarness(reply(jsonResponse(200, { transactions: [], supabaseConfigured: false })));
+  state = await submit(finder, "grab");
+  assert.equal(state.searchStatus.message, "Supabase 환경변수가 없어 검색할 수 없습니다.");
+
+  // 검색창을 비운 뒤 늦게 도착한 응답은 결과를 다시 채우지 않는다.
+  let releaseSearch;
+  finder = searchHarness(() => new Promise((resolve) => { releaseSearch = () => resolve(jsonResponse(200, found)); }));
+  finder.render().setSearchQuery("grab");
+  const pending = finder.render().handleSearch({ preventDefault() {} });
+  await new Promise((resolve) => setImmediate(resolve));
+  finder.render().clearSearch();
+  releaseSearch();
+  await pending;
+  state = finder.render();
+  assert.equal(state.searchResults.length, 0);
+  assert.equal(state.searchSubmitted, false);
+
+  // Excel 반영 뒤 검색 갱신: 검색한 결과가 있을 때만 다시 읽고, 실패하면 비우고 안내한다.
+  finder = searchHarness((count) => { if (count === 1) return jsonResponse(200, found); throw new TypeError("Load failed"); });
+  await submit(finder, "grab");
+  await finder.render().refreshAfterImport();
+  state = finder.render();
+  assert.equal(finder.requests.length, 2);
+  assert.equal(state.searchResults.length, 0);
+  assert.deepEqual({ ...state.searchStatus }, { type: "info", message: "Excel 반영은 완료되었지만 기존 검색 결과는 초기화했습니다. 다시 검색해 주세요." });
+  finder = searchHarness(reply(jsonResponse(200, found)));
+  await finder.render().refreshAfterImport();
+  assert.equal(finder.requests.length, 0, "nothing searched yet → no request");
+
+  // 통화가 바뀌면 검색 결과를 비운다.
+  finder = searchHarness(reply(jsonResponse(200, found)));
+  await submit(finder, "grab");
+  finder.render({ selectedCurrency: "USD" });
+  assert.equal(finder.render().searchResults.length, 0);
+
+  // 화면에는 서버 요청·응답 해석 복사본이 없다.
+  const view = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
+  assert.doesNotMatch(view, /\bfetch\(|response\.json|invalidateMonthlyTransactionsCache|TRANSACTIONS_SYNCED_EVENT/);
+});
+
 function createElectricStoreClient({ rows = [], rowsError = null, settingsRow = null, settingsError = null, currentRow = null } = {}) {
   const calls = [];
   const client = {
@@ -3485,7 +3729,7 @@ test("currency selection lives at the bottom of the calculator tab, not in the s
   assert.match(section, /data-pull-refresh-busy=\{currencySaving\}/);
   // 설정 탭에는 통화 선택 칸이 없고, 통화가 바뀌면 이전 통화 기준의 미리보기·검색 결과를 비운다.
   assert.doesNotMatch(view, /통화 선택|CurrencySelectionSection|updateSelectedCurrency|통화 검색/);
-  assert.match(view, /if \(currencyForView !== selectedCurrency\) \{[\s\S]*?setPreview\(null\);[\s\S]*?setConfirmed\(false\);[\s\S]*?setSearchResults\(\[\]\);[\s\S]*?setSearchSubmitted\(false\);[\s\S]*?\}/);
+  // 통화가 바뀌면 미리보기·검색 결과를 비우는 동작은 controller hook 동작 테스트(Task 93)가 확인한다.
 });
 
 test("memo rule PATCH validates input, keeps the rule order and maps duplicates and missing rules", async () => {
@@ -3760,21 +4004,19 @@ test("Task 64: memo search matches special characters literally and ignores the 
   assert.deepEqual(star.payload.transactions.map((t) => t.id), ["a"]);
   assert.deepEqual(star.calls[0].ops.find(([op]) => op === "ilike"), ["ilike", "memo", "%Grab_Food%"]);
 
-  const view = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
-  assert.match(view, /new URLSearchParams\(\{ memo: keyword \}\)/);
+  // 검색 요청(memo 파라미터)·늦게 도착한 응답 무시·빈 검색어 비우기는 controller hook 동작 테스트(Task 93)가 확인한다.
 });
 
 test("Task 65: clearing the memo search drops results and Enter saves the electricity rate", () => {
   const view = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
-  const clear = view.match(/function clearSearch\(\) \{([\s\S]*?)\n  \}/);
+  const searchHook = fs.readFileSync(path.join(rootDir, "components/database/use-transaction-search.ts"), "utf8");
+  const clear = searchHook.match(/function clearSearch\(\) \{([\s\S]*?)\n  \}/);
   assert.ok(clear, "clearSearch exists");
   assert.match(clear[1], /searchRequestSeq\.current \+= 1/);
   assert.match(clear[1], /setSearchResults\(\[\]\)/);
   assert.match(clear[1], /setSearchSubmitted\(false\)/);
   assert.match(clear[1], /setSearching\(false\)/);
   assert.match(view, /type="search"[\s\S]*?if \(!nextQuery\) \{\s*clearSearch\(\);\s*return;/, "emptying the search box (x button) clears results");
-  assert.match(view, /const requestSeq = \+\+searchRequestSeq\.current;[\s\S]*?if \(requestSeq !== searchRequestSeq\.current\) return;\s*setSearchResults\(payload\.transactions\)/, "late responses are dropped");
-  assert.match(view, /async function refreshSearchResults[^{]*\{\s*if \(!keyword\) \{\s*clearSearch\(\);/);
 
   const electric = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
   const rateForm = electric.match(/<form\s+className="flex min-w-0 items-center gap-2"([\s\S]*?)<\/form>/);

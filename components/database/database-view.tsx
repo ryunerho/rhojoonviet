@@ -1,80 +1,64 @@
 "use client";
 
 import { Download, FileSpreadsheet, Search, Upload } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { useId } from "react";
 
 import { BankMemoRulesSection } from "@/components/database/bank-memo-rules-section";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { ActionButton } from "@/components/ui/action-button";
-import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
+import { StatusMessage } from "@/components/ui/status-message";
 import { formatIntegerString } from "@/lib/fx/money";
 import { formatDateLabel } from "@/lib/calendar/date";
-import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
-import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
-import type { CalendarTransaction } from "@/types/calendar";
-import type { DbExcelCommitResponse, DbExcelPreviewResponse, DbExcelScope } from "@/types/db-excel";
-
-type StatusState =
-  | {
-      type: "idle";
-      message: "";
-    }
-  | {
-      type: StatusMessageTone;
-      message: string;
-    };
-
-type TransactionSearchResponse = {
-  transactions: CalendarTransaction[];
-  supabaseConfigured: boolean;
-};
-
-const today = () => {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-};
-
-const firstDayOfMonth = () => {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-
-  return `${year}-${month}-01`;
-};
-
-const maxUploadFileSizeBytes = 2 * 1024 * 1024;
+import { useTransactionSearch } from "@/components/database/use-transaction-search";
+import { firstDayOfMonth, today, useTransactionsExcel } from "@/components/database/use-transactions-excel";
 
 export function DatabaseView() {
   const fieldId = useId();
   const { selectedCurrency } = useAppSettings();
-  const [currencyForView, setCurrencyForView] = useState(selectedCurrency);
-  const [scope, setScope] = useState<DbExcelScope>("all");
-  const [from, setFrom] = useState(firstDayOfMonth);
-  const [to, setTo] = useState(today);
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<DbExcelPreviewResponse | null>(null);
-  const [confirmed, setConfirmed] = useState(false);
-  const [downloading, setDownloading] = useState(false);
-  const [previewing, setPreviewing] = useState(false);
-  const [committing, setCommitting] = useState(false);
-  const [status, setStatus] = useState<StatusState>({ type: "idle", message: "" });
-  const [fileInputError, setFileInputError] = useState("");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<CalendarTransaction[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchSubmitted, setSearchSubmitted] = useState(false);
-  const [searchStatus, setSearchStatus] = useState<StatusState>({ type: "idle", message: "" });
-  const [searchInputError, setSearchInputError] = useState(false);
-  // 검색창을 비운 뒤 늦게 도착한 이전 검색 응답이 결과를 다시 채우지 않도록 요청 번호를 센다.
-  const searchRequestSeq = useRef(0);
+  // 메모 검색과 Excel 다운로드·미리보기·반영은 controller hook이 맡는다 (Task 93).
+  const search = useTransactionSearch({ selectedCurrency });
+  const {
+    searchQuery,
+    setSearchQuery,
+    searchResults,
+    searching,
+    searchSubmitted,
+    searchStatus,
+    setSearchStatus,
+    searchInputError,
+    setSearchInputError,
+    handleSearch,
+    clearSearch,
+    refreshSearchResults,
+  } = search;
+  const {
+    scope,
+    from,
+    to,
+    setFrom,
+    setTo,
+    file,
+    preview,
+    confirmed,
+    setConfirmed,
+    downloading,
+    previewing,
+    committing,
+    status,
+    rangeError,
+    canCommit,
+    visibleFileInputError,
+    resetPreview,
+    handleScopeChange,
+    handleFileChange,
+    handleDownload,
+    handlePreview,
+    handleCommit,
+  } = useTransactionsExcel({ selectedCurrency, onCommitted: search.refreshAfterImport });
   const transactionEdit = useTransactionEdit({
     onMessage: (message) => {
       setSearchStatus(message ? { type: "error", message } : { type: "idle", message: "" });
@@ -88,294 +72,6 @@ export function DatabaseView() {
       setSearchStatus({ type: "success", message: "항목을 삭제하고 검색 결과를 갱신했습니다." });
     },
   });
-
-  // 통화는 계산 탭에서 바뀐다. 바뀌면 이전 통화 기준의 미리보기·검색 결과를 비운다.
-  if (currencyForView !== selectedCurrency) {
-    setCurrencyForView(selectedCurrency);
-    setPreview(null);
-    setConfirmed(false);
-    setStatus({ type: "idle", message: "" });
-    setSearchResults([]);
-    setSearchSubmitted(false);
-  }
-
-  const rangeError = useMemo(() => {
-    if (scope === "all") {
-      return "";
-    }
-
-    if (!from || !to) {
-      return "시작일과 종료일을 선택해 주세요.";
-    }
-
-    if (from > to) {
-      return "시작일은 종료일보다 늦을 수 없습니다.";
-    }
-
-    return "";
-  }, [from, scope, to]);
-
-  const canCommit = Boolean(preview?.canCommit && preview.previewToken && file && confirmed && !committing);
-  const visibleFileInputError = Boolean(fileInputError && fileInputError === status.message);
-
-  function handleScopeChange(nextScope: DbExcelScope) {
-    setScope(nextScope);
-    resetPreview();
-  }
-
-  function handleFileChange(nextFile: File | null) {
-    setFileInputError("");
-    if (nextFile && nextFile.size > maxUploadFileSizeBytes) {
-      setFile(null);
-      resetPreview();
-      setStatus({ type: "error", message: "Excel 파일 크기는 최대 2MB까지 업로드할 수 있습니다." });
-      setFileInputError("Excel 파일 크기는 최대 2MB까지 업로드할 수 있습니다.");
-      return;
-    }
-
-    setFile(nextFile);
-    resetPreview();
-  }
-
-  async function handleDownload() {
-    setStatus({ type: "idle", message: "" });
-
-    if (rangeError) {
-      setStatus({ type: "error", message: rangeError });
-      return;
-    }
-
-    setDownloading(true);
-
-    try {
-      const params = new URLSearchParams({ scope });
-      params.set("currency", selectedCurrency);
-
-      if (scope === "range") {
-        params.set("from", from);
-        params.set("to", to);
-      }
-
-      const response = await fetch(`/api/transactions/export?${params.toString()}`, {
-        cache: "no-store",
-      });
-
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error ?? "Excel 다운로드에 실패했습니다.");
-      }
-
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = scope === "all" ? `transactions-${selectedCurrency}-all.xlsx` : `transactions-${selectedCurrency}-${from}_${to}.xlsx`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-
-      setStatus({ type: "success", message: "Excel 다운로드를 시작했습니다." });
-    } catch (error) {
-      setStatus({
-        type: "error",
-        message: error instanceof Error ? error.message : "Excel 다운로드에 실패했습니다.",
-      });
-    } finally {
-      setDownloading(false);
-    }
-  }
-
-  async function handlePreview() {
-    setStatus({ type: "idle", message: "" });
-    setConfirmed(false);
-
-    if (rangeError) {
-      setStatus({ type: "error", message: rangeError });
-      return;
-    }
-
-    if (!file) {
-      setStatus({ type: "error", message: "업로드할 Excel 파일을 선택해 주세요." });
-      setFileInputError("업로드할 Excel 파일을 선택해 주세요.");
-      return;
-    }
-
-    setPreviewing(true);
-
-    try {
-      const formData = buildUploadFormData(file);
-      const response = await fetch("/api/transactions/import/preview", {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error ?? "업로드 미리보기에 실패했습니다.");
-      }
-
-      const payload = (await response.json()) as DbExcelPreviewResponse;
-      setPreview(payload);
-      setStatus({
-        type: payload.canCommit ? "success" : "info",
-        message: payload.errors.length > 0 ? "업로드 파일에서 오류를 확인했습니다." : "미리보기가 준비되었습니다.",
-      });
-    } catch (error) {
-      setPreview(null);
-      setStatus({
-        type: "error",
-        message: error instanceof Error ? error.message : "업로드 미리보기에 실패했습니다.",
-      });
-    } finally {
-      setPreviewing(false);
-    }
-  }
-
-  async function handleCommit() {
-    if (!file || !preview) {
-      return;
-    }
-
-    setStatus({ type: "idle", message: "" });
-    setCommitting(true);
-
-    try {
-      const response = await fetch("/api/transactions/import/commit", {
-        method: "POST",
-        body: buildUploadFormData(file, preview.previewToken),
-      });
-
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error ?? "Excel 업로드 반영에 실패했습니다.");
-      }
-
-      const payload = (await response.json()) as DbExcelCommitResponse;
-      setStatus({
-        type: "success",
-        message: `반영 완료: 기존 ${payload.deletedRows}건 삭제, 신규 ${payload.insertedRows}건 삽입`,
-      });
-      setPreview(null);
-      setConfirmed(false);
-      invalidateMonthlyTransactionsCache();
-      window.dispatchEvent(new CustomEvent(TRANSACTIONS_SYNCED_EVENT));
-      if (searchSubmitted && searchQuery.trim()) {
-        await refreshSearchResults(searchQuery.trim()).catch(() => {
-          setSearchResults([]);
-          setSearchSubmitted(false);
-          setSearchStatus({
-            type: "info",
-            message: "Excel 반영은 완료되었지만 기존 검색 결과는 초기화했습니다. 다시 검색해 주세요.",
-          });
-        });
-      }
-    } catch (error) {
-      setStatus({
-        type: "error",
-        message: error instanceof Error ? error.message : "Excel 업로드 반영에 실패했습니다.",
-      });
-    } finally {
-      setCommitting(false);
-    }
-  }
-
-  function buildUploadFormData(uploadFile: File, previewToken?: string | null) {
-    const formData = new FormData();
-    formData.set("scope", scope);
-    formData.set("currency", selectedCurrency);
-
-    if (scope === "range") {
-      formData.set("from", from);
-      formData.set("to", to);
-    }
-
-    formData.set("file", uploadFile);
-
-    if (previewToken) {
-      formData.set("preview_token", previewToken);
-    }
-
-    return formData;
-  }
-
-  function resetPreview() {
-    setPreview(null);
-    setConfirmed(false);
-    setStatus({ type: "idle", message: "" });
-  }
-
-  async function handleSearch(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    const keyword = searchQuery.trim();
-    setSearchSubmitted(false);
-    setSearchInputError(false);
-    setSearchStatus({ type: "idle", message: "" });
-
-    if (!keyword) {
-      setSearchInputError(true);
-      setSearchResults([]);
-      setSearchStatus({ type: "error", message: "검색어를 입력해 주세요." });
-      return;
-    }
-
-    setSearching(true);
-    const requestSeq = searchRequestSeq.current + 1;
-
-    try {
-      await refreshSearchResults(keyword);
-    } catch (error) {
-      if (requestSeq !== searchRequestSeq.current) return;
-      setSearchResults([]);
-      setSearchStatus({
-        type: "error",
-        message: error instanceof Error ? error.message : "검색에 실패했습니다.",
-      });
-    } finally {
-      if (requestSeq === searchRequestSeq.current) setSearching(false);
-    }
-  }
-
-  function clearSearch() {
-    searchRequestSeq.current += 1;
-    setSearchResults([]);
-    setSearchSubmitted(false);
-    setSearching(false);
-    setSearchInputError(false);
-    setSearchStatus({ type: "idle", message: "" });
-  }
-
-  async function refreshSearchResults(keyword = searchQuery.trim()) {
-    if (!keyword) {
-      clearSearch();
-      return;
-    }
-
-    const requestSeq = ++searchRequestSeq.current;
-    const payload = await fetchSearchResults(keyword);
-    if (requestSeq !== searchRequestSeq.current) return;
-    setSearchResults(payload.transactions);
-    setSearchSubmitted(true);
-
-    if (!payload.supabaseConfigured) {
-      setSearchStatus({ type: "error", message: "Supabase 환경변수가 없어 검색할 수 없습니다." });
-    }
-  }
-
-  async function fetchSearchResults(keyword: string) {
-    const params = new URLSearchParams({ memo: keyword });
-    const response = await fetch(`/api/transactions/search?${params.toString()}`, {
-      cache: "no-store",
-    });
-
-    if (!response.ok) {
-      const payload = (await response.json()) as { error?: string };
-      throw new Error(payload.error ?? "검색에 실패했습니다.");
-    }
-
-    return (await response.json()) as TransactionSearchResponse;
-  }
 
   return (
     <div className="space-y-5 text-sm text-slate-700"

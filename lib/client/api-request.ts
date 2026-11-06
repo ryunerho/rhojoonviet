@@ -17,7 +17,7 @@ export async function requestApi(url: string, init: RequestInit): Promise<ApiRes
     return { kind: "noResponse" };
   }
 
-  return { kind: "response", ok: response.ok, status: response.status, payload: await readJson(response) };
+  return { kind: "response", ok: response.ok, status: response.status, payload: await readApiPayload(response) };
 }
 
 export function jsonRequest(method: string, body: unknown): RequestInit {
@@ -29,7 +29,8 @@ export function apiErrorMessage(payload: ApiPayload, fallback: string) {
   return typeof payload.error === "string" && payload.error ? payload.error : fallback;
 }
 
-async function readJson(response: Response): Promise<ApiPayload> {
+/** 응답 본문을 JSON 객체로 읽는다. 읽을 수 없으면 빈 객체(예외 없음). */
+export async function readApiPayload(response: Response): Promise<ApiPayload> {
   try {
     const payload: unknown = await response.json();
     return payload && typeof payload === "object" ? payload as ApiPayload : {};
