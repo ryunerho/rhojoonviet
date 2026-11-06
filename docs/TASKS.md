@@ -1498,3 +1498,21 @@
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 108개(107 → 108, 새 1개 "Task 92": 저장 성공·2xx 본문 없음→다시 불러오기·환율 없음, 같은 날 409→교체 확인→교체 저장, 교체 중 또 바뀜, 저장 중 취소 무시·두 번 저장 무시, 저장 실패 3가지, 수정 빈 값 2가지·날짜 중복·서버 오류·연결 실패·읽을 수 없는 오류가 모두 수정 팝업으로 가는지, 수정 성공, 삭제 4가지, 단가 저장 성공·실패 3가지, 화면에 fetch·응답 해석이 없는지). 기존 문자열 검사 4곳(날짜 중복 팝업, 수정 오류 팝업, 저장 직전 환율, 삭제 완료 팝업)을 이 동작 테스트로 옮겼다. 공용 요청 함수를 이전 규칙(본문을 못 읽으면 예외)으로 잠시 바꾸면 Task 92 테스트가 "2xx 본문 없음" 단계에서 실패하는 것을 확인하고 되돌렸다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 운영에서 실제 전기 저장·교체·수정·삭제·단가 저장은 하지 않았다. iPhone Safari·설치형 PWA 실기기 미검증.
 - 남긴 것: 설정 탭(`database-view.tsx`)의 Excel 다운로드·미리보기·반영·검색은 Task 93으로 한다(사용자 결정). 전기 조회 hook(`use-electric-readings.ts`)도 오류 응답 본문을 확인 없이 읽는다(읽기 전용이라 이번 범위 밖, 바꾸지 않음).
+
+### Task 93: 설정 탭 Excel·검색을 controller hook으로 분리 (2026-11-06)
+
+- 배경: 아키텍처 계획 6번의 남은 화면(Task 92에서 사용자가 "설정 탭은 다음 task"로 정함). `database-view.tsx` 700줄 안에 Excel 다운로드·미리보기·반영, 메모 검색 요청 4곳이 그대로 있다. 오류 응답 본문을 확인 없이 읽어 연결이 끊기거나 오류 페이지가 오면 브라우저 영어 오류가 보이고, Excel 반영이 성공했는데 응답을 못 읽으면 실패로 표시하고 달력·분석 캐시도 비우지 않는다.
+- 사용자 결정(2026-11-06, 권장안 채택):
+  1. Excel 반영이 2xx인데 응답 본문을 못 읽으면 반영 완료로 처리한다(캐시 비우기, 달력 동기화 알림, 검색 갱신). 건수를 모르므로 "반영했습니다."만 보여준다.
+  2. Excel 반영 요청 뒤 응답을 못 받으면(반영 여부를 모름) 달력·분석 캐시를 비우고 "Excel 반영 결과를 확인하지 못했습니다. 달력에서 반영 여부를 확인해 주세요."를 보여준다. 미리보기는 남겨 다시 누를 수 있다. 서버가 미리보기 때의 기존 건수를 확인하므로(`p_expected_existing_count`) 다시 반영해도 두 번 들어가지 않는다.
+  3. 그 밖의 연결 실패·읽을 수 없는 오류는 Task 90·92와 같이 한국어 기본 문구를 쓴다.
+- 범위: 새 `lib/client/db-excel-gateway.ts`, 새 `components/database/use-transactions-excel.ts`, 새 `components/database/use-transaction-search.ts`, `components/database/database-view.tsx`, `lib/client/api-request.ts`(본문 읽기 함수 공개), `scripts/domain-smoke-test.cjs`. 서버 API·DB·의존성·화면 모양은 바꾸지 않는다.
+- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. Excel 다운로드·미리보기·반영과 검색을 hook 실행 동작 테스트로 확인한다(성공, 서버 오류, 응답 없음, 2xx 본문 없음, 반영 뒤 검색 갱신, 늦게 도착한 검색 응답 무시). 운영에서 실제 Excel 반영은 하지 않는다.
+- 결과(앱 변경은 `fix:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
+  - 새 `lib/client/db-excel-gateway.ts`: `downloadTransactionsExcel`, `previewTransactionsExcel`(2xx라도 본문을 못 읽으면 실패, 저장하지 않으므로), `commitTransactionsExcel`(`ok` 건수 또는 null / `unknown` / `rejected`), `searchTransactionsByMemo`. `lib/client/api-request.ts`의 본문 읽기 함수를 `readApiPayload`로 공개했다(다운로드 오류 응답용).
+  - 새 `components/database/use-transactions-excel.ts`: 기간·파일·미리보기·반영 확인, 세 요청의 진행 상태·결과 문구, 통화 변경 시 미리보기 비우기, 반영 뒤 캐시 비우기·달력 동기화 알림.
+  - 새 `components/database/use-transaction-search.ts`: 검색어·결과·진행 상태, 늦게 도착한 응답 무시(요청 번호), 통화 변경 시 결과 비우기, Excel 반영 뒤 검색 갱신(`refreshAfterImport`).
+  - `database-view.tsx` 700줄 → 396줄. 화면 모양·문구·버튼 조건은 그대로다. 수정 시트(`useTransactionEdit`) 연결도 그대로다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 109개(108 → 109, 새 1개 "Task 93": 미리보기 성공·실패 3가지, 반영 성공(토큰·캐시·달력 알림·검색 갱신)·2xx 본문 없음·응답 없음(캐시 비우기·미리보기 유지)·거절 2가지, 파일 없음·2MB 초과, 통화 변경, 다운로드 성공·실패 3가지·기간 오류, 검색 성공·빈 검색어·실패 3가지·Supabase 미설정·늦은 응답 무시·반영 뒤 갱신 성공/실패·검색 전 갱신 없음·통화 변경, 화면에 fetch·캐시 처리가 없는지). 기존 문자열 검사(통화 변경 초기화, 검색 memo 파라미터·요청 번호·빈 검색어)를 이 동작 테스트로 옮기고, `clearSearch` 검사는 검색 hook 파일을 읽게 바꿨다. 일회성 확인: 반영 "응답 없음"을 일반 실패로, "2xx 본문 없음"을 실패로 각각 바꾸면 이 테스트가 실패하는 것을 확인하고 되돌렸다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 운영에서 실제 Excel 다운로드·미리보기·반영·검색은 하지 않았다(반영은 운영 데이터를 교체한다). iPhone Safari·설치형 PWA 실기기 미검증.
+- 남긴 것: 아키텍처 계획 0~6번 완료. 조회 전용 hook(`use-electric-readings.ts` 등)의 오류 응답 읽기는 바꾸지 않았다(Task 92에 기록).
