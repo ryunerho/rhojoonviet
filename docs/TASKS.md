@@ -1482,3 +1482,19 @@
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 107개(106 → 107, 새 1개 "Task 91": 공용 함수의 변환·되돌리기, 합계에서 빠지는 값 8가지, 0.1+0.2=0.3, 비교, 같은 거래의 달력 합계 = 분석 분류별 합의 합, 주거 제외 색 기준, USD·CLF 일평균, 세 파일에 복사본이 없는지). 일회성 확인(커밋하지 않음): HEAD 코드와 새 코드를 무작위 거래 3,000묶음(통화 6개, 잘못된 금액 포함)으로 7개 함수(`sumTransactions`, `sumColorBasisAmounts`, `buildDailyColorAverageBasis`, `summarizeByCategory`, `sumCurrencyAmounts`, `getDailyAverage`, `getDailyAmountTone`)에 넣어 21,000번 비교해 모두 같았다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 운영 화면에서 달력·분석 금액을 직접 보지는 않았다(표시 결과가 같다는 것은 위 비교로 확인). iPhone Safari·설치형 PWA 실기기 미검증.
 - 남긴 것(이번 범위 밖, 바꾸지 않음): `formatCalendarAmount`는 소수가 있는 금액의 짧은 표시(예: `1.2k`)를 `Number`로 계산한다. 표시용 반올림이라 저장 금액에는 영향이 없다. `lib/fx/money.ts`의 USD 센트 계산(`USD_AMOUNT_SCALE`)은 단위가 달라 합치지 않았다.
+
+### Task 92: 전기 화면 저장을 controller hook으로 분리 (2026-11-06)
+
+- 배경: 아키텍처 계획 6번(큰 화면 controller 분리). 크기 비교: `electric-view.tsx` 833줄·상태 20개·서버 쓰기 4곳(단가 저장, 기록 저장, 수정, 삭제), `database-view.tsx` 700줄·서버 요청 4곳(Excel 다운로드·미리보기·반영, 검색), `calendar-view.tsx` 809줄·서버 요청 0곳(이미 hook으로 나뉨). 전기 화면의 쓰기 4곳은 응답 본문을 확인 없이 읽어, 연결이 끊기거나 오류 페이지가 오면 브라우저 영어 오류가 보이고 저장 성공 응답을 못 읽으면 실패로 표시한다(Task 90 이전의 거래 저장과 같은 문제).
+- 사용자 결정(2026-11-06, 권장안 채택): 전기 화면 먼저 하고 설정 탭(`database-view.tsx`)은 다음 task로 한다. 달력 화면은 분리하지 않는다. 전기 화면에도 Task 90의 응답 규칙(한국어 기본 문구, 2xx면 저장된 것으로 보고 본문이 없으면 전기 기록을 다시 불러온다)을 적용한다.
+- 범위: 새 `lib/client/api-request.ts`(요청·응답 읽기 공용), 새 `lib/client/electric-save-gateway.ts`, 새 `components/electric/use-electric-mutations.ts`, `components/electric/electric-view.tsx`, `lib/client/transaction-save-gateway.ts`(공용 요청 함수 사용), `scripts/domain-smoke-test.cjs`. 서버 API·DB·의존성·화면 모양은 바꾸지 않는다.
+- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. 전기 저장·교체 확인·수정·삭제·단가 저장을 hook 실행 동작 테스트로 확인한다(성공, 409 두 종류, 응답 없음, 서버 오류, 2xx 본문 없음, 저장 직전 환율). Task 90 테스트는 그대로 통과한다.
+- 결과(앱 변경은 `fix:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
+  - 새 `lib/client/api-request.ts`: `requestApi`(응답 없음은 예외 대신 `noResponse`, 본문을 못 읽으면 빈 객체), `jsonRequest`, `apiErrorMessage`. `lib/client/transaction-save-gateway.ts`도 이 함수를 쓰도록 바꿨다(동작 그대로, Task 90 테스트 그대로 통과).
+  - 새 `lib/client/electric-save-gateway.ts`: `saveElectricityRate`, `saveElectricReading`(같은 날 기록이 있으면 `readingExists`, 교체 시 `replaceExisting`), `updateElectricReading`(날짜 중복은 `dateExists`), `deleteElectricReading`.
+  - 새 `components/electric/use-electric-mutations.ts`(controller hook): 저장 중 상태(`saving`·`rateSaving`·`mutatingId`), 결과 문구, 교체 확인, 수정 팝업, 완료 팝업, 두 번 탭 막기, 저장 직전 환율(`ratesForSaving`)을 맡는다. 화면은 입력값·선택만 갖고 콜백으로 입력칸을 비운다.
+  - `electric-view.tsx` 833줄 → 650줄. 화면 모양·문구·버튼 비활성 조건은 그대로다.
+  - 바뀐 동작(사용자 결정): 응답 없음·읽을 수 없는 오류는 한국어 기본 문구("저장에 실패했습니다." / "수정에 실패했습니다." / "삭제에 실패했습니다." / "전기 단가를 저장하지 못했습니다."). 2xx인데 본문을 못 읽으면 저장된 것으로 보고 전기 기록을 다시 불러온다. 저장 뒤 다시 불러오기가 실패해도 저장 실패로 바꾸지 않는다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 108개(107 → 108, 새 1개 "Task 92": 저장 성공·2xx 본문 없음→다시 불러오기·환율 없음, 같은 날 409→교체 확인→교체 저장, 교체 중 또 바뀜, 저장 중 취소 무시·두 번 저장 무시, 저장 실패 3가지, 수정 빈 값 2가지·날짜 중복·서버 오류·연결 실패·읽을 수 없는 오류가 모두 수정 팝업으로 가는지, 수정 성공, 삭제 4가지, 단가 저장 성공·실패 3가지, 화면에 fetch·응답 해석이 없는지). 기존 문자열 검사 4곳(날짜 중복 팝업, 수정 오류 팝업, 저장 직전 환율, 삭제 완료 팝업)을 이 동작 테스트로 옮겼다. 공용 요청 함수를 이전 규칙(본문을 못 읽으면 예외)으로 잠시 바꾸면 Task 92 테스트가 "2xx 본문 없음" 단계에서 실패하는 것을 확인하고 되돌렸다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 운영에서 실제 전기 저장·교체·수정·삭제·단가 저장은 하지 않았다. iPhone Safari·설치형 PWA 실기기 미검증.
+- 남긴 것: 설정 탭(`database-view.tsx`)의 Excel 다운로드·미리보기·반영·검색은 Task 93으로 한다(사용자 결정). 전기 조회 hook(`use-electric-readings.ts`)도 오류 응답 본문을 확인 없이 읽는다(읽기 전용이라 이번 범위 밖, 바꾸지 않음).
