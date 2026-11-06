@@ -1377,6 +1377,22 @@
   4. 환율을 받지 못하면: 입력 시트는 기존 "응답 없음" 처리와 같이 오프라인 보관함으로, 알림 등록·전기 탭은 오류 문구.
   - 앱 복귀(visibility) 시 60초 기준 조회, 계산 탭 새로고침 버튼은 그대로.
 - 완료 기준: `npm run verify:isolated` 통과. rate keeper를 가짜 fetch·시계로 동작 테스트(열 때 조회, 60초 이내 재사용, 60초 초과 재조회, 조회 중 공유, 실패, stale 폴백). 입력 시트·알림 등록이 저장 직전 새 환율로 저장하는지 훅 테스트.
-- 결과(코드, 미커밋): `lib/client/rate-keeper.ts`(React 없는 환율 보관: 열 때 조회·60초 기준 재사용·조회 공유·실패 시 null)를 만들고 설정 provider를 연결했다. provider interface는 `refreshRatesIfOld`를 빼고 `refreshRatesOnOpen`·`ratesForSaving`을 더했다. 입력 시트·알림 바로 등록·전기 탭(교체 확인 저장 포함)은 열 때 조회하고, 저장 직전 `ratesForSaving()` 환율로 금액을 계산해 저장한다. 조회 중에도 저장 버튼을 막지 않는다. 입력 시트에서 환율을 못 받으면 기존 "응답 없음"과 같이 오프라인 보관함으로 보낸다.
+- 결과(커밋 `af7bad1`, 운영 배포·smoke 확인 기록은 `e25d355`): `lib/client/rate-keeper.ts`(React 없는 환율 보관: 열 때 조회·60초 기준 재사용·조회 공유·실패 시 null)를 만들고 설정 provider를 연결했다. provider interface는 `refreshRatesIfOld`를 빼고 `refreshRatesOnOpen`·`ratesForSaving`을 더했다. 입력 시트·알림 바로 등록·전기 탭(교체 확인 저장 포함)은 열 때 조회하고, 저장 직전 `ratesForSaving()` 환율로 금액을 계산해 저장한다. 조회 중에도 저장 버튼을 막지 않는다. 입력 시트에서 환율을 못 받으면 기존 "응답 없음"과 같이 오프라인 보관함으로 보낸다.
 - 검증: `npm run verify:isolated` exit 0. 도메인 100개(Task 67 source-regex 테스트를 rate keeper 동작 테스트로 교체, Task 68 전기·Task 78 알림 등록 테스트를 새 흐름에 맞춤), route 41.
 - 미실행: 운영 배포·실기기 확인 없음. 입력 시트 저장 흐름은 훅 동작 테스트가 아니라 source 확인만(후보 "저장 경로 합치기"에서 동작 테스트로 바꿀 예정). 60초 넘게 입력하면 미리보기 금액과 저장 금액이 조금 다를 수 있다. 저장 완료 팝업은 금액을 보여 주지 않고, 달력 목록은 실제 저장 값(캐시 반영)을 보여 준다(코드로 확인).
+
+### Task 85: 거래 기록 module 1a — 저장 금액 규칙을 한 곳에 모으기 (2026-11-06)
+
+- 배경: 아키텍처 계획 2번(거래 기록 module)의 첫 단계. 거래 저장 금액 6필드(`amountVnd`·`amountKrw`·`inputCurrency`·`inputAmount`·`inputToKrw`·`vndToKrw`)를 만들고 검사하는 코드가 7곳에 흩어져 있다. `isPositiveCurrencyAmount` 3벌, `isPositiveInteger` 2벌, 환율 regex 여러 벌, 레거시 `inputToKrw` 대체값 2벌, insert 컬럼 목록 2벌.
+- 범위: `lib/transactions/transaction-record.ts`(새 파일), `scripts/domain-smoke-test.cjs`, `GLOSSARY.md`(새 파일, 용어 "거래 기록"). **기존 호출 코드는 바꾸지 않는다(동작 변화 없음).** 서버 사용은 1b, 클라이언트 사용·캐시 불일치 수정은 1c.
+  - 새 module: 금액·환율 형식 검사, 금액 6필드 검사, 저장 금액 계산(`calculateTransactionAmounts` 사용), 레거시 `inputToKrw` 대체값, insert 행 변환, 저장 응답 select 문자열.
+- 완료 기준: `npm run verify:isolated` 통과. 새 module 동작 테스트가 지금 route·offline-sync·quick-register의 결과와 같은 값을 내는지 확인.
+- 결과(앱 변경은 `feat:` 커밋, 이 기록은 `docs:` 커밋): `lib/transactions/transaction-record.ts`를 만들었다. 기존 호출 코드는 바꾸지 않았다(동작 변화 없음).
+  - 내용: 저장 응답 select 문자열(`TRANSACTION_RECORD_SELECT`), 형식 검사(`isPositiveIntegerAmount`·`isPositiveCurrencyAmount`·`isStoredRate`), 금액 4필드 검사(`validateTransactionAmountFields`, POST·PATCH 공통 문구), 환율 2필드 검사(`validateTransactionRateFields`, POST용), 옛 거래 입력 통화 환율 대체값(`resolveStoredInputToKrw`), 저장 금액 6필드 계산(`buildTransactionRecordAmounts`), insert 행 변환(`toTransactionInsertRow`).
+  - `GLOSSARY.md`를 새로 만들고 "거래 기록" 용어를 등록했다.
+  - 1b·1c로 옮길 때 고를 차이(지금 코드끼리 다름):
+    1. `buildTransactionRecordAmounts`는 반올림해 0이 되는 금액이면 null을 준다. 지금 알림 바로 등록·입력 시트는 "0"을 그대로 보내고 서버가 400으로 거부한다.
+    2. 정수 금액 검사: 거래 route는 앞자리 0·자릿수 제한 없음(`/^\d+$/`), offline-sync route는 `^[1-9]\d{0,17}$`(DB numeric(18,0)). module은 거래 route 규칙을 따랐다.
+    3. 수정 시트의 `isUsableRate`는 공백을 잘라 내고 소수 자릿수 제한이 없다. module의 `isStoredRate`는 둘 다 허용하지 않는다(거래 route와 같음).
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 101개(100 → 101, 새 1개: 형식 검사, 금액·환율 필드 문구, 옛 거래 대체값, 저장 금액 계산이 서버 검사를 통과하고 알림 바로 등록·오프라인 동기화 결과와 같은지, insert 행이 지금 두 API 열과 같은지, select 문자열이 POST route와 같은지). PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 새 module을 쓰는 코드가 아직 없어서 운영 동작은 바뀌지 않는다. 운영 배포 후 확인할 동작 변화도 없다.
