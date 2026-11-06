@@ -1454,3 +1454,18 @@
   - 영향: 새로 저장하는 기록의 `rate_vnd_per_unit`만 바뀐다. 요금 계산은 `rate_amount_per_unit`·`rate_to_krw`가 있으면 그것을 쓰므로 새 기록의 화면 금액은 그대로다. 이미 저장한 기록은 다시 계산하지 않는다(D-014).
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 105개(104 → 105, 새 1개 "Task 89": VND 단가 그대로, USD 단가 환산, 잘못된 단가 빈 값, 저장 API에서 앱 환율 0.0055·서버 환율 0.005·설정 환율 0.0056일 때 VND 단가 4400·USD 단가가 기록 환율로만 환산되는지). 옛 계산으로 돌리면 이 테스트가 `'5000' !== '4400'`으로 실패하는 것을 확인했다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 운영에서 실제 전기 저장은 하지 않았다. 운영 DB에 이미 섞인 값으로 저장된 기록이 있는지는 조회하지 않았다(재계산하지 않으므로 고치지 않는다).
+
+### Task 90: 화면 저장 경로를 하나의 client module로 모으기 (2026-11-06)
+
+- 배경: 아키텍처 계획 4번. 입력 시트(`components/forms/use-spending-form.ts`), 알림 바로 등록(`components/calendar/use-bank-notification-quick-register.ts`), 거래 수정·삭제(`components/transactions/use-transaction-edit.ts`)가 거래 API 호출, 오류 응답 해석, 이미 처리된 알림(409 `BANK_NOTIFICATION_NOT_PENDING`) 처리, 저장 후 캐시 반영을 각자 반복한다. 오프라인 보관함으로 보낼지 정하는 판단(`responseReceived`)이 입력 시트 안에 숨어 있고, 이 흐름에는 hook을 실행하는 동작 테스트가 일부(바로 등록·수정 캐시)만 있다.
+- 범위: 새 client module(`lib/client/transaction-save-gateway.ts`), 위 hook 3개, `scripts/domain-smoke-test.cjs`. 서버 API·DB·의존성은 바꾸지 않는다.
+- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. 세 흐름을 hook 실행 동작 테스트로 확인한다(성공·409·네트워크 실패→보관함·서버 오류). 동작이 바뀌는 항목은 사용자 결정을 받아 기록한다.
+- 사용자 결정(2026-11-06, 권장안 채택):
+  1. 저장·수정 요청이 2xx인데 응답 본문을 읽지 못하면 세 화면 모두 저장된 것으로 본다. 이전에는 입력 시트·수정 시트가 실패로 표시했고, 입력 시트는 다시 누르면 새 ID로 같은 거래가 한 번 더 저장될 수 있었다(알림 바로 등록은 이미 성공 처리).
+  2. 응답을 받지 못했거나 오류 응답 본문을 읽지 못하면 한국어 기본 문구("저장에 실패했습니다." / "수정에 실패했습니다." / "삭제에 실패했습니다.")를 보여준다. 이전에는 알림으로 연 입력 시트·수정·삭제에서 브라우저 영어 오류("Load failed", "Unexpected token …")가 그대로 나왔다. 서버가 보낸 오류 문구는 이전처럼 그대로 보여준다.
+- 결과(앱 변경은 `fix:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
+  - 새 `lib/client/transaction-save-gateway.ts`: `saveNewTransaction(draft)`, `saveTransactionEdit(transaction, edit)`, `deleteTransaction(transaction)`. API 호출, 응답 해석, 409 판별, 캐시 반영을 맡고 결과를 `ok` / `notificationUnavailable` / `rejected` / `noResponse` 네 종류로 돌려준다.
+  - 입력 시트: `responseReceived` 변수를 없앴다. 결과가 `noResponse`이거나 저장 직전 환율을 받지 못했을 때만 오프라인 보관함으로 보낸다(같은 `clientTransactionId`라 서버가 이미 저장했어도 동기화에서 중복되지 않는다). 알림 모드에서는 이전처럼 보관함에 넣지 않는다.
+  - 알림 바로 등록·수정·삭제 hook에서 fetch·응답 파싱·캐시 복사 코드가 빠졌다. 화면 문구와 목록 처리 흐름은 위 결정 외에는 그대로다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 106개(105 → 106, 새 1개 "Task 90": 입력 시트 성공·2xx 본문 없음·응답 없음→보관함·환율 없음→보관함·보관함 불가 문구·서버 오류 2가지·알림 409·알림 응답 없음, 바로 등록 2xx 본문 없음, 수정 실패 3가지·2xx 본문 없음·월 변경 캐시 비우기, 삭제 4가지, 세 hook에 fetch·캐시 복사본이 없는지). 기존 바로 등록·수정 harness는 gateway를 같은 가짜 fetch·캐시로 불러오게 바꿨다. 세 hook을 이전 코드로 돌리고 같은 가짜 fetch·캐시를 주면 이 테스트가 "2xx 본문 없음" 단계에서 실패하는 것을 확인했다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 운영에서 실제 저장·수정·삭제·오프라인 보관은 하지 않았다. iPhone Safari·설치형 PWA 실기기 미검증.
