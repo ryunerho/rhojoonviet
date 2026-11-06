@@ -2,11 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
-import { invalidateMonthlyTransactionsCache, applyTransactionToCache } from "@/lib/client/transaction-cache";
+import { saveNewTransaction, TRANSACTION_SAVE_FAILED_MESSAGE } from "@/lib/client/transaction-save-gateway";
 import { usePwa } from "@/components/pwa/pwa-provider";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { formatCurrencyToKrwRate } from "@/lib/fx/exchange-rate-display";
-import { BANK_NOTIFICATION_NOT_PENDING } from "@/lib/bank-notification/pending";
 import { sanitizeCurrencyAmount, type CurrencyCode } from "@/lib/fx/currency";
 import {
   convertCurrencyToKrw,
@@ -178,6 +177,20 @@ export function useSpendingForm({
       await onQueued?.(savedDate);
     }
 
+    // 서버 응답을 받지 못했다(저장 여부를 알 수 없다). 보관함을 쓸 수 있으면 보관하고, 아니면 이유를 보여준다.
+    // 보관함은 같은 clientTransactionId로 다시 보내므로 서버가 이미 저장했어도 중복되지 않는다.
+    async function queueAfterNoResponse(message: string) {
+      if (!offlineDraft || !outboxSupported) {
+        setSaveState({ type: "error", message });
+        return;
+      }
+      try {
+        await saveToOutbox();
+      } catch (queueError) {
+        setSaveState({ type: "error", message: queueError instanceof Error ? queueError.message : "오프라인 저장에 실패했습니다." });
+      }
+    }
+
     if (bankNotificationMode && (!isOnline || !navigator.onLine)) {
       submitLockedRef.current = false;
       setSaveState({ type: "error", message: "알림 등록은 인터넷에 연결된 상태에서 할 수 있습니다." });
@@ -197,12 +210,14 @@ export function useSpendingForm({
       return;
     }
     setSaving(true);
-    let responseReceived = false;
     try {
       // 저장 직전 환율: 조회 중이면 그 결과, 마지막 조회가 60초를 넘었으면 새로 받은 환율 (D-023).
       const rates = await ratesForSaving();
-      // 환율 응답을 받지 못했다. 아래 catch가 거래 저장 응답이 없을 때와 같이 오프라인 보관함으로 보낸다.
-      if (!rates) throw new Error("최신 환율을 받지 못했습니다. 잠시 후 다시 저장해 주세요.");
+      if (!rates) {
+        // 환율 응답을 받지 못했다. 거래 저장 응답이 없을 때와 같이 오프라인 보관함으로 보낸다.
+        await queueAfterNoResponse("최신 환율을 받지 못했습니다. 잠시 후 다시 저장해 주세요.");
+        return;
+      }
       const saveInputToKrw = rates.ratesToKrw[selectedCurrency];
       const saveVndToKrw = rates.ratesToKrw.VND;
       if (!saveInputToKrw || !saveVndToKrw) {
@@ -230,55 +245,29 @@ export function useSpendingForm({
         memo: memo.trim() || null,
         ...(bankNotificationId ? { bankNotificationId } : {}),
       };
-      const response = await fetch("/api/transactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(draft),
-      });
-      responseReceived = true;
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({})) as { code?: string; error?: string };
-        if (bankNotificationMode && payload.code === BANK_NOTIFICATION_NOT_PENDING) {
-          setSaveState({ type: "idle", message: "" });
-          await onBankNotificationUnavailable?.(payload.error ?? "이미 처리된 알림입니다.");
-          return;
-        }
-        throw new Error(payload.error ?? "저장에 실패했습니다.");
-      }
-      const payload = await response.json() as { transaction?: { id?: string } };
-      const createdId = payload.transaction?.id ?? clientTransactionId;
+      // API 호출·응답 해석·캐시 반영은 화면 저장 경로 module이 한다 (Task 90).
+      const result = await saveNewTransaction(draft);
 
-      if (createdId) {
-        applyTransactionToCache({
-          id: createdId,
-          spentDate,
-          category,
-          amountVnd: draft.amountVnd,
-          amountKrw: draft.amountKrw,
-          inputCurrency: draft.inputCurrency,
-          inputAmount: draft.inputAmount,
-          inputToKrw: draft.inputToKrw,
-          vndToKrw: draft.vndToKrw,
-          memo: draft.memo ?? null,
-        });
-      } else {
-        invalidateMonthlyTransactionsCache();
+      if (result.kind === "noResponse") {
+        await queueAfterNoResponse(result.message);
+        return;
       }
+      if (result.kind === "notificationUnavailable" && bankNotificationMode) {
+        setSaveState({ type: "idle", message: "" });
+        await onBankNotificationUnavailable?.(result.message);
+        return;
+      }
+      if (result.kind !== "ok") {
+        setSaveState({ type: "error", message: result.message });
+        return;
+      }
+
       if (showSavedPopupOnSuccess) setShowSavedPopup(true);
       setSaveState({ type: "idle", message: "" });
       clearDraft();
       await onSaved?.(savedDate);
     } catch (error) {
-      if (!responseReceived && offlineDraft && outboxSupported) {
-        try {
-          await saveToOutbox();
-          return;
-        } catch (queueError) {
-          setSaveState({ type: "error", message: queueError instanceof Error ? queueError.message : "오프라인 저장에 실패했습니다." });
-          return;
-        }
-      }
-      setSaveState({ type: "error", message: error instanceof Error ? error.message : "저장에 실패했습니다." });
+      setSaveState({ type: "error", message: error instanceof Error ? error.message : TRANSACTION_SAVE_FAILED_MESSAGE });
     } finally {
       setSaving(false);
       submitLockedRef.current = false;

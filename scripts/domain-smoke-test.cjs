@@ -2516,15 +2516,37 @@ test("Task 86: transaction save, edit and offline-sync APIs use the transaction 
   assert.equal(tooSmall.calls.length, 1, "only the existing-row lookup, no insert");
 });
 
+// 화면 저장 경로 module(Task 90)을 테스트 context 안에서 불러온다. fetch·캐시를 hook harness와 같은 가짜로 쓴다.
+function loadSaveGatewayModule({ fetch, cache }) {
+  const context = vm.createContext({
+    exports: {},
+    fetch,
+    require: (request) => {
+      if (request.includes("transaction-cache")) {
+        return { applyTransactionToCache: (row) => cache.applied.push(row), invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; } };
+      }
+      return requireProject(request.slice(2));
+    },
+  });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "lib/client/transaction-save-gateway.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "transaction-save-gateway.ts",
+  }).outputText, context);
+  return context.exports;
+}
+
 function createTransactionEditHarness({ fetchResponse }) {
   const hooks = [];
   let index = 0;
   const cache = { applied: [], invalidated: 0 };
   const requests = [];
+  const gateway = loadSaveGatewayModule({
+    cache,
+    fetch: async (url, init) => { requests.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : undefined }); return fetchResponse(requests.length); },
+  });
   const context = vm.createContext({
     exports: {},
-    fetch: async (url, init) => { requests.push({ url, body: JSON.parse(init.body) }); return fetchResponse(); },
     require: (request) => {
+      if (request.includes("transaction-save-gateway")) return gateway;
       if (request === "react") {
         return {
           useState: (initial) => {
@@ -2543,9 +2565,11 @@ function createTransactionEditHarness({ fetchResponse }) {
   vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/transactions/use-transaction-edit.ts"), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-transaction-edit.ts",
   }).outputText, context);
-  const options = { onMessage: () => {}, onSaved: () => {}, onDeleted: () => {} };
+  const messages = [];
+  const options = { onMessage: (message) => messages.push(message), onSaved: () => messages.push("saved"), onDeleted: () => messages.push("deleted") };
   return {
     cache,
+    messages,
     requests,
     render: () => { index = 0; return context.exports.useTransactionEdit(options); },
   };
@@ -2591,6 +2615,210 @@ test("Task 87: client saves, quick register and edits use the transaction record
   assert.doesNotMatch(sheet, /isUsableRate|calculateTransactionAmounts/);
   assert.match(sheet, /resolveStoredInputToKrw\(transaction\)/);
   assert.match(sheet, /buildTransactionRecordAmounts\(\{/);
+});
+
+function createSpendingFormHarness({ fetchResponse, online = true, outboxSupported = true, bankNotificationId, savingRates }) {
+  const hooks = [];
+  let index = 0;
+  const pendingEffects = [];
+  const sameDeps = (left, right) => left && right && left.length === right.length && left.every((value, offset) => value === right[offset]);
+  const requests = [];
+  const cache = { applied: [], invalidated: 0 };
+  const queued = [];
+  const events = [];
+  const settings = {
+    selectedCurrency: "VND", ratesToKrw: { VND: "0.0056", USD: "1400" }, rateStatus: "정상", loadingSettings: false, refreshingRates: false,
+    refreshRatesOnOpen: () => {},
+    ratesForSaving: async () => (savingRates === undefined ? { ratesToKrw: settings.ratesToKrw, status: "정상", stale: false } : savingRates),
+  };
+  const pwa = { isOnline: online, outboxSupported, queueTransaction: async (draft) => { queued.push(draft); } };
+  const gateway = loadSaveGatewayModule({
+    cache,
+    fetch: async (url, init) => { requests.push({ url, body: JSON.parse(init.body) }); return fetchResponse(requests.length); },
+  });
+  const react = {
+    useState: (initial) => {
+      const slot = index++;
+      if (!(slot in hooks)) hooks[slot] = typeof initial === "function" ? initial() : initial;
+      return [hooks[slot], (value) => { hooks[slot] = typeof value === "function" ? value(hooks[slot]) : value; }];
+    },
+    useRef: (initial) => { const slot = index++; if (!(slot in hooks)) hooks[slot] = { current: initial }; return hooks[slot]; },
+    useMemo: (callback) => { index++; return callback(); },
+    useEffect: (callback, deps) => {
+      const slot = index++;
+      if (deps === undefined || !sameDeps(hooks[slot]?.deps, deps)) {
+        hooks[slot] = { deps };
+        pendingEffects.push(callback);
+      }
+    },
+  };
+  const context = vm.createContext({
+    exports: {}, crypto: { randomUUID: () => "22222222-2222-4222-8222-222222222222" },
+    navigator: { onLine: online },
+    require: (request) => {
+      if (request.includes("transaction-save-gateway")) return gateway;
+      if (request === "react") return react;
+      if (request.includes("pwa-provider")) return { usePwa: () => pwa };
+      if (request.includes("app-settings-provider")) return { useAppSettings: () => settings };
+      return requireProject(request.slice(2));
+    },
+  });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/forms/use-spending-form.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-spending-form.ts",
+  }).outputText, context);
+  const options = {
+    initialSpentDate: "2026-11-06",
+    ...(bankNotificationId ? { bankNotificationId, fixedInputCurrency: "VND" } : {}),
+    onSaved: (date) => events.push(["saved", date]),
+    onQueued: (date) => events.push(["queued", date]),
+    onBankNotificationUnavailable: (message) => events.push(["unavailable", message]),
+  };
+  const render = () => {
+    index = 0;
+    const value = context.exports.useSpendingForm(options);
+    pendingEffects.splice(0).forEach((effect) => effect());
+    return value;
+  };
+  const submit = async (amount) => {
+    let form = render();
+    form.handleInputChange(amount);
+    form = render();
+    await form.handleSubmit({ preventDefault() {} });
+    return render();
+  };
+  return { cache, events, queued, requests, submit };
+}
+
+const NETWORK_FAILURE = Symbol("network failure");
+const respondWith = (response) => () => { if (response === NETWORK_FAILURE) throw new TypeError("Load failed"); return response; };
+const jsonResponse = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+const htmlResponse = (status) => ({ ok: status >= 200 && status < 300, status, json: async () => { throw new SyntaxError("Unexpected token '<'"); } });
+
+test("Task 90: the sheet, quick register and edit save through one gateway (success, 409, no response, server error)", async () => {
+  const UUID = "22222222-2222-4222-8222-222222222222";
+
+  // 입력 시트 — 성공: 서버 id로 캐시에 반영하고 입력값을 비운다.
+  let harness = createSpendingFormHarness({ fetchResponse: respondWith(jsonResponse(201, { transaction: { id: "t-1" } })) });
+  let form = await harness.submit("22000");
+  assert.equal(harness.requests.length, 1);
+  assert.equal(harness.requests[0].url, "/api/transactions");
+  assert.equal(harness.requests[0].body.clientTransactionId, UUID);
+  assert.equal(harness.requests[0].body.amountKrw, "123");
+  assert.equal(harness.cache.applied.length, 1);
+  assert.equal(harness.cache.applied[0].id, "t-1");
+  assert.equal(harness.cache.applied[0].inputToKrw, "0.0056");
+  assert.deepEqual(harness.events, [["saved", "2026-11-06"]]);
+  assert.equal(form.showSavedPopup, true);
+  assert.equal(form.formattedInput, "", "the amount is cleared");
+
+  // 성공(2xx)인데 본문을 읽지 못함 → 저장된 것으로 본다(사용자 결정). 앱이 만든 id로 캐시에 넣어, 다시 눌러 중복 저장하지 않게 한다.
+  harness = createSpendingFormHarness({ fetchResponse: respondWith(htmlResponse(201)) });
+  form = await harness.submit("22000");
+  assert.equal(harness.cache.applied[0].id, UUID);
+  assert.deepEqual(harness.events, [["saved", "2026-11-06"]]);
+  assert.equal(form.saveState.type, "idle");
+
+  // 응답 없음 → 같은 clientTransactionId로 오프라인 보관함(서버가 이미 저장했어도 동기화에서 중복되지 않는다).
+  harness = createSpendingFormHarness({ fetchResponse: respondWith(NETWORK_FAILURE) });
+  form = await harness.submit("22000");
+  assert.equal(harness.queued.length, 1);
+  assert.equal(harness.queued[0].clientTransactionId, harness.requests[0].body.clientTransactionId);
+  assert.equal(harness.queued[0].inputAmount, "22000");
+  assert.deepEqual(harness.events, [["queued", "2026-11-06"]]);
+  assert.equal(form.saveState.type, "success");
+  assert.equal(harness.cache.applied.length, 0);
+
+  // 저장 직전 환율을 받지 못함 → 저장 요청 없이 보관함.
+  harness = createSpendingFormHarness({ savingRates: null, fetchResponse: respondWith(jsonResponse(201, {})) });
+  await harness.submit("22000");
+  assert.equal(harness.requests.length, 0);
+  assert.equal(harness.queued.length, 1);
+
+  // 응답 없음인데 보관함을 못 씀 → 한국어 문구(사용자 결정, 이전에는 브라우저 영어 오류).
+  harness = createSpendingFormHarness({ outboxSupported: false, fetchResponse: respondWith(NETWORK_FAILURE) });
+  form = await harness.submit("22000");
+  assert.deepEqual({ ...form.saveState }, { type: "error", message: "저장에 실패했습니다." });
+
+  // 서버 오류: 서버 문구를 보여주고 보관함에 넣지 않는다. 본문이 JSON이 아니면 기본 문구.
+  for (const [response, message] of [
+    [jsonResponse(503, { error: "환율 정보를 확인해 주세요." }), "환율 정보를 확인해 주세요."],
+    [htmlResponse(502), "저장에 실패했습니다."],
+  ]) {
+    harness = createSpendingFormHarness({ fetchResponse: respondWith(response) });
+    form = await harness.submit("22000");
+    assert.deepEqual({ ...form.saveState }, { type: "error", message });
+    assert.equal(harness.queued.length, 0, "a server answer is never queued");
+    assert.equal(harness.cache.applied.length + harness.cache.invalidated, 0);
+    assert.deepEqual(harness.events, []);
+  }
+
+  // 알림으로 연 입력 시트: 409 → 알림 처리 경로, 응답 없음 → 보관함 없이 한국어 문구.
+  const BANK = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  harness = createSpendingFormHarness({ bankNotificationId: BANK, fetchResponse: respondWith(jsonResponse(409, { code: "BANK_NOTIFICATION_NOT_PENDING", error: "이미 등록했거나 무시한 알림입니다." })) });
+  form = await harness.submit("22000");
+  assert.equal(harness.requests[0].body.bankNotificationId, BANK);
+  assert.deepEqual(harness.events, [["unavailable", "이미 등록했거나 무시한 알림입니다."]]);
+  assert.equal(form.saveState.type, "idle");
+  harness = createSpendingFormHarness({ bankNotificationId: BANK, fetchResponse: respondWith(NETWORK_FAILURE) });
+  form = await harness.submit("22000");
+  assert.equal(harness.queued.length, 0, "notification saves are never queued");
+  assert.deepEqual({ ...form.saveState }, { type: "error", message: "저장에 실패했습니다." });
+
+  // 알림 바로 등록: 2xx 본문 없음도 등록 처리(앱 id로 캐시).
+  const quick = createQuickRegisterHarness({ fetchResponse: respondWith(htmlResponse(201)) });
+  await quick.render().register(quickNotification);
+  assert.deepEqual(quick.events, [["registered", quickNotification.id, "2026-11-05"]]);
+  assert.equal(quick.cache.applied[0].id, "11111111-1111-4111-8111-111111111111");
+
+  // 수정: 실패는 한국어 문구·시트 유지, 2xx 본문 없음은 저장 처리, 월이 바뀌면 캐시를 비운다.
+  const original = { id: CLIENT_TX_ID, spentDate: "2026-11-05", category: "식비", amountVnd: "22000", amountKrw: "1210", inputCurrency: "VND", inputAmount: "22000", inputToKrw: "0.055", vndToKrw: "0.055", memo: null };
+  const edit = (spentDate = "2026-11-06") => ({ spentDate, category: "생활", inputAmount: "22000", activeCurrency: "VND", memo: " 점심 ", amountVnd: "22000", amountKrw: "1210" });
+  for (const [response, message] of [
+    [NETWORK_FAILURE, "수정에 실패했습니다."],
+    [htmlResponse(502), "수정에 실패했습니다."],
+    [jsonResponse(400, { error: "입력 통화는 수정할 수 없습니다." }), "입력 통화는 수정할 수 없습니다."],
+  ]) {
+    const editing = createTransactionEditHarness({ fetchResponse: respondWith(response) });
+    editing.render().openEdit(original);
+    await editing.render().saveEdit(edit());
+    assert.deepEqual(editing.messages.filter(Boolean), [message]);
+    assert.equal(editing.render().editingTransaction, original, "the sheet stays open");
+    assert.equal(editing.cache.applied.length + editing.cache.invalidated, 0);
+  }
+  let editing = createTransactionEditHarness({ fetchResponse: respondWith(htmlResponse(200)) });
+  editing.render().openEdit(original);
+  await editing.render().saveEdit(edit());
+  assert.equal(editing.requests[0].method, "PATCH");
+  assert.equal(editing.requests[0].url, `/api/transactions/${CLIENT_TX_ID}`);
+  assert.equal(editing.requests[0].body.memo, "점심");
+  assert.deepEqual(editing.messages.filter(Boolean), ["saved"]);
+  assert.equal(editing.cache.applied[0].id, CLIENT_TX_ID);
+  assert.equal(editing.render().editingTransaction, null);
+  editing = createTransactionEditHarness({ fetchResponse: respondWith(jsonResponse(200, { transaction: { id: CLIENT_TX_ID } })) });
+  editing.render().openEdit(original);
+  await editing.render().saveEdit(edit("2026-12-01"));
+  assert.deepEqual([editing.cache.applied.length, editing.cache.invalidated], [0, 1], "a month change clears the cache");
+
+  // 삭제: 성공은 캐시 비우기, 실패는 서버 문구 또는 한국어 문구.
+  for (const [response, expected, invalidated] of [
+    [jsonResponse(200, { ok: true }), "deleted", 1],
+    [jsonResponse(404, { error: "거래를 찾을 수 없습니다." }), "거래를 찾을 수 없습니다.", 0],
+    [NETWORK_FAILURE, "삭제에 실패했습니다.", 0],
+    [htmlResponse(500), "삭제에 실패했습니다.", 0],
+  ]) {
+    editing = createTransactionEditHarness({ fetchResponse: respondWith(response) });
+    editing.render().openEdit(original);
+    await editing.render().deleteEdit();
+    assert.equal(editing.requests[0].method, "DELETE");
+    assert.deepEqual(editing.messages.filter(Boolean), [expected]);
+    assert.equal(editing.cache.invalidated, invalidated);
+  }
+
+  // 세 화면에는 API 호출·응답 해석·캐시 반영 복사본이 없다.
+  for (const file of ["components/forms/use-spending-form.ts", "components/calendar/use-bank-notification-quick-register.ts", "components/transactions/use-transaction-edit.ts"]) {
+    const source = fs.readFileSync(path.join(rootDir, file), "utf8");
+    assert.doesNotMatch(source, /\bfetch\(|transaction-cache|BANK_NOTIFICATION_NOT_PENDING|response\.json/, file);
+  }
 });
 
 function createElectricStoreClient({ rows = [], rowsError = null, settingsRow = null, settingsError = null, currentRow = null } = {}) {
@@ -3783,6 +4011,10 @@ function createQuickRegisterHarness({ fetchResponse, online = true }) {
   const requests = [];
   const cache = { applied: [], invalidated: 0 };
   const events = [];
+  const gateway = loadSaveGatewayModule({
+    cache,
+    fetch: async (url, init) => { requests.push({ url, body: JSON.parse(init.body) }); return fetchResponse(requests.length); },
+  });
   const react = {
     useState: (initial) => {
       const slot = index++;
@@ -3806,8 +4038,8 @@ function createQuickRegisterHarness({ fetchResponse, online = true }) {
   const context = vm.createContext({
     exports: {}, crypto: { randomUUID: () => "11111111-1111-4111-8111-111111111111" },
     navigator: { onLine: online },
-    fetch: async (url, init) => { requests.push({ url, body: JSON.parse(init.body) }); return fetchResponse(requests.length); },
     require: (request) => {
+      if (request.includes("transaction-save-gateway")) return gateway;
       if (request === "react") return react;
       if (request.includes("pwa-provider")) return { usePwa: () => ({ isOnline: online }) };
       if (request.includes("app-settings-provider")) return { useAppSettings: () => settings };

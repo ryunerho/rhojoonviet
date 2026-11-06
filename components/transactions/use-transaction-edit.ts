@@ -7,9 +7,13 @@ import type {
   EditTransactionState,
   SavedTransactionEdit,
 } from "@/components/transactions/transaction-edit-types";
-import { applyTransactionToCache, invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
+import {
+  deleteTransaction,
+  saveTransactionEdit,
+  TRANSACTION_DELETE_FAILED_MESSAGE,
+  TRANSACTION_EDIT_FAILED_MESSAGE,
+} from "@/lib/client/transaction-save-gateway";
 import { sanitizeCurrencyAmount } from "@/lib/fx/currency";
-import { resolveStoredInputToKrw } from "@/lib/transactions/transaction-record";
 import type { CalendarTransaction } from "@/types/calendar";
 
 type UseTransactionEditOptions = {
@@ -62,50 +66,20 @@ export function useTransactionEdit({
     setSaving(true);
 
     try {
-      const response = await fetch(`/api/transactions/${transaction.id}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          spentDate: next.spentDate,
-          category: next.category,
-          amountVnd,
-          amountKrw,
-          inputCurrency: next.activeCurrency,
-          inputAmount,
-          memo: next.memo.trim() || null,
-        }),
+      // API 호출·응답 해석·캐시 반영은 화면 저장 경로 module이 한다 (Task 90).
+      const result = await saveTransactionEdit(transaction, {
+        spentDate: next.spentDate,
+        category: next.category,
+        amountVnd,
+        amountKrw,
+        inputCurrency: activeCurrency,
+        inputAmount,
+        memo: next.memo.trim() || null,
       });
 
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error ?? "수정에 실패했습니다.");
-      }
-
-      const payload = (await response.json()) as { transaction?: { id?: string } };
-
-      if (next.spentDate.slice(0, 7) !== transaction.spentDate.slice(0, 7)) {
-        // 월이 바뀌면 이전 월 캐시에서 지워야 하므로 통째로 무효화한다.
-        invalidateMonthlyTransactionsCache();
-      } else {
-        applyTransactionToCache({
-          id: payload.transaction?.id ?? transaction.id,
-          spentDate: next.spentDate,
-          category: next.category,
-          amountVnd,
-          amountKrw,
-          inputCurrency: activeCurrency,
-          inputAmount,
-          // 수정 API가 저장하는 값과 같다(옛 VND·KRW 거래는 대체값). 다시 불러오기 전에도 캐시와 DB가 맞는다.
-          inputToKrw: resolveStoredInputToKrw({
-            inputCurrency: transaction.inputCurrency,
-            inputToKrw: transaction.inputToKrw,
-            vndToKrw: transaction.vndToKrw,
-          }),
-          vndToKrw: transaction.vndToKrw,
-          memo: next.memo.trim() || null,
-        });
+      if (result.kind !== "ok") {
+        onMessage(result.message);
+        return;
       }
 
       setEditingTransaction(null);
@@ -117,7 +91,7 @@ export function useTransactionEdit({
         inputAmount,
       });
     } catch (error) {
-      onMessage(error instanceof Error ? error.message : "수정에 실패했습니다.");
+      onMessage(error instanceof Error ? error.message : TRANSACTION_EDIT_FAILED_MESSAGE);
     } finally {
       setSaving(false);
     }
@@ -134,20 +108,17 @@ export function useTransactionEdit({
     onMessage("");
 
     try {
-      const response = await fetch(`/api/transactions/${transaction.id}`, {
-        method: "DELETE",
-      });
+      const result = await deleteTransaction(transaction);
 
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error ?? "삭제에 실패했습니다.");
+      if (result.kind !== "ok") {
+        onMessage(result.message);
+        return;
       }
 
-      invalidateMonthlyTransactionsCache();
       setEditingTransaction(null);
       await onDeleted({ transaction });
     } catch (error) {
-      onMessage(error instanceof Error ? error.message : "삭제에 실패했습니다.");
+      onMessage(error instanceof Error ? error.message : TRANSACTION_DELETE_FAILED_MESSAGE);
     } finally {
       setDeleting(false);
     }
