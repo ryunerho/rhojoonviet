@@ -1,10 +1,15 @@
 import type { CurrencyCode } from "@/lib/fx/currency";
-import { getTransactionDisplayAmount, sumDisplayCurrencyAmounts } from "@/lib/transactions/display-amount";
+import {
+  compareDisplayAmounts,
+  formatDisplayAmountScaled,
+  getTransactionDisplayAmount,
+  parseDisplayAmountScaled,
+  sumDisplayCurrencyAmounts,
+} from "@/lib/transactions/display-amount";
 import type { CalendarTransaction } from "@/types/calendar";
 import type { CategorySummary } from "@/types/analytics";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
-const AMOUNT_SCALE = BigInt(10000);
 
 export const CATEGORY_COLORS: Record<SpendingCategory, string> = {
   식비: "#f85f5a",
@@ -37,7 +42,7 @@ export function summarizeByCategory(
   for (const transaction of transactions) {
     const current = totals.get(transaction.category) ?? { amount: BigInt(0), count: 0 };
     totals.set(transaction.category, {
-      amount: current.amount + parseAmountScaled(getTransactionAmount(transaction, currency, ratesToKrw)),
+      amount: current.amount + parseDisplayAmountScaled(getTransactionAmount(transaction, currency, ratesToKrw)),
       count: current.count + 1,
     });
   }
@@ -49,14 +54,14 @@ export function summarizeByCategory(
 
     return {
       category,
-      amount: formatAmountScaled(total.amount),
+      amount: formatDisplayAmountScaled(total.amount),
       count: total.count,
       percent: grandTotal > BigInt(0) ? Number((total.amount * BigInt(10000)) / grandTotal) / 100 : 0,
       color: CATEGORY_COLORS[category],
     };
   })
-    .filter((summary) => parseAmountScaled(summary.amount) > BigInt(0))
-    .sort((left, right) => compareIntegerStrings(right.amount, left.amount));
+    .filter((summary) => parseDisplayAmountScaled(summary.amount) > BigInt(0))
+    .sort((left, right) => compareDisplayAmounts(right.amount, left.amount));
 }
 
 export function sumCurrencyAmounts(values: string[]) {
@@ -71,35 +76,4 @@ export function filterTransactionsByCategory(transactions: CalendarTransaction[]
   return transactions
     .filter((transaction) => transaction.category === category)
     .sort((left, right) => left.spentDate.localeCompare(right.spentDate));
-}
-
-function parseAmountScaled(value: string) {
-  if (!/^\d+(\.\d{1,4})?$/.test(value)) return BigInt(0);
-  const [integer, fraction = ""] = value.split(".");
-  return BigInt(integer) * AMOUNT_SCALE + BigInt(fraction.padEnd(4, "0") || "0");
-}
-
-function formatAmountScaled(value: bigint) {
-  const whole = value / AMOUNT_SCALE;
-  const fraction = (value % AMOUNT_SCALE).toString().padStart(4, "0").replace(/0+$/, "");
-  return fraction ? `${whole}.${fraction}` : whole.toString();
-}
-
-function parseAmountScaledFromFormatted(value: string) {
-  return parseAmountScaled(value);
-}
-
-function compareIntegerStrings(left: string, right: string) {
-  const leftAmount = parseAmountScaledFromFormatted(left);
-  const rightAmount = parseAmountScaledFromFormatted(right);
-
-  if (leftAmount > rightAmount) {
-    return 1;
-  }
-
-  if (leftAmount < rightAmount) {
-    return -1;
-  }
-
-  return 0;
 }

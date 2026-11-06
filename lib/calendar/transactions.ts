@@ -1,6 +1,10 @@
 import { getCurrencyFractionDigits, type CurrencyCode } from "@/lib/fx/currency";
 import { formatIntegerString } from "@/lib/fx/money";
-import { getTransactionDisplayAmount, sumDisplayCurrencyAmounts } from "@/lib/transactions/display-amount";
+import {
+  getTransactionDisplayAmount,
+  parseDisplayAmountScaled,
+  sumDisplayCurrencyAmounts,
+} from "@/lib/transactions/display-amount";
 import type { CalendarTransaction } from "@/types/calendar";
 import type { SpendingCategory } from "@/types/transactions";
 
@@ -10,7 +14,6 @@ export const DAILY_COLOR_EXCLUDED_CATEGORIES: ReadonlySet<SpendingCategory> = ne
 ]);
 
 export type DailyAmountTone = "neutral" | "low" | "normal" | "high";
-const AMOUNT_SCALE = BigInt(10000);
 
 export function groupTransactionsByDate(transactions: CalendarTransaction[]) {
   return transactions.reduce<Record<string, CalendarTransaction[]>>((acc, transaction) => {
@@ -48,7 +51,7 @@ export function buildDailyColorAverageBasis(
   ));
 
   return {
-    total: sumAmountStrings(dailyTotals),
+    total: sumDisplayCurrencyAmounts(dailyTotals),
     dateCount: eligibleDailyTransactions.length,
   };
 }
@@ -62,8 +65,8 @@ export function getDailyAmountTone(
     return "neutral";
   }
 
-  const daily = parseAmountScaled(dailyTotal);
-  const total = parseAmountScaled(colorBasisTotal);
+  const daily = parseDisplayAmountScaled(dailyTotal);
+  const total = parseDisplayAmountScaled(colorBasisTotal);
   const count = BigInt(spendingDateCount);
   const indexedDaily = daily * count * BigInt(100);
 
@@ -116,13 +119,9 @@ export function sumColorBasisAmounts(
   currency: CurrencyCode,
   ratesToKrw: Record<string, string> = {},
 ) {
-  const totalScaled = transactions.reduce((total, transaction) => {
-    const value = getColorBasisAmount(transaction, currency, ratesToKrw);
-    return total + parseAmountScaled(value);
-  }, BigInt(0));
-  const whole = totalScaled / AMOUNT_SCALE;
-  const fraction = (totalScaled % AMOUNT_SCALE).toString().padStart(4, "0").replace(/0+$/, "");
-  return fraction ? `${whole}.${fraction}` : whole.toString();
+  return sumDisplayCurrencyAmounts(
+    transactions.map((transaction) => getColorBasisAmount(transaction, currency, ratesToKrw)),
+  );
 }
 
 function getColorBasisAmount(
@@ -133,21 +132,8 @@ function getColorBasisAmount(
   return getTransactionDisplayAmount(transaction, currency, ratesToKrw);
 }
 
-function parseAmountScaled(value: string) {
-  if (!/^\d+(\.\d{1,4})?$/.test(value)) return BigInt(0);
-  const [integer, fraction = ""] = value.split(".");
-  return BigInt(integer) * AMOUNT_SCALE + BigInt(fraction.padEnd(4, "0") || "0");
-}
-
 function normalizeIntegerString(value: string) {
   return /^\d+$/.test(value) ? value : "0";
-}
-
-function sumAmountStrings(amounts: string[]) {
-  const total = amounts.reduce((sum, amount) => sum + parseAmountScaled(amount), BigInt(0));
-  const whole = total / AMOUNT_SCALE;
-  const fraction = (total % AMOUNT_SCALE).toString().padStart(4, "0").replace(/0+$/, "");
-  return fraction ? `${whole}.${fraction}` : whole.toString();
 }
 
 function formatCompactAmount(value: bigint, divisor: bigint) {

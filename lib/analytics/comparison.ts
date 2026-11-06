@@ -1,6 +1,9 @@
 import { formatCurrencyAmount, getCurrencyFractionDigits, type CurrencyCode } from "@/lib/fx/currency";
-
-const AMOUNT_SCALE = BigInt(10000);
+import {
+  DISPLAY_AMOUNT_SCALE,
+  formatDisplayAmountScaled,
+  parseDisplayAmountScaled,
+} from "@/lib/transactions/display-amount";
 
 /**
  * 일평균을 낼 날 수. 이번 달은 아직 끝나지 않았으므로 오늘 날짜(일)까지,
@@ -20,14 +23,12 @@ export function getDailyAverage(total: string, days: number, currency: CurrencyC
   if (!Number.isInteger(days) || days <= 0) return null;
 
   const digits = Math.min(getCurrencyFractionDigits(currency), 4);
-  const unit = AMOUNT_SCALE / BigInt(10) ** BigInt(digits);
+  const unit = DISPLAY_AMOUNT_SCALE / BigInt(10) ** BigInt(digits);
   const divisor = BigInt(days) * unit;
-  const rounded = (parseAmountScaled(total) * BigInt(2) + divisor) / (divisor * BigInt(2));
-  const scaled = rounded * unit;
-  const whole = scaled / AMOUNT_SCALE;
-  const fraction = (scaled % AMOUNT_SCALE).toString().padStart(4, "0").slice(0, digits).replace(/0+$/, "");
+  // 반올림한 값은 unit의 배수라 통화 자릿수보다 긴 소수가 생기지 않는다.
+  const rounded = (parseDisplayAmountScaled(total) * BigInt(2) + divisor) / (divisor * BigInt(2));
 
-  return fraction ? `${whole}.${fraction}` : whole.toString();
+  return formatDisplayAmountScaled(rounded * unit);
 }
 
 type CurrencyAmount = { amount: string; currency: CurrencyCode };
@@ -42,10 +43,4 @@ export function formatAnalyticsAverageLine(primary: CurrencyAmount | null, secon
     .filter((item): item is CurrencyAmount => Boolean(item))
     .map(({ amount, currency }) => formatCurrencyAmount(amount, currency))
     .join(" / ");
-}
-
-function parseAmountScaled(value: string) {
-  if (!/^\d+(\.\d{1,4})?$/.test(value)) return BigInt(0);
-  const [integer, fraction = ""] = value.split(".");
-  return BigInt(integer) * AMOUNT_SCALE + BigInt(fraction.padEnd(4, "0") || "0");
 }

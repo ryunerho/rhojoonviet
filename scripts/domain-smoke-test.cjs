@@ -2821,6 +2821,51 @@ test("Task 90: the sheet, quick register and edit save through one gateway (succ
   }
 });
 
+test("Task 91: calendar and analytics totals use one display amount module", () => {
+  const {
+    DISPLAY_AMOUNT_SCALE, compareDisplayAmounts, formatDisplayAmountScaled, parseDisplayAmountScaled, sumDisplayCurrencyAmounts,
+  } = requireProject("lib/transactions/display-amount.ts");
+
+  assert.equal(DISPLAY_AMOUNT_SCALE, 10000n);
+  for (const [value, scaled] of [["0", 0n], ["22000", 220000000n], ["1234.5", 12345000n], ["0.0001", 1n], ["10.25", 102500n], ["12345678901234567890", 123456789012345678900000n]]) {
+    assert.equal(parseDisplayAmountScaled(value), scaled, value);
+    assert.equal(formatDisplayAmountScaled(scaled), value, `${value} round trip`);
+  }
+  // 합계에서 빠지는 값: 음수, 소수 5자리 이상, 쉼표·공백·빈 값·숫자가 아닌 값.
+  for (const value of ["-1", "1.23456", "1,000", " 1", "", "abc", "1.", ".5"]) {
+    assert.equal(parseDisplayAmountScaled(value), 0n, JSON.stringify(value));
+  }
+  assert.equal(formatDisplayAmountScaled(10000n), "1", "no trailing zeros");
+  assert.equal(formatDisplayAmountScaled(1000n), "0.1");
+  assert.equal(sumDisplayCurrencyAmounts(["0.1", "0.2"]), "0.3", "no floating point drift");
+  assert.equal(sumDisplayCurrencyAmounts(["1.5", "bad", "2"]), "3.5");
+  assert.equal(sumDisplayCurrencyAmounts([]), "0");
+  assert.deepEqual([compareDisplayAmounts("10", "9.9999"), compareDisplayAmounts("0.5", "0.50"), compareDisplayAmounts("2", "10")], [1, 0, -1]);
+
+  // 달력·분석 결과가 같은 module을 거친다: 같은 거래의 달력 합계 = 분석 합계 = 분류별 합의 합.
+  const { sumTransactions, sumColorBasisAmounts, buildDailyColorAverageBasis, groupTransactionsByDate } = requireProject("lib/calendar/transactions.ts");
+  const { summarizeByCategory, sumCurrencyAmounts } = requireProject("lib/analytics/summary.ts");
+  const { getDailyAverage } = requireProject("lib/analytics/comparison.ts");
+  const row = (id, spentDate, category, inputAmount) => ({
+    id, spentDate, category, amountVnd: "0", amountKrw: "0", inputCurrency: "USD", inputAmount, inputToKrw: "1400", vndToKrw: "0.055", memo: null,
+  });
+  const rows = [row("a", "2026-11-01", "식비", "10.25"), row("b", "2026-11-01", "생활", "0.1"), row("c", "2026-11-02", "식비", "0.2"), row("d", "2026-11-02", "주거", "500")];
+  assert.equal(sumTransactions(rows, "USD"), "510.55");
+  const summaries = summarizeByCategory(rows, "USD");
+  assert.deepEqual(summaries.map(({ category, amount }) => [category, amount]), [["주거", "500"], ["식비", "10.45"], ["생활", "0.1"]]);
+  assert.equal(sumCurrencyAmounts(summaries.map((summary) => summary.amount)), sumTransactions(rows, "USD"));
+  assert.equal(sumColorBasisAmounts(rows.slice(0, 2), "USD"), "10.35");
+  assert.deepEqual({ ...buildDailyColorAverageBasis(groupTransactionsByDate(rows), "USD") }, { total: "10.55", dateCount: 2 }, "주거 is excluded");
+  assert.equal(getDailyAverage("10.55", 2, "USD"), "5.28");
+  assert.equal(getDailyAverage("0.0003", 1, "CLF"), "0.0003", "a 4-digit currency keeps 4 digits");
+
+  // 복사본이 없다.
+  for (const file of ["lib/calendar/transactions.ts", "lib/analytics/summary.ts", "lib/analytics/comparison.ts"]) {
+    const source = fs.readFileSync(path.join(rootDir, file), "utf8");
+    assert.doesNotMatch(source, /AMOUNT_SCALE = BigInt|function parseAmountScaled|padStart\(4, "0"\)/, file);
+  }
+});
+
 function createElectricStoreClient({ rows = [], rowsError = null, settingsRow = null, settingsError = null, currentRow = null } = {}) {
   const calls = [];
   const client = {
