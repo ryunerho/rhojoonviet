@@ -1,7 +1,6 @@
 import type { PendingBankNotification } from "@/lib/bank-notification/pending";
 import type { ExchangeRateStatus } from "@/lib/fx/exchange-rate";
-import { convertCurrencyToKrw } from "@/lib/fx/money";
-import { calculateTransactionAmounts } from "@/lib/fx/transaction-amounts";
+import { buildTransactionRecordAmounts } from "@/lib/transactions/transaction-record";
 import type { SpendingCategory, TransactionDraft } from "@/types/transactions";
 
 // 분류 대기 "바로 등록" (Task 78).
@@ -35,28 +34,21 @@ export function buildQuickRegisterDraft(
 ): TransactionDraft | null {
   if (!vndToKrw) return null;
 
-  let amountKrw = "";
-  let amountVnd = "";
+  // 환산할 수 없거나 반올림해 0원이 되면 null.
+  const amounts = buildTransactionRecordAmounts({
+    inputCurrency: "VND",
+    inputAmount: notification.amountVnd,
+    inputToKrw: vndToKrw,
+    vndToKrw,
+  });
 
-  try {
-    amountKrw = convertCurrencyToKrw(notification.amountVnd, "VND", vndToKrw);
-    amountVnd = calculateTransactionAmounts(notification.amountVnd, "VND", vndToKrw, vndToKrw).amountVnd;
-  } catch {
-    return null;
-  }
-
-  if (!amountKrw || !amountVnd) return null;
+  if (!amounts) return null;
 
   return {
     ...(clientTransactionId ? { clientTransactionId } : {}),
     spentDate: notification.spentDate,
     category: notification.category,
-    amountVnd,
-    amountKrw,
-    inputCurrency: "VND",
-    inputAmount: notification.amountVnd,
-    inputToKrw: vndToKrw,
-    vndToKrw,
+    ...amounts,
     exchangeRateStatus: rateStatus,
     memo: notification.memo.trim() || null,
     bankNotificationId: notification.id,

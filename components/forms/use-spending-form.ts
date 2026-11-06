@@ -8,12 +8,12 @@ import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { formatCurrencyToKrwRate } from "@/lib/fx/exchange-rate-display";
 import { BANK_NOTIFICATION_NOT_PENDING } from "@/lib/bank-notification/pending";
 import { sanitizeCurrencyAmount, type CurrencyCode } from "@/lib/fx/currency";
-import { calculateTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import {
   convertCurrencyToKrw,
   formatCurrencyInput,
   formatIntegerAmount,
 } from "@/lib/fx/money";
+import { buildTransactionRecordAmounts } from "@/lib/transactions/transaction-record";
 import type { SpendingCategory, TransactionDraft } from "@/types/transactions";
 
 type FormErrors = Partial<Record<"amount" | "category" | "spentDate", string>>;
@@ -205,9 +205,19 @@ export function useSpendingForm({
       if (!rates) throw new Error("최신 환율을 받지 못했습니다. 잠시 후 다시 저장해 주세요.");
       const saveInputToKrw = rates.ratesToKrw[selectedCurrency];
       const saveVndToKrw = rates.ratesToKrw.VND;
-      const saveAmountKrw = saveInputToKrw ? convertToKrwOrEmpty(amountInput, selectedCurrency, saveInputToKrw) : "";
-      if (!saveInputToKrw || !saveVndToKrw || !saveAmountKrw) {
+      if (!saveInputToKrw || !saveVndToKrw) {
         setSaveState({ type: "error", message: "환율 상태를 확인해 주세요." });
+        return;
+      }
+      // 저장 금액 6필드는 거래 기록 module이 만든다. 환산할 수 없거나 반올림해 0원이면 보내지 않는다.
+      const amounts = buildTransactionRecordAmounts({
+        inputCurrency: selectedCurrency,
+        inputAmount: amountInput,
+        inputToKrw: saveInputToKrw,
+        vndToKrw: saveVndToKrw,
+      });
+      if (!amounts) {
+        setSaveState({ type: "error", message: "입력 금액을 확인해 주세요." });
         return;
       }
 
@@ -215,12 +225,7 @@ export function useSpendingForm({
         ...(clientTransactionId ? { clientTransactionId } : {}),
         spentDate,
         category,
-        amountVnd: calculateTransactionAmounts(amountInput, selectedCurrency, saveInputToKrw, saveVndToKrw).amountVnd,
-        amountKrw: saveAmountKrw,
-        inputCurrency: selectedCurrency,
-        inputAmount: amountInput,
-        inputToKrw: saveInputToKrw,
-        vndToKrw: saveVndToKrw,
+        ...amounts,
         exchangeRateStatus: rates.status,
         memo: memo.trim() || null,
         ...(bankNotificationId ? { bankNotificationId } : {}),

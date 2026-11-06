@@ -9,6 +9,7 @@ import type {
 } from "@/components/transactions/transaction-edit-types";
 import { applyTransactionToCache, invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 import { sanitizeCurrencyAmount } from "@/lib/fx/currency";
+import { resolveStoredInputToKrw } from "@/lib/transactions/transaction-record";
 import type { CalendarTransaction } from "@/types/calendar";
 
 type UseTransactionEditOptions = {
@@ -96,7 +97,12 @@ export function useTransactionEdit({
           amountKrw,
           inputCurrency: activeCurrency,
           inputAmount,
-          inputToKrw: transaction.inputToKrw ?? null,
+          // 수정 API가 저장하는 값과 같다(옛 VND·KRW 거래는 대체값). 다시 불러오기 전에도 캐시와 DB가 맞는다.
+          inputToKrw: resolveStoredInputToKrw({
+            inputCurrency: transaction.inputCurrency,
+            inputToKrw: transaction.inputToKrw,
+            vndToKrw: transaction.vndToKrw,
+          }),
           vndToKrw: transaction.vndToKrw,
           memo: next.memo.trim() || null,
         });

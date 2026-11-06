@@ -15,10 +15,10 @@ import { useKeyboardViewport } from "@/components/ui/use-keyboard-viewport";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
 import { formatDateLabel } from "@/lib/calendar/date";
 import { formatCurrencyInput, formatIntegerAmount } from "@/lib/fx/money";
-import { calculateTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { formatCurrencyAmount, getCurrencyFractionDigits, sanitizeCurrencyAmount } from "@/lib/fx/currency";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 import { focusMemoOnTab } from "@/lib/input/memo-navigation";
+import { buildTransactionRecordAmounts, isStoredRate, resolveStoredInputToKrw } from "@/lib/transactions/transaction-record";
 import type { CalendarTransaction } from "@/types/calendar";
 
 type TransactionEditSheetProps = {
@@ -31,12 +31,6 @@ type TransactionEditSheetProps = {
 };
 
 type EditFormState = Omit<EditTransactionState, "amountVnd" | "amountKrw">;
-
-function isUsableRate(rate: string | null | undefined): rate is string {
-  if (typeof rate !== "string") return false;
-  const trimmed = rate.trim();
-  return /^\d+(\.\d+)?$/.test(trimmed) && Number(trimmed) > 0;
-}
 
 export function TransactionEditSheet({
   transaction,
@@ -60,10 +54,10 @@ export function TransactionEditSheet({
     memo: transaction.memo ?? "",
   });
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const storedInputToKrw = transaction.inputToKrw
-    ?? (transaction.inputCurrency === "VND" ? transaction.vndToKrw : transaction.inputCurrency === "KRW" ? "1" : null);
-  const inputToKrw = isUsableRate(storedInputToKrw) ? storedInputToKrw : ratesToKrw[transaction.inputCurrency];
-  const vndToKrw = isUsableRate(transaction.vndToKrw) ? transaction.vndToKrw : ratesToKrw.VND;
+  // 옛 거래의 대체값은 수정 API와 같은 규칙(resolveStoredInputToKrw)으로 정한다.
+  const storedInputToKrw = resolveStoredInputToKrw(transaction);
+  const inputToKrw = isStoredRate(storedInputToKrw) ? storedInputToKrw : ratesToKrw[transaction.inputCurrency];
+  const vndToKrw = isStoredRate(transaction.vndToKrw) ? transaction.vndToKrw : ratesToKrw.VND;
   // 금액은 저장 시점 환율(D-014)을 우선 쓰고, 저장 환율이 없을 때만 설정 환율이 도착하는 대로 다시 계산한다.
   const amounts = useMemo(() => {
     if (!form.inputAmount) {
@@ -78,11 +72,9 @@ export function TransactionEditSheet({
       return { amountVnd: "", amountKrw: "" };
     }
 
-    try {
-      return calculateTransactionAmounts(form.inputAmount, transaction.inputCurrency, inputToKrw, vndToKrw);
-    } catch {
-      return { amountVnd: "", amountKrw: "" };
-    }
+    // 환산할 수 없거나 반올림해 0원이면 빈 값이라 저장 버튼이 꺼진다(서버도 거부한다).
+    const record = buildTransactionRecordAmounts({ inputCurrency: transaction.inputCurrency, inputAmount: form.inputAmount, inputToKrw, vndToKrw });
+    return record ? { amountVnd: record.amountVnd, amountKrw: record.amountKrw } : { amountVnd: "", amountKrw: "" };
   }, [form.inputAmount, initialInputAmount, inputToKrw, transaction.amountKrw, transaction.amountVnd, transaction.inputCurrency, vndToKrw]);
   const { dialogRef, initialFocusRef } = useModalDialogFocus({
     closeDisabled: saving || deleting,

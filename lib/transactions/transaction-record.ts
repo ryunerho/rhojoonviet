@@ -3,7 +3,7 @@ import { calculateTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import type { TransactionDraft } from "@/types/transactions";
 
 // 거래 기록(GLOSSARY.md): DB transactions 한 행. 저장 금액 6필드를 만들고 검사하는 규칙을 이 module에 모은다.
-// 서버(거래 저장·수정·오프라인 동기화 API)는 Task 86(1b)부터 쓴다. 클라이언트는 1c에서 옮긴다.
+// 서버(거래 저장·수정·오프라인 동기화 API)는 Task 86(1b), 클라이언트(입력 시트·알림 바로 등록·수정 시트·수정 캐시)는 Task 87(1c)부터 쓴다.
 
 /** 거래 저장·수정 응답에 돌려주는 열. */
 export const TRANSACTION_RECORD_SELECT =
@@ -81,7 +81,7 @@ export function validateTransactionRateFields(body: { inputToKrw?: unknown; vndT
  */
 export function resolveStoredInputToKrw(record: {
   inputCurrency: CurrencyCode;
-  inputToKrw: string | null | undefined;
+  inputToKrw?: string | null;
   vndToKrw: string;
 }) {
   if (record.inputToKrw !== null && record.inputToKrw !== undefined) return record.inputToKrw;

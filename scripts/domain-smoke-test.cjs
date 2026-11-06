@@ -2516,6 +2516,83 @@ test("Task 86: transaction save, edit and offline-sync APIs use the transaction 
   assert.equal(tooSmall.calls.length, 1, "only the existing-row lookup, no insert");
 });
 
+function createTransactionEditHarness({ fetchResponse }) {
+  const hooks = [];
+  let index = 0;
+  const cache = { applied: [], invalidated: 0 };
+  const requests = [];
+  const context = vm.createContext({
+    exports: {},
+    fetch: async (url, init) => { requests.push({ url, body: JSON.parse(init.body) }); return fetchResponse(); },
+    require: (request) => {
+      if (request === "react") {
+        return {
+          useState: (initial) => {
+            const slot = index++;
+            if (!(slot in hooks)) hooks[slot] = initial;
+            return [hooks[slot], (value) => { hooks[slot] = typeof value === "function" ? value(hooks[slot]) : value; }];
+          },
+        };
+      }
+      if (request.includes("transaction-cache")) {
+        return { applyTransactionToCache: (row) => cache.applied.push(row), invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; } };
+      }
+      return requireProject(request.slice(2));
+    },
+  });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/transactions/use-transaction-edit.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-transaction-edit.ts",
+  }).outputText, context);
+  const options = { onMessage: () => {}, onSaved: () => {}, onDeleted: () => {} };
+  return {
+    cache,
+    requests,
+    render: () => { index = 0; return context.exports.useTransactionEdit(options); },
+  };
+}
+
+test("Task 87: client saves, quick register and edits use the transaction record rules and keep the cache equal to the DB", async () => {
+  const { resolveStoredInputToKrw } = requireProject("lib/transactions/transaction-record.ts");
+  const { buildQuickRegisterDraft } = requireProject("lib/bank-notification/quick-register.ts");
+
+  // 수정 후 캐시의 입력 통화 환율 = 수정 API가 DB에 저장하는 값(resolveStoredInputToKrw).
+  const base = { id: CLIENT_TX_ID, spentDate: "2026-11-05", category: "식비", amountVnd: "22000", amountKrw: "1210", inputAmount: "22000", vndToKrw: "0.055", memo: null };
+  const cases = [
+    [{ ...base, inputCurrency: "VND", inputToKrw: null }, "0.055", "old VND row uses vnd_to_krw"],
+    [{ ...base, inputCurrency: "KRW", inputAmount: "1210", inputToKrw: undefined }, "1", "old KRW row uses 1"],
+    [{ ...base, inputCurrency: "USD", inputAmount: "0.05", amountKrw: "70", inputToKrw: null }, null, "old other-currency row stays empty"],
+    [{ ...base, inputCurrency: "VND", inputToKrw: "0.0551" }, "0.0551", "a stored rate is kept"],
+  ];
+  for (const [transaction, expected, label] of cases) {
+    const harness = createTransactionEditHarness({ fetchResponse: () => ({ ok: true, json: async () => ({ transaction: { id: transaction.id } }) }) });
+    harness.render().openEdit(transaction);
+    await harness.render().saveEdit({
+      spentDate: "2026-11-06", category: "생활", inputAmount: transaction.inputAmount, activeCurrency: transaction.inputCurrency,
+      memo: "", amountVnd: transaction.amountVnd, amountKrw: transaction.amountKrw,
+    });
+    assert.equal(harness.requests.length, 1, label);
+    assert.equal(harness.requests[0].body.inputToKrw, undefined, "the client still sends no rate on edit");
+    assert.equal(harness.cache.applied.length, 1, label);
+    assert.equal(harness.cache.applied[0].inputToKrw, expected, label);
+    assert.equal(harness.cache.applied[0].inputToKrw, resolveStoredInputToKrw(transaction), label);
+  }
+
+  // 알림 바로 등록: 반올림해 0원이 되는 금액은 draft를 만들지 않는다(서버 400 대신 저장하지 않음).
+  const tiny = { ...quickNotification, amountVnd: "1" };
+  assert.equal(buildQuickRegisterDraft(tiny, { vndToKrw: "0.0056", rateStatus: "정상" }), null);
+  assert.equal(buildQuickRegisterDraft(quickNotification, { vndToKrw: "abc", rateStatus: "정상" }), null, "an unusable rate builds no draft");
+
+  // 입력 시트·수정 시트는 module로 금액을 만들고 자체 환율 검사 복사본이 없다.
+  const form = fs.readFileSync(path.join(rootDir, "components/forms/use-spending-form.ts"), "utf8");
+  assert.match(form, /const amounts = buildTransactionRecordAmounts\(\{/);
+  assert.match(form, /if \(!amounts\) \{\s*setSaveState\(\{ type: "error", message: "입력 금액을 확인해 주세요\." \}\);/);
+  assert.doesNotMatch(form, /calculateTransactionAmounts/);
+  const sheet = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-edit-sheet.tsx"), "utf8");
+  assert.doesNotMatch(sheet, /isUsableRate|calculateTransactionAmounts/);
+  assert.match(sheet, /resolveStoredInputToKrw\(transaction\)/);
+  assert.match(sheet, /buildTransactionRecordAmounts\(\{/);
+});
+
 test("dismissing a bank notification only changes a pending one and reports a processed one as 409", async () => {
   const { PATCH } = requireProject("app/api/bank-notifications/[id]/route.ts");
   const patch = (id, body) => PATCH(new Request(`http://localhost/api/bank-notifications/${id}`, {
