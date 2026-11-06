@@ -45,3 +45,6 @@ next-env.d.ts
 /artifacts/
 /docs/NEXT_STEPS.md
 /HANDOVER.md
+
+# local issue tracker for Matt Pocock skills (never committed)
+/.scratch/
