@@ -12,6 +12,7 @@ import {
   convertOfflineTransactionDraft,
   validateOfflineTransactionDraft,
 } from "@/lib/transactions/offline-sync";
+import { isPositiveIntegerAmount, toTransactionInsertRow } from "@/lib/transactions/transaction-record";
 import type {
   OfflineTransactionDraft,
   OfflineTransactionSyncResult,
@@ -80,20 +81,9 @@ export async function POST(request: Request) {
     return badRequest("금액을 원화·동으로 환산할 수 없어 저장하지 못했습니다. 금액을 확인해 다시 입력해 주세요.");
   }
 
-  const { error } = await supabase.from("transactions").insert({
-    id: draft.clientTransactionId,
-    user_id: null,
-    spent_date: converted.spentDate,
-    category: converted.category,
-    amount_vnd: converted.amountVnd,
-    amount_krw: converted.amountKrw,
-    input_currency: converted.inputCurrency,
-    input_amount: converted.inputAmount,
-    input_to_krw: converted.inputToKrw,
-    vnd_to_krw: converted.vndToKrw,
-    exchange_rate_status: converted.exchangeRateStatus,
-    memo: converted.memo,
-  });
+  const { error } = await supabase
+    .from("transactions")
+    .insert(toTransactionInsertRow({ ...converted, clientTransactionId: draft.clientTransactionId }));
 
   if (error) {
     if (error.code === "23505") {
@@ -110,9 +100,4 @@ export async function POST(request: Request) {
     clientTransactionId: draft.clientTransactionId,
     status: "saved",
   });
-}
-
-// DB의 amount_vnd·amount_krw는 0보다 큰 정수(numeric(18, 0))다.
-function isPositiveIntegerAmount(value: string) {
-  return /^[1-9]\d{0,17}$/.test(value);
 }

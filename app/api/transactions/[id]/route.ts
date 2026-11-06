@@ -1,7 +1,12 @@
 import { badRequest, internalServerError, jsonOk, notFound, serviceUnavailable } from "@/lib/api/errors";
-import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
+import type { CurrencyCode } from "@/lib/fx/currency";
 import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import {
+  TRANSACTION_RECORD_SELECT,
+  resolveStoredInputToKrw,
+  validateTransactionAmountFields,
+} from "@/lib/transactions/transaction-record";
 import { isIsoDate, isUuid, readJsonObject, validateMemo } from "@/lib/validation/input";
 import { SPENDING_CATEGORIES } from "@/types/transactions";
 
@@ -70,15 +75,21 @@ export async function PATCH(request: Request, context: RouteContext) {
     return badRequest("입력 통화는 수정할 수 없습니다.");
   }
 
-  const inputToKrw = currentTransaction.input_to_krw?.toString()
-    ?? (body.inputCurrency === "VND" ? currentTransaction.vnd_to_krw.toString() : body.inputCurrency === "KRW" ? "1" : undefined);
+  // validateUpdateBody를 통과했으므로 inputCurrency는 지원 통화다.
+  const inputCurrency = body.inputCurrency as CurrencyCode;
+  const vndToKrw = currentTransaction.vnd_to_krw.toString();
+  const inputToKrw = resolveStoredInputToKrw({
+    inputCurrency,
+    inputToKrw: currentTransaction.input_to_krw?.toString(),
+    vndToKrw,
+  });
   const consistencyError = validateConvertedTransactionAmounts({
     amountVnd: body.amountVnd as string,
     amountKrw: body.amountKrw as string,
-    inputCurrency: body.inputCurrency as string,
+    inputCurrency,
     inputAmount: body.inputAmount as string,
-    inputToKrw,
-    vndToKrw: currentTransaction.vnd_to_krw.toString(),
+    inputToKrw: inputToKrw ?? undefined,
+    vndToKrw,
   });
 
   if (consistencyError) {
@@ -94,14 +105,12 @@ export async function PATCH(request: Request, context: RouteContext) {
       amount_krw: body.amountKrw,
       input_currency: body.inputCurrency,
       input_amount: body.inputAmount,
-      input_to_krw: inputToKrw ?? null,
+      input_to_krw: inputToKrw,
       memo: body.memo,
     })
     .eq("id", id)
     .is("user_id", null)
-    .select(
-      "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, input_to_krw, vnd_to_krw, exchange_rate_status, memo, created_at, updated_at",
-    )
+    .select(TRANSACTION_RECORD_SELECT)
     .maybeSingle();
 
   if (error) {
@@ -155,20 +164,10 @@ function validateUpdateBody(body: Partial<UpdateTransactionBody>) {
     return "카테고리를 확인해 주세요.";
   }
 
-  if (!body.amountVnd || !isPositiveInteger(body.amountVnd)) {
-    return "VND 금액을 확인해 주세요.";
-  }
+  const amountError = validateTransactionAmountFields(body);
 
-  if (!body.amountKrw || !isPositiveInteger(body.amountKrw)) {
-    return "KRW 금액을 확인해 주세요.";
-  }
-
-  if (!isCurrencyCode(body.inputCurrency)) {
-    return "입력 통화를 확인해 주세요.";
-  }
-
-  if (!body.inputAmount || !isPositiveCurrencyAmount(body.inputAmount, body.inputCurrency)) {
-    return "입력 금액을 확인해 주세요.";
+  if (amountError) {
+    return amountError;
   }
 
   const memoError = validateMemo(body.memo);
@@ -178,14 +177,4 @@ function validateUpdateBody(body: Partial<UpdateTransactionBody>) {
   }
 
   return null;
-}
-
-function isPositiveCurrencyAmount(value: string, currency: string) {
-  const digits = getCurrencyFractionDigits(currency);
-  const pattern = digits > 0 ? new RegExp(`^\\d{1,18}(?:\\.\\d{1,${digits}})?$`) : /^\d{1,18}$/;
-  return pattern.test(value) && Number(value) > 0;
-}
-
-function isPositiveInteger(value: string) {
-  return /^\d+$/.test(value) && BigInt(value) > BigInt(0);
 }

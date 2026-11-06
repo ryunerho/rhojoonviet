@@ -1,5 +1,6 @@
-import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
+import { isCurrencyCode } from "@/lib/fx/currency";
 import { calculateTransactionAmounts } from "@/lib/fx/transaction-amounts";
+import { isPositiveCurrencyAmount } from "@/lib/transactions/transaction-record";
 import {
   SPENDING_CATEGORIES,
   type OfflineTransactionDraft,
@@ -63,10 +64,4 @@ export function convertOfflineTransactionDraft(
     exchangeRateStatus,
     memo: body.memo ?? null,
   };
-}
-
-function isPositiveCurrencyAmount(value: string, currency: string) {
-  const digits = getCurrencyFractionDigits(currency);
-  const pattern = digits > 0 ? new RegExp(`^\\d{1,18}(?:\\.\\d{1,${digits}})?$`) : /^\d{1,18}$/;
-  return pattern.test(value) && Number(value) > 0;
 }

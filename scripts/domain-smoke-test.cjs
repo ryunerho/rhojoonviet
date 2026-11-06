@@ -292,9 +292,11 @@ test("Task 85: transaction record module builds and checks the six stored amount
   const { buildQuickRegisterDraft } = requireProject("lib/bank-notification/quick-register.ts");
   const rate = "0.05463";
 
-  // 형식 검사: 지금 route·offline-sync 복사본과 같은 규칙.
+  // 형식 검사. 정수 금액은 Task 86에서 DB numeric(18, 0)에 맞춰 18자리·앞자리 0 불허로 통일했다.
   assert.equal(isPositiveIntegerAmount("1"), true);
-  assert.equal(isPositiveIntegerAmount("007"), true);
+  assert.equal(isPositiveIntegerAmount("9".repeat(18)), true);
+  assert.equal(isPositiveIntegerAmount("1".repeat(19)), false, "more than numeric(18, 0)");
+  assert.equal(isPositiveIntegerAmount("007"), false, "leading zeros");
   assert.equal(isPositiveIntegerAmount("0"), false);
   assert.equal(isPositiveIntegerAmount("1.5"), false);
   assert.equal(isPositiveIntegerAmount("-1"), false);
@@ -367,8 +369,12 @@ test("Task 85: transaction record module builds and checks the six stored amount
   assert.equal(quickRow.memo, "집세");
   assert.equal(toTransactionInsertRow({ ...quick, memo: undefined }).memo, null);
 
-  const postRoute = fs.readFileSync(path.join(rootDir, "app/api/transactions/route.ts"), "utf8");
-  assert.ok(postRoute.includes(JSON.stringify(TRANSACTION_RECORD_SELECT)), "same select as the POST route");
+  // Task 86: 서버는 select 문자열을 복사하지 않고 module 값을 쓴다.
+  for (const route of ["app/api/transactions/route.ts", "app/api/transactions/[id]/route.ts"]) {
+    const source = fs.readFileSync(path.join(rootDir, route), "utf8");
+    assert.ok(source.includes("TRANSACTION_RECORD_SELECT"), `${route} uses the module select`);
+    assert.equal(source.includes(TRANSACTION_RECORD_SELECT), false, `${route} has no copied select string`);
+  }
 });
 
 test("shared input validators check dates, IDs, memo length and JSON bodies", async () => {
@@ -2427,6 +2433,87 @@ test("saving a transaction from a bank notification links it and maps a non-pend
   assert.equal(badId.status, 400);
   assert.equal(badId.payload.error, "알림 식별자를 확인해 주세요.");
   assert.equal(badId.calls.length, 0);
+});
+
+function postOfflineSync(body) {
+  const { POST } = requireProject("app/api/transactions/offline-sync/route.ts");
+  return POST(new Request("http://localhost/api/transactions/offline-sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }));
+}
+
+test("Task 86: transaction save, edit and offline-sync APIs use the transaction record rules", async () => {
+  const {
+    TRANSACTION_RECORD_SELECT,
+    buildTransactionRecordAmounts,
+    toTransactionInsertRow,
+  } = requireProject("lib/transactions/transaction-record.ts");
+  const plainDraft = bankDraft({ bankNotificationId: undefined });
+
+  // 저장(POST): insert 행과 select가 module과 같다.
+  const saved = await invokeWithSupabase([{ data: { id: CLIENT_TX_ID }, error: null }], () => postTransaction(plainDraft));
+  assert.equal(saved.status, 201);
+  const savedOps = saved.calls[0].ops;
+  assert.deepEqual(savedOps.find(([op]) => op === "insert")[1], toTransactionInsertRow(plainDraft));
+  assert.equal(savedOps.find(([op]) => op === "select")[1], TRANSACTION_RECORD_SELECT);
+
+  // 결정 1: 정수 금액은 18자리까지, 앞자리 0 불허. DB에 닿기 전에 400.
+  const postRejects = [
+    [{ amountVnd: "1".repeat(19) }, "VND 금액을 확인해 주세요."],
+    [{ amountVnd: "022000" }, "VND 금액을 확인해 주세요."],
+    [{ amountKrw: "1".repeat(19) }, "KRW 금액을 확인해 주세요."],
+    // 결정 2: 반올림해 0원이 되는 금액은 저장하지 않는다(module은 null, 서버는 400).
+    [{ amountVnd: "1", amountKrw: "0", inputAmount: "1" }, "KRW 금액을 확인해 주세요."],
+    // 결정 3: 환율은 공백 불허·소수 8자리까지.
+    [{ inputToKrw: " 0.055" }, "입력 통화 환율을 확인해 주세요."],
+    [{ vndToKrw: "0.123456789" }, "환율을 확인해 주세요."],
+  ];
+  for (const [extra, message] of postRejects) {
+    const rejected = await invokeWithSupabase([], () => postTransaction(bankDraft({ bankNotificationId: undefined, ...extra })));
+    assert.equal(rejected.status, 400, JSON.stringify(extra));
+    assert.equal(rejected.payload.error, message, JSON.stringify(extra));
+    assert.equal(rejected.calls.length, 0, "rejected before the database");
+  }
+  assert.equal(buildTransactionRecordAmounts({ inputCurrency: "VND", inputAmount: "1", inputToKrw: "0.055", vndToKrw: "0.055" }), null);
+
+  // 수정(PATCH): 옛 VND 거래는 resolveStoredInputToKrw 대체값(vnd_to_krw)을 저장한다.
+  const editBody = { spentDate: "2026-11-03", category: "식비", amountVnd: "22000", amountKrw: "1210", inputCurrency: "VND", inputAmount: "22000", memo: null };
+  const edited = await invokeWithSupabase(
+    [{ data: { vnd_to_krw: "0.055", input_currency: null, input_to_krw: null }, error: null }, { data: { id: CLIENT_TX_ID }, error: null }],
+    () => patchTransaction(editBody),
+  );
+  assert.equal(edited.status, 200);
+  const editOps = edited.calls[1].ops;
+  assert.equal(editOps.find(([op]) => op === "update")[1].input_to_krw, "0.055");
+  assert.equal(editOps.find(([op]) => op === "select")[1], TRANSACTION_RECORD_SELECT);
+
+  const editTooLong = await invokeWithSupabase([], () => patchTransaction({ ...editBody, amountVnd: "1".repeat(19) }));
+  assert.equal(editTooLong.status, 400);
+  assert.equal(editTooLong.payload.error, "VND 금액을 확인해 주세요.");
+  assert.equal(editTooLong.calls.length, 0);
+
+  // 오프라인 동기화: insert 행이 module 변환 결과와 같고, 0원 금액은 400.
+  const rates = { VND: "0.05463", USD: "1400" };
+  const queued = {
+    clientTransactionId: "2e5c5470-a194-4a70-98cf-9a38d253c2c3",
+    spentDate: "2026-07-11", category: "식비", inputCurrency: "USD", inputAmount: "10.5", memo: null, queuedAt: "2026-07-11T10:00:00.000Z",
+  };
+  const synced = await withExchangeRates(rates, () => invokeWithSupabase([{ data: null, error: null }, { data: null, error: null }], () => postOfflineSync(queued)));
+  assert.equal(synced.status, 201);
+  assert.deepEqual(synced.calls[1].ops.find(([op]) => op === "insert")[1], {
+    id: queued.clientTransactionId, user_id: null, spent_date: "2026-07-11", category: "식비",
+    amount_vnd: "269083", amount_krw: "14700", input_currency: "USD", input_amount: "10.5",
+    input_to_krw: "1400", vnd_to_krw: "0.05463", exchange_rate_status: "정상", memo: null,
+  });
+
+  const tooSmall = await withExchangeRates({ VND: "0.0001", USD: "1400" }, () => invokeWithSupabase(
+    [{ data: null, error: null }],
+    () => postOfflineSync({ ...queued, inputCurrency: "VND", inputAmount: "1" }),
+  ));
+  assert.equal(tooSmall.status, 400);
+  assert.equal(tooSmall.calls.length, 1, "only the existing-row lookup, no insert");
 });
 
 test("dismissing a bank notification only changes a pending one and reports a processed one as 409", async () => {

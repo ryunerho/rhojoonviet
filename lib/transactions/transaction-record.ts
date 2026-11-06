@@ -3,7 +3,7 @@ import { calculateTransactionAmounts } from "@/lib/fx/transaction-amounts";
 import type { TransactionDraft } from "@/types/transactions";
 
 // 거래 기록(GLOSSARY.md): DB transactions 한 행. 저장 금액 6필드를 만들고 검사하는 규칙을 이 module에 모은다.
-// Task 85(1a)에서는 기존 코드가 아직 쓰지 않는다. 서버 route·offline-sync는 1b, 클라이언트는 1c에서 옮긴다.
+// 서버(거래 저장·수정·오프라인 동기화 API)는 Task 86(1b)부터 쓴다. 클라이언트는 1c에서 옮긴다.
 
 /** 거래 저장·수정 응답에 돌려주는 열. */
 export const TRANSACTION_RECORD_SELECT =
@@ -19,9 +19,9 @@ export type TransactionRecordAmounts = {
   vndToKrw: string;
 };
 
-/** 0보다 큰 정수 문자열(앞자리 0 허용). transactions/route.ts·[id]/route.ts와 같은 규칙. */
+/** 0보다 큰 정수 문자열, 최대 18자리, 앞자리 0 불허. DB amount_vnd·amount_krw(numeric(18, 0))와 같은 범위. */
 export function isPositiveIntegerAmount(value: string) {
-  return /^\d+$/.test(value) && BigInt(value) > BigInt(0);
+  return /^[1-9]\d{0,17}$/.test(value);
 }
 
 /** 0보다 큰 입력 금액. 정수 18자리, 소수는 통화의 ISO 자릿수까지. */
