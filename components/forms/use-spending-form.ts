@@ -70,9 +70,10 @@ export function useSpendingForm({
     rateStatus,
     loadingSettings,
     refreshingRates,
-    refreshRatesIfOld,
+    refreshRatesOnOpen,
+    ratesForSaving,
   } = useAppSettings();
-  // 환율을 다시 받는 동안에는 옛 환율로 저장하지 않는다(새 환율은 파생값으로 바로 반영된다).
+  // 화면 표시용("조회 중"). 저장은 막지 않고, 저장할 때 ratesForSaving()이 새 환율을 기다린다.
   const ratePending = loadingSettings || refreshingRates;
   // 이 폼에서 입력·저장하는 통화. 고정 통화가 없으면 설정 통화를 따른다.
   const selectedCurrency = fixedInputCurrency ?? settingsCurrency;
@@ -96,10 +97,10 @@ export function useSpendingForm({
     [amountInput, inputToKrw, selectedCurrency],
   );
 
-  // 입력 시트를 열 때 환율이 오래됐으면 새로 받는다.
+  // 입력 시트를 열 때마다 최신 환율을 받는다(받는 동안 미리보기는 직전 환율, 저장은 새 환율).
   useEffect(() => {
-    refreshRatesIfOld();
-  }, [refreshRatesIfOld]);
+    refreshRatesOnOpen();
+  }, [refreshRatesOnOpen]);
 
   useEffect(() => {
     if (priorCurrencyRef.current !== selectedCurrency) {
@@ -111,7 +112,7 @@ export function useSpendingForm({
 
   const canSubmit = !saving
     && Boolean(amountInput && spentDate)
-    && (isOnline ? !ratePending && Boolean(quote && inputToKrw && amountKrw) : outboxSupported && !bankNotificationMode);
+    && (isOnline ? Boolean(quote && inputToKrw && amountKrw) : outboxSupported && !bankNotificationMode);
   const formattedInput = useMemo(() => formatCurrencyInput(amountInput, selectedCurrency), [amountInput, selectedCurrency]);
   const formattedKrw = useMemo(() => formatIntegerAmount(amountKrw), [amountKrw]);
   const displayRate = useMemo(() => formatCurrencyToKrwRate(inputToKrw), [inputToKrw]);
@@ -195,34 +196,35 @@ export function useSpendingForm({
       }
       return;
     }
-    if (ratePending) {
-      submitLockedRef.current = false;
-      setSaveState({ type: "error", message: "최신 환율을 확인하는 중입니다. 잠시 후 다시 저장해 주세요." });
-      return;
-    }
-    if (!quote || !inputToKrw || !amountKrw) {
-      submitLockedRef.current = false;
-      setSaveState({ type: "error", message: "환율 상태를 확인해 주세요." });
-      return;
-    }
-
-    const draft: TransactionDraft = {
-      ...(clientTransactionId ? { clientTransactionId } : {}),
-      spentDate,
-      category,
-      amountVnd: calculateTransactionAmounts(amountInput, selectedCurrency, inputToKrw, quote.vndToKrw).amountVnd,
-      amountKrw,
-      inputCurrency: selectedCurrency,
-      inputAmount: amountInput,
-      inputToKrw,
-      vndToKrw: quote.vndToKrw,
-      exchangeRateStatus: quote.status,
-      memo: memo.trim() || null,
-      ...(bankNotificationId ? { bankNotificationId } : {}),
-    };
     setSaving(true);
     let responseReceived = false;
     try {
+      // 저장 직전 환율: 조회 중이면 그 결과, 마지막 조회가 60초를 넘었으면 새로 받은 환율 (D-023).
+      const rates = await ratesForSaving();
+      // 환율 응답을 받지 못했다. 아래 catch가 거래 저장 응답이 없을 때와 같이 오프라인 보관함으로 보낸다.
+      if (!rates) throw new Error("최신 환율을 받지 못했습니다. 잠시 후 다시 저장해 주세요.");
+      const saveInputToKrw = rates.ratesToKrw[selectedCurrency];
+      const saveVndToKrw = rates.ratesToKrw.VND;
+      const saveAmountKrw = saveInputToKrw ? convertToKrwOrEmpty(amountInput, selectedCurrency, saveInputToKrw) : "";
+      if (!saveInputToKrw || !saveVndToKrw || !saveAmountKrw) {
+        setSaveState({ type: "error", message: "환율 상태를 확인해 주세요." });
+        return;
+      }
+
+      const draft: TransactionDraft = {
+        ...(clientTransactionId ? { clientTransactionId } : {}),
+        spentDate,
+        category,
+        amountVnd: calculateTransactionAmounts(amountInput, selectedCurrency, saveInputToKrw, saveVndToKrw).amountVnd,
+        amountKrw: saveAmountKrw,
+        inputCurrency: selectedCurrency,
+        inputAmount: amountInput,
+        inputToKrw: saveInputToKrw,
+        vndToKrw: saveVndToKrw,
+        exchangeRateStatus: rates.status,
+        memo: memo.trim() || null,
+        ...(bankNotificationId ? { bankNotificationId } : {}),
+      };
       const response = await fetch("/api/transactions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

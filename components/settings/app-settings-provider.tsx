@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { isCurrencyCode, type CurrencyCode } from "@/lib/fx/currency";
 import type { ExchangeRateStatus } from "@/lib/fx/exchange-rate";
 import { LOCAL_QA_RATES_TO_KRW } from "@/lib/fx/local-qa-rate-snapshot";
+import { createRateKeeper, type RateSnapshot } from "@/lib/client/rate-keeper";
 
 export type CurrencyOption = { code: CurrencyCode; nameKo: string; nameEn: string };
 type SettingsPayload = {
@@ -30,16 +31,18 @@ type AppSettingsValue = {
   updateSelectedCurrency: (currency: CurrencyCode) => Promise<void>;
   // 최신 환율을 다시 받아온다. 최신 환율을 받았으면 true, 직전 환율로 대신 응답했거나 실패하면 false.
   refreshRates: () => Promise<boolean>;
-  // 마지막으로 환율을 받은 지 RATE_REFRESH_AFTER_MS가 지났을 때만 다시 받는다(입력 시트를 열 때 사용).
-  refreshRatesIfOld: () => void;
+  // 입력 화면(입력 시트, 전기 탭)을 열 때 부른다. 60초와 상관없이 최신 환율을 받는다.
+  refreshRatesOnOpen: () => void;
+  // 저장 직전에 부른다. 조회 중이면 그 결과를, 마지막 조회가 RATE_REFRESH_AFTER_MS를 넘었으면 새로 받은 환율을 돌려준다.
+  // 환율을 받지 못하면 null. 돌려받은 환율로 금액을 계산해 저장한다(화면 state는 아직 옛 값일 수 있다).
+  ratesForSaving: () => Promise<RateSnapshot | null>;
 };
 
 const AppSettingsContext = createContext<AppSettingsValue | null>(null);
 const EXCLUDED_CURRENCIES = new Set(["KPW"]);
 const LOCAL_QA_CURRENCY_KEY = "rhojoonviet.local-qa.selected-currency.v1";
-// 앱이 백그라운드에 오래 남아 있다가 다시 열려도 옛 환율로 저장하지 않게, 이보다 오래된 환율은 다시 받는다.
-// 실측 환율 변동은 하루 약 0.4%라 1분 안의 차이는 무시할 수 있고, 잠깐 다른 앱을 보고 돌아올 때마다 조회하지 않게 한다.
-export const RATE_REFRESH_AFTER_MS = 60_000;
+// RATE_REFRESH_AFTER_MS(60초): 실측 환율 변동은 하루 약 0.4%라 1분 안의 차이는 무시할 수 있다.
+// 저장 직전 재조회와 앱 복귀 재조회가 이 기준을 쓴다(입력 화면을 열 때는 항상 조회).
 
 export function AppSettingsProvider({ children }: { children: ReactNode }) {
   const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>("VND");
@@ -51,16 +54,35 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
   const [loadingSettings, setLoadingSettings] = useState(true);
   const [refreshingRates, setRefreshingRates] = useState(false);
   const [settingsError, setSettingsError] = useState("");
-  const refreshRequestRef = useRef<Promise<boolean> | null>(null);
-  // 마지막으로 /api/settings에서 환율을 받은 시각. 0이면 아직 받지 못했다.
-  const ratesReceivedAtRef = useRef(0);
+  const qaSnapshotRef = useRef<RateSnapshot | null>(null);
+  const [{ rateKeeper, lastPayload }] = useState(() => {
+    // 첫 조회 응답의 통화 설정을 읽기 위해 마지막 응답을 둔다.
+    const lastPayload: { current: SettingsPayload | null } = { current: null };
+    const keeper = createRateKeeper({
+      fetchRates: async () => {
+        const payload = await fetchSettingsPayload();
+        lastPayload.current = payload;
+        return { ratesToKrw: toRatesToKrw(payload), status: payload.status ?? "이상", stale: payload.stale === true };
+      },
+      onChange: ({ snapshot, refreshing }) => {
+        setRefreshingRates(refreshing);
+        if (snapshot) {
+          setRatesToKrw(snapshot.ratesToKrw);
+          setRateStatus(snapshot.status);
+        }
+      },
+    });
+    return { rateKeeper: keeper, lastPayload };
+  });
 
   useEffect(() => {
     let active = true;
-    void fetchSettingsPayload()
-      .then((payload) => {
+    // 첫 조회도 rate keeper를 거쳐, 그동안 저장하면 이 결과를 기다린다.
+    void rateKeeper.refresh()
+      .then((snapshot) => {
         if (!active) return;
-        const rates = toRatesToKrw(payload);
+        const payload = lastPayload.current ?? {};
+        const rates = snapshot.ratesToKrw;
         const isLocalQaMode = process.env.NODE_ENV !== "production" && payload.supabaseConfigured === false;
         const savedCurrency = isLocalQaMode ? readLocalQaCurrency() : null;
         const selected = savedCurrency && rates[savedCurrency]
@@ -69,9 +91,6 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
             ? payload.selectedCurrency
             : "VND";
         setSelectedCurrency(selected);
-        setRatesToKrw(rates);
-        ratesReceivedAtRef.current = Date.now();
-        setRateStatus(payload.status ?? "이상");
         setLocalQaMode(isLocalQaMode);
         setQaRatesSnapshot(false);
         setSettingsError("");
@@ -81,10 +100,10 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
           setSettingsError(error instanceof Error ? error.message : "설정을 불러오지 못했습니다.");
           if (process.env.NODE_ENV !== "production") {
             const rates = { ...LOCAL_QA_RATES_TO_KRW };
-            setRatesToKrw(rates);
+            qaSnapshotRef.current = { ratesToKrw: rates, status: "이상", stale: false };
+            rateKeeper.accept(qaSnapshotRef.current);
             const savedCurrency = readLocalQaCurrency();
             setSelectedCurrency(savedCurrency && rates[savedCurrency] ? savedCurrency : "VND");
-            setRateStatus("이상");
             setLocalQaMode(true);
             setQaRatesSnapshot(true);
           }
@@ -93,45 +112,35 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
         if (active) setLoadingSettings(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [lastPayload, rateKeeper]);
 
   const refreshRates = useCallback(() => {
     // 갱신 중에 다시 눌러도 같은 요청을 공유한다(중복 탭이 실패로 표시되지 않게).
-    if (refreshRequestRef.current) return refreshRequestRef.current;
-    setRefreshingRates(true);
-    const request = fetchSettingsPayload()
-      .then((payload) => {
-        setRatesToKrw(toRatesToKrw(payload));
-        ratesReceivedAtRef.current = Date.now();
-        setRateStatus(payload.status ?? "이상");
+    return rateKeeper.refresh()
+      .then((snapshot) => {
         setSettingsError("");
         // 외부 API 실패·지연으로 직전 환율을 받은 경우는 "갱신 완료"가 아니다.
-        return payload.stale !== true;
+        return !snapshot.stale;
       })
-      .catch(() => false)
-      .finally(() => {
-        refreshRequestRef.current = null;
-        setRefreshingRates(false);
-      });
-    refreshRequestRef.current = request;
-    return request;
-  }, []);
+      .catch(() => false);
+  }, [rateKeeper]);
 
-  const refreshRatesIfOld = useCallback(() => {
-    // 첫 조회가 끝나기 전(0)에는 첫 조회 결과를 기다린다.
-    if (ratesReceivedAtRef.current === 0) return;
-    if (Date.now() - ratesReceivedAtRef.current < RATE_REFRESH_AFTER_MS) return;
-    void refreshRates();
-  }, [refreshRates]);
+  const refreshRatesOnOpen = useCallback(() => rateKeeper.refreshOnOpen(), [rateKeeper]);
+
+  const ratesForSaving = useCallback(async () => {
+    // 로컬 QA 스냅샷(개발 환경에서 설정 조회 실패)은 서버 환율이 없으므로 그대로 쓴다.
+    if (qaSnapshotRef.current) return qaSnapshotRef.current;
+    return rateKeeper.ratesForSaving();
+  }, [rateKeeper]);
 
   // 설치형 앱은 며칠씩 백그라운드에 남아 있다. 다시 보일 때 오래된 환율이면 새로 받는다.
   useEffect(() => {
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") refreshRatesIfOld();
+      if (document.visibilityState === "visible") rateKeeper.refreshIfOld();
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [refreshRatesIfOld]);
+  }, [rateKeeper]);
 
   const currencyOptions = useMemo(() => {
     const ko = new Intl.DisplayNames(["ko"], { type: "currency" });
@@ -184,8 +193,9 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     settingsError,
     updateSelectedCurrency,
     refreshRates,
-    refreshRatesIfOld,
-  }), [currencyOptions, loadingSettings, localQaMode, qaRatesSnapshot, rateStatus, ratesToKrw, refreshingRates, refreshRates, refreshRatesIfOld, selectedCurrency, selectedCurrencyVersion, settingsError, updateSelectedCurrency]);
+    refreshRatesOnOpen,
+    ratesForSaving,
+  }), [currencyOptions, loadingSettings, localQaMode, qaRatesSnapshot, rateStatus, ratesToKrw, refreshingRates, refreshRates, refreshRatesOnOpen, ratesForSaving, selectedCurrency, selectedCurrencyVersion, settingsError, updateSelectedCurrency]);
 
   return <AppSettingsContext.Provider value={value}>{children}</AppSettingsContext.Provider>;
 }

@@ -22,7 +22,7 @@ type SaveState =
   | { type: "idle"; message: "" }
   | { type: StatusMessageTone; message: string };
 
-type ReadingDraft = { readingDate: string; meterValue: string; vndToKrw: string };
+type ReadingDraft = { readingDate: string; meterValue: string };
 type PendingReplacement = {
   draft: ReadingDraft;
   existingReading: ElectricReadingConflict["existingReading"];
@@ -45,7 +45,8 @@ export function ElectricView() {
     loadingSettings,
     ratesToKrw,
     refreshingRates,
-    refreshRatesIfOld,
+    refreshRatesOnOpen,
+    ratesForSaving,
     selectedCurrency,
     selectedCurrencyVersion,
   } = useAppSettings();
@@ -83,14 +84,15 @@ export function ElectricView() {
   const monthNavDisabled = !viewedMonth || saving || rateSaving || Boolean(mutatingId) || Boolean(pendingReplacement);
   const latestMeterHint = electricQuery.latestReading ? formatMeterDisplay(electricQuery.latestReading.meterValue) : "";
 
-  // 전기 기록은 저장할 때의 VND 환율을 함께 저장한다. 탭은 한 번 열면 화면에 남아 있으므로
-  // 처음 연 순간의 환율이 아니라 설정 provider의 최신 환율을 쓰고, 탭을 다시 열 때 오래된 환율이면 다시 받는다.
+  // 전기 기록은 저장할 때의 VND 환율을 함께 저장한다. 탭을 열 때마다 최신 환율을 받고,
+  // 저장 직전에는 ratesForSaving()으로 조회 중이면 그 결과, 60초 넘었으면 새로 받은 환율을 쓴다 (D-023).
   // (Activity가 숨겨지면 effect가 정리되고, 다시 보이면 다시 실행된다. 앱 복귀는 provider가 처리한다.)
   useEffect(() => {
-    refreshRatesIfOld();
-  }, [refreshRatesIfOld]);
+    refreshRatesOnOpen();
+  }, [refreshRatesOnOpen]);
+  // 화면 표시용("환율 확인 중"). 저장 버튼은 막지 않는다.
   const ratePending = loadingSettings || refreshingRates;
-  const saveVndToKrw = ratePending ? "" : ratesToKrw.VND ?? "";
+  const hasVndRate = Boolean(ratesToKrw.VND);
 
   const { reload: reloadReadings } = electricQuery;
   useEffect(() => {
@@ -144,7 +146,7 @@ export function ElectricView() {
       ? convertKrwToCurrency(storedRateKrw, selectedCurrency, ratesToKrw[selectedCurrency])
       : "";
   const isEditingRate = editingRate && editingRateVersion === selectedCurrencyVersion;
-  const canSave = Boolean(readingDate && meterValue && saveVndToKrw && !saving && !mutatingId && !pendingReplacement);
+  const canSave = Boolean(readingDate && meterValue && hasVndRate && !saving && !mutatingId && !pendingReplacement);
 
   function changeViewedMonth(delta: number) {
     if (!viewedMonth) return;
@@ -198,12 +200,7 @@ export function ElectricView() {
 
     setSaveState({ type: "idle", message: "" });
 
-    if (ratePending) {
-      setSaveState({ type: "error", message: "최신 환율을 확인하는 중입니다." });
-      return;
-    }
-
-    if (!saveVndToKrw) {
+    if (!hasVndRate) {
       setSaveState({ type: "error", message: "환율 상태를 확인해 주세요." });
       return;
     }
@@ -213,7 +210,7 @@ export function ElectricView() {
       return;
     }
 
-    await saveReading({ readingDate, meterValue, vndToKrw: saveVndToKrw });
+    await saveReading({ readingDate, meterValue });
   }
 
   async function saveReading(draft: ReadingDraft, existingReading?: PendingReplacement["existingReading"]) {
@@ -226,6 +223,13 @@ export function ElectricView() {
     setSaveState({ type: "idle", message: "" });
 
     try {
+      // 저장 직전 환율(교체 확인 후 저장도 같다). 받지 못하면 저장하지 않는다.
+      const rates = await ratesForSaving();
+      const vndToKrw = rates?.ratesToKrw.VND;
+      if (!vndToKrw) {
+        throw new Error("최신 환율을 받지 못했습니다. 잠시 후 다시 저장해 주세요.");
+      }
+
       const response = await fetch("/api/electric-readings", {
         method: "POST",
         headers: {
@@ -233,6 +237,7 @@ export function ElectricView() {
         },
         body: JSON.stringify({
           ...draft,
+          vndToKrw,
           ...(existingReading && {
             replaceExisting: { id: existingReading.id, meterValue: existingReading.meterValue },
           }),

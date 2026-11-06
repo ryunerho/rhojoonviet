@@ -2940,26 +2940,74 @@ test("Task 65: clearing the memo search drops results and Enter saves the electr
   assert.equal((rateForm[1].match(/type="submit"/g) ?? []).length, 1);
 });
 
-test("Task 67: stale rates refresh on resume and sheet open, and saving waits for the new rate", () => {
-  const provider = fs.readFileSync(path.join(rootDir, "components/settings/app-settings-provider.tsx"), "utf8");
-  assert.match(provider, /export const RATE_REFRESH_AFTER_MS = 60_000;/);
-  const ifOld = provider.match(/const refreshRatesIfOld = useCallback\(\(\) => \{([\s\S]*?)\n  \}, \[refreshRates\]\);/);
-  assert.ok(ifOld, "refreshRatesIfOld exists");
-  assert.match(ifOld[1], /if \(ratesReceivedAtRef\.current === 0\) return;/, "waits for the first load");
-  assert.match(ifOld[1], /Date\.now\(\) - ratesReceivedAtRef\.current < RATE_REFRESH_AFTER_MS\) return;/);
-  assert.match(ifOld[1], /void refreshRates\(\);/);
-  assert.match(provider, /document\.visibilityState === "visible"\) refreshRatesIfOld\(\);/, "refreshes when the app becomes visible again");
-  assert.match(provider, /document\.removeEventListener\("visibilitychange", handleVisibilityChange\)/);
-  assert.equal((provider.match(/ratesReceivedAtRef\.current = Date\.now\(\);/g) ?? []).length, 2, "both the first load and refreshes stamp the time");
+test("Task 84: the rate keeper refreshes on open, reuses rates under 60s for saving and refetches older ones", async () => {
+  const { createRateKeeper, RATE_REFRESH_AFTER_MS } = requireProject("lib/client/rate-keeper.ts");
+  assert.equal(RATE_REFRESH_AFTER_MS, 60_000);
+  let clock = 1_000_000;
+  let fetches = 0;
+  let nextRate = "0.0056";
+  let fail = false;
+  const pending = [];
+  const states = [];
+  const keeper = createRateKeeper({
+    now: () => clock,
+    onChange: (state) => states.push(state),
+    fetchRates: () => { fetches += 1; return new Promise((resolve, reject) => pending.push(() => (fail ? reject(new Error("offline")) : resolve({ ratesToKrw: { VND: nextRate, KRW: "1" }, status: "정상", stale: false })))); },
+  });
+  const settle = async () => { pending.splice(0).forEach((run) => run()); await new Promise((resolve) => setImmediate(resolve)); };
 
+  // 첫 조회 전 열기는 첫 조회를 기다린다(중복 조회 없음). 첫 조회 중 저장은 그 결과를 쓴다.
+  keeper.refreshOnOpen();
+  assert.equal(fetches, 0);
+  const first = keeper.refresh();
+  keeper.refreshOnOpen();
+  const savingDuringFirst = keeper.ratesForSaving();
+  assert.equal(fetches, 1, "in-flight request is shared");
+  assert.equal(states.at(-1).refreshing, true);
+  await settle();
+  assert.equal((await first).ratesToKrw.VND, "0.0056");
+  assert.equal((await savingDuringFirst).ratesToKrw.VND, "0.0056");
+  assert.equal(states.at(-1).refreshing, false);
+
+  // 60초 이내 저장: 다시 받지 않는다.
+  clock += RATE_REFRESH_AFTER_MS - 1;
+  assert.equal((await keeper.ratesForSaving()).ratesToKrw.VND, "0.0056");
+  assert.equal(fetches, 1);
+  keeper.refreshIfOld();
+  assert.equal(fetches, 1, "resume within 60s does not refetch");
+
+  // 열기는 60초와 상관없이 조회한다.
+  nextRate = "0.0057";
+  keeper.refreshOnOpen();
+  assert.equal(fetches, 2);
+  await settle();
+
+  // 60초를 넘긴 저장: 새로 받은 환율을 돌려준다.
+  clock += RATE_REFRESH_AFTER_MS;
+  nextRate = "0.0058";
+  const saving = keeper.ratesForSaving();
+  assert.equal(fetches, 3);
+  await settle();
+  assert.equal((await saving).ratesToKrw.VND, "0.0058");
+
+  // 오래된 환율에서 조회 실패: 옛 환율로 저장하지 않고 null.
+  clock += RATE_REFRESH_AFTER_MS;
+  fail = true;
+  const failed = keeper.ratesForSaving();
+  await settle();
+  assert.equal(await failed, null);
+  assert.equal(states.at(-1).snapshot.ratesToKrw.VND, "0.0058", "kept rates stay for display");
+
+  // 화면 연결: 입력 시트·전기 탭은 열 때 조회하고, 저장은 ratesForSaving()의 환율로 한다.
   const form = fs.readFileSync(path.join(rootDir, "components/forms/use-spending-form.ts"), "utf8");
-  assert.match(form, /const ratePending = loadingSettings \|\| refreshingRates;/);
-  assert.match(form, /useEffect\(\(\) => \{\s*refreshRatesIfOld\(\);\s*\}, \[refreshRatesIfOld\]\);/, "opening the sheet refreshes old rates");
-  assert.match(form, /isOnline \? !ratePending && Boolean\(quote && inputToKrw && amountKrw\)/, "online save is disabled while rates refresh");
-  assert.match(form, /if \(ratePending\) \{\s*submitLockedRef\.current = false;\s*setSaveState\(\{ type: "error", message: "최신 환율을 확인하는 중입니다\./, "Enter submit is also blocked");
-  // 오프라인 저장은 환율을 쓰지 않으므로 막지 않는다: 오프라인 분기가 ratePending 검사보다 앞에 있어야 한다.
-  assert.ok(form.indexOf("await saveToOutbox();\n      } catch") < form.indexOf("if (ratePending) {"));
-  assert.match(form, /\n    ratePending,\n/);
+  assert.match(form, /useEffect\(\(\) => \{\s*refreshRatesOnOpen\(\);\s*\}, \[refreshRatesOnOpen\]\);/);
+  assert.match(form, /const rates = await ratesForSaving\(\);/);
+  assert.match(form, /inputToKrw: saveInputToKrw,\s*vndToKrw: saveVndToKrw,/);
+  assert.doesNotMatch(form, /!ratePending && Boolean/, "the save button is not blocked while rates refresh");
+  // 오프라인 저장은 환율을 쓰지 않으므로 환율 조회보다 앞에 있다.
+  assert.ok(form.indexOf("await saveToOutbox();\n      } catch") < form.indexOf("await ratesForSaving()"));
+  const provider = fs.readFileSync(path.join(rootDir, "components/settings/app-settings-provider.tsx"), "utf8");
+  assert.match(provider, /document\.visibilityState === "visible"\) rateKeeper\.refreshIfOld\(\);/);
 });
 
 test("Task 67: emptied month inputs keep the current month", () => {
@@ -3118,12 +3166,10 @@ test("Task 67: a rejected offline item does not block the items after it", async
 test("Task 68: the electric tab saves with the provider's fresh rate and refreshes today on resume", () => {
   const view = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
   assert.doesNotMatch(view, /apiExchangeRateProvider|getVndKrwRate|setQuote/, "no rate fetched once at mount");
-  assert.match(view, /useEffect\(\(\) => \{\s*refreshRatesIfOld\(\);\s*\}, \[refreshRatesIfOld\]\);/, "showing the tab refreshes old rates");
-  assert.match(view, /const ratePending = loadingSettings \|\| refreshingRates;/);
-  assert.match(view, /const saveVndToKrw = ratePending \? "" : ratesToKrw\.VND \?\? "";/);
-  assert.match(view, /const canSave = Boolean\(readingDate && meterValue && saveVndToKrw && /, "save is disabled while rates refresh");
-  assert.match(view, /if \(ratePending\) \{\s*setSaveState\(\{ type: "error", message: "최신 환율을 확인하는 중입니다\." \}\);\s*return;/, "Enter submit is also blocked");
-  assert.match(view, /vndToKrw: saveVndToKrw \}/, "the saved reading carries the provider rate");
+  assert.match(view, /useEffect\(\(\) => \{\s*refreshRatesOnOpen\(\);\s*\}, \[refreshRatesOnOpen\]\);/, "showing the tab refreshes rates");
+  assert.match(view, /const canSave = Boolean\(readingDate && meterValue && hasVndRate && /);
+  assert.match(view, /const rates = await ratesForSaving\(\);\s*const vndToKrw = rates\?\.ratesToKrw\.VND;/, "the saved reading carries the rate fetched right before saving");
+  assert.match(view, /\.\.\.draft,\s*vndToKrw,/);
   assert.match(view, /const \[todayValue, setTodayValue\] = useState\(today\);/);
   assert.match(view, /setReadingDate\(\(current\) => current === todayValue \? nextToday : current\);/, "only an untouched default date moves to the new today");
   assert.match(view, /hiddenFor >= RESUME_RELOAD_AFTER_MS\) \{\s*void reloadReadings\(\);/);
@@ -3332,7 +3378,7 @@ function createQuickRegisterHarness({ fetchResponse, online = true }) {
   const pendingEffects = [];
   const sameDeps = (left, right) => left && right && left.length === right.length && left.every((value, offset) => value === right[offset]);
   const settings = { loadingSettings: false, refreshingRates: false, rateStatus: "정상", ratesToKrw: { VND: "0.0056" }, refreshCalls: 0 };
-  settings.refreshRatesIfOld = () => { settings.refreshCalls += 1; };
+  settings.ratesForSaving = () => { settings.refreshCalls += 1; return settings.nextRates ?? Promise.resolve({ ratesToKrw: settings.ratesToKrw, status: settings.rateStatus, stale: false }); };
   const requests = [];
   const cache = { applied: [], invalidated: 0 };
   const events = [];
@@ -3436,18 +3482,18 @@ test("Task 78: rule-categorized bank notifications register in one tap with the 
 
   // 환율을 다시 받는 중이면 끝난 뒤 새 환율로 저장한다. 성공하면 캐시 반영 후 등록 처리.
   harness = createQuickRegisterHarness({ fetchResponse: () => ({ ok: true, json: async () => ({ transaction: { id: "t-1" } }) }) });
+  let resolveRates;
+  harness.settings.nextRates = new Promise((resolve) => { resolveRates = resolve; });
   hook = harness.render();
-  hook.register(quickNotification);
-  assert.equal(harness.settings.refreshCalls, 1, "a rate older than a minute is fetched again");
-  harness.settings.refreshingRates = true;
+  const registering = hook.register(quickNotification);
+  assert.equal(harness.settings.refreshCalls, 1, "asks for the saving rate");
   hook = harness.render();
   assert.equal(hook.registeringId, quickNotification.id);
   await harness.flush();
-  assert.equal(harness.requests.length, 0, "never saves while the rate is being refreshed");
+  assert.equal(harness.requests.length, 0, "never saves before the saving rate arrives");
   hook.register({ ...quickNotification, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" });
-  harness.settings.refreshingRates = false;
-  harness.settings.ratesToKrw = { VND: "0.0057" };
-  hook = harness.render();
+  resolveRates({ ratesToKrw: { VND: "0.0057" }, status: "정상", stale: false });
+  await registering;
   await harness.flush();
   hook = harness.render();
   assert.equal(harness.requests.length, 1, "a second tap while one is pending is ignored");
