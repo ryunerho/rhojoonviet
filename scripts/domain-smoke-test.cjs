@@ -275,6 +275,102 @@ test("VND transactions keep the typed VND amount and old rows stay editable", ()
   assert.equal(validate({ amountVnd: "183050", amountKrw: "10000", inputCurrency: "KRW", inputAmount: "10000", inputToKrw: "1", vndToKrw: rate }), null);
 });
 
+test("Task 85: transaction record module builds and checks the six stored amount fields", () => {
+  const {
+    TRANSACTION_RECORD_SELECT,
+    buildTransactionRecordAmounts,
+    isPositiveCurrencyAmount,
+    isPositiveIntegerAmount,
+    isStoredRate,
+    resolveStoredInputToKrw,
+    toTransactionInsertRow,
+    validateTransactionAmountFields,
+    validateTransactionRateFields,
+  } = requireProject("lib/transactions/transaction-record.ts");
+  const { validateConvertedTransactionAmounts } = requireProject("lib/fx/transaction-amounts.ts");
+  const { convertOfflineTransactionDraft } = requireProject("lib/transactions/offline-sync.ts");
+  const { buildQuickRegisterDraft } = requireProject("lib/bank-notification/quick-register.ts");
+  const rate = "0.05463";
+
+  // 형식 검사: 지금 route·offline-sync 복사본과 같은 규칙.
+  assert.equal(isPositiveIntegerAmount("1"), true);
+  assert.equal(isPositiveIntegerAmount("007"), true);
+  assert.equal(isPositiveIntegerAmount("0"), false);
+  assert.equal(isPositiveIntegerAmount("1.5"), false);
+  assert.equal(isPositiveIntegerAmount("-1"), false);
+  assert.equal(isPositiveCurrencyAmount("10.55", "USD"), true);
+  assert.equal(isPositiveCurrencyAmount("10.555", "USD"), false);
+  assert.equal(isPositiveCurrencyAmount("10.5", "VND"), false);
+  assert.equal(isPositiveCurrencyAmount("1.234", "KWD"), true);
+  assert.equal(isPositiveCurrencyAmount("0", "VND"), false);
+  assert.equal(isPositiveCurrencyAmount("1".repeat(19), "VND"), false);
+  assert.equal(isStoredRate("0.05463"), true);
+  assert.equal(isStoredRate("1400"), true);
+  assert.equal(isStoredRate("0.123456789"), false, "more than 8 decimals");
+  assert.equal(isStoredRate("0"), false);
+  assert.equal(isStoredRate(" 0.05 "), false, "the transaction routes do not trim");
+  assert.equal(isStoredRate(undefined), false);
+
+  // 금액 4필드: route와 같은 순서·문구.
+  const fields = { amountVnd: "269083", amountKrw: "14700", inputCurrency: "USD", inputAmount: "10.5" };
+  assert.equal(validateTransactionAmountFields(fields), null);
+  assert.equal(validateTransactionAmountFields({ ...fields, amountVnd: "0" }), "VND 금액을 확인해 주세요.");
+  assert.equal(validateTransactionAmountFields({ ...fields, amountVnd: 269083 }), "VND 금액을 확인해 주세요.");
+  assert.equal(validateTransactionAmountFields({ ...fields, amountKrw: "" }), "KRW 금액을 확인해 주세요.");
+  assert.equal(validateTransactionAmountFields({ ...fields, inputCurrency: "usd" }), "입력 통화를 확인해 주세요.");
+  assert.equal(validateTransactionAmountFields({ ...fields, inputAmount: "10.555" }), "입력 금액을 확인해 주세요.");
+  assert.equal(validateTransactionRateFields({ inputToKrw: "1400", vndToKrw: rate }), null);
+  assert.equal(validateTransactionRateFields({ inputToKrw: "0", vndToKrw: rate }), "입력 통화 환율을 확인해 주세요.");
+  assert.equal(validateTransactionRateFields({ inputToKrw: "1400" }), "환율을 확인해 주세요.");
+
+  // 옛 거래 입력 통화 환율: [id]/route.ts·수정 시트와 같은 대체값.
+  assert.equal(resolveStoredInputToKrw({ inputCurrency: "USD", inputToKrw: "1400", vndToKrw: rate }), "1400");
+  assert.equal(resolveStoredInputToKrw({ inputCurrency: "VND", inputToKrw: null, vndToKrw: rate }), rate);
+  assert.equal(resolveStoredInputToKrw({ inputCurrency: "VND", inputToKrw: undefined, vndToKrw: rate }), rate);
+  assert.equal(resolveStoredInputToKrw({ inputCurrency: "KRW", inputToKrw: null, vndToKrw: rate }), "1");
+  assert.equal(resolveStoredInputToKrw({ inputCurrency: "USD", inputToKrw: null, vndToKrw: rate }), null);
+
+  // 저장 금액: 서버 검사를 통과하고, 입력 시트·알림 등록·오프라인 동기화가 지금 만드는 값과 같다.
+  const usd = buildTransactionRecordAmounts({ inputCurrency: "USD", inputAmount: "10.5", inputToKrw: "1400", vndToKrw: rate });
+  assert.deepEqual({ ...usd }, { ...fields, inputToKrw: "1400", vndToKrw: rate });
+  assert.equal(validateConvertedTransactionAmounts(usd), null);
+  const vnd = buildTransactionRecordAmounts({ inputCurrency: "VND", inputAmount: "98000", inputToKrw: rate, vndToKrw: rate });
+  assert.deepEqual({ ...vnd }, { amountVnd: "98000", amountKrw: "5354", inputCurrency: "VND", inputAmount: "98000", inputToKrw: rate, vndToKrw: rate });
+  assert.equal(validateConvertedTransactionAmounts(vnd), null);
+  assert.equal(buildTransactionRecordAmounts({ inputCurrency: "VND", inputAmount: "", inputToKrw: rate, vndToKrw: rate }), null);
+  assert.equal(buildTransactionRecordAmounts({ inputCurrency: "VND", inputAmount: "1", inputToKrw: "0.0001", vndToKrw: "0.0001" }), null, "rounds to 0 KRW");
+  assert.equal(buildTransactionRecordAmounts({ inputCurrency: "USD", inputAmount: "abc", inputToKrw: "1400", vndToKrw: rate }), null);
+
+  const quick = buildQuickRegisterDraft(
+    { id: "9f0e7b52-6a3c-4f0a-9a43-3df1f2f0c111", kind: "account_withdrawal", amountVnd: "100000", spentDate: "2026-11-05", memo: "집세", category: "주거" },
+    { vndToKrw: "0.0056", rateStatus: "정상" },
+  );
+  const quickAmounts = buildTransactionRecordAmounts({ inputCurrency: "VND", inputAmount: "100000", inputToKrw: "0.0056", vndToKrw: "0.0056" });
+  for (const key of Object.keys(quickAmounts)) assert.equal(quick[key], quickAmounts[key], `quick-register ${key}`);
+
+  const offlineBase = {
+    clientTransactionId: "2e5c5470-a194-4a70-98cf-9a38d253c2c3",
+    spentDate: "2026-07-11", category: "식비", inputCurrency: "USD", inputAmount: "10.5", memo: null, queuedAt: "2026-07-11T10:00:00.000Z",
+  };
+  const offline = convertOfflineTransactionDraft(offlineBase, rate, { USD: "1400", VND: rate }, "정상");
+  for (const key of Object.keys(usd)) assert.equal(offline[key], usd[key], `offline-sync ${key}`);
+
+  // insert 행: 지금 거래 저장 API와 오프라인 동기화 API의 열과 같다.
+  assert.deepEqual(toTransactionInsertRow({ ...offline, clientTransactionId: offlineBase.clientTransactionId }), {
+    id: offlineBase.clientTransactionId, user_id: null, spent_date: "2026-07-11", category: "식비",
+    amount_vnd: "269083", amount_krw: "14700", input_currency: "USD", input_amount: "10.5",
+    input_to_krw: "1400", vnd_to_krw: rate, exchange_rate_status: "정상", memo: null,
+  });
+  const quickRow = toTransactionInsertRow(quick);
+  assert.equal("id" in quickRow, false, "no client ID → DB assigns one");
+  assert.equal(quickRow.bank_notification_id, "9f0e7b52-6a3c-4f0a-9a43-3df1f2f0c111");
+  assert.equal(quickRow.memo, "집세");
+  assert.equal(toTransactionInsertRow({ ...quick, memo: undefined }).memo, null);
+
+  const postRoute = fs.readFileSync(path.join(rootDir, "app/api/transactions/route.ts"), "utf8");
+  assert.ok(postRoute.includes(JSON.stringify(TRANSACTION_RECORD_SELECT)), "same select as the POST route");
+});
+
 test("shared input validators check dates, IDs, memo length and JSON bodies", async () => {
   const { isIsoDate, isUuid, readJsonObject, validateMemo } = requireProject("lib/validation/input.ts");
   const { MEMO_MAX_LENGTH } = requireProject("types/transactions.ts");
