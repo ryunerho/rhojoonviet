@@ -1427,3 +1427,30 @@
   - 동작 변화(Task 86 결정 2): 반올림해 0원이 되는 금액은 서버에 보내지 않는다. 입력 시트는 "입력 금액을 확인해 주세요."를 보이고, 알림 바로 등록은 draft를 만들지 않아 기존 환율 안내 문구를 보이며, 수정 시트는 저장 버튼이 꺼진다. 전에는 서버로 보내 400을 받았다. 저장 가능한 금액의 값은 그대로다.
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 103개(102 → 103, 새 1개 "Task 87": 수정 hook을 실행해 옛 VND·KRW·기타 통화·환율 있는 거래 4경우의 캐시 `inputToKrw`가 `resolveStoredInputToKrw`와 같은지, 알림 바로 등록 0원·잘못된 환율이 draft 없음인지, 입력 시트·수정 시트가 module을 쓰고 복사본이 없는지). 옛 hook으로 돌리면 이 테스트가 `null !== '0.055'`로 실패하는 것을 확인했다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 입력 시트·수정 시트 화면 저장 흐름은 동작 테스트가 아니라 source 확인이다(4번 save gateway에서 동작 테스트로 바꿀 예정). 운영에서 실제 저장·수정은 하지 않았다. iPhone 실기기 미검증.
+
+### Task 88: 전기 기록 module — 월 조회·단가 설정 조회·기본 단가를 한 곳에 모으기 (2026-11-06)
+
+- 배경: 아키텍처 계획 3번. 전기 기록 조회·저장 API(`electric-readings/route.ts`)와 수정·삭제 API(`[id]/route.ts`)에 조회 열 문자열, 월 조회(`fetchMonthRows`), 단가 설정 조회가 따로 복사돼 있었다. 기본 단가 `"4400"` 리터럴도 6곳에 있었다.
+- 범위: `lib/electric/electric-record-store.ts`(새 파일), `lib/electric/constants.ts`, `lib/electric/calculations.ts`, `app/api/electric-readings/route.ts`, `app/api/electric-readings/[id]/route.ts`, `app/api/settings/route.ts`, `components/electric/electric-view.tsx`, `GLOSSARY.md`, `scripts/domain-smoke-test.cjs`. POST의 환율 2개 혼용(아래 미결정)은 동작이 바뀌므로 이번 범위에서 뺐다.
+- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0, 기존 전기 테스트 통과. 응답·오류 문구·DB 조회 순서가 전과 같음을 테스트로 확인한다.
+- 결과(앱 변경은 `chore:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
+  - 새 module `electric-record-store.ts`: `ELECTRIC_READING_SELECT`, `fetchElectricMonthRows`, `fetchElectricityRateSettings`, `toElectricityRateSettings`(설정 행 → 단가 설정, 행이 없으면 기본 단가), `respondWithElectricMonth`(그 달 기록 → 단가 설정 순서로 읽고 전기 탭 응답을 만든다. 오류 문구는 기존 두 문구 그대로).
+  - 전기 API 4개 메서드(GET·POST·PATCH·DELETE)의 응답 끝부분과 두 route의 로컬 조회 함수·조회 열 복사본을 지웠다.
+  - 기본 단가는 `DEFAULT_ELECTRICITY_RATE_SETTINGS`(`lib/electric/constants.ts`) 하나만 쓴다. 쓰이지 않게 된 `ELECTRIC_RATE_VND_PER_KWH`는 지웠다. 설정 API도 `toElectricityRateSettings`를 쓴다.
+  - 동작 변화 없음. `[id]/route.ts`의 Supabase 미설정 분기(도달할 수 없던 코드)가 없어졌다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 104개(103 → 104, 새 1개 "Task 88": 월 응답이 `buildElectricReadingsResponse` 결과와 같은지, 기록 → 설정 조회 순서, 기록 오류·설정 오류 500 문구, 기록 오류 뒤 설정을 읽지 않는지, 삭제 API 실제 호출 응답과 조회 순서, 설정 행이 없을 때 기본 단가, route에 조회 복사본이 없고 `"4400"`이 constants에만 있는지). PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 남긴 문제(Task 89에서 처리): 전기 기록 저장(POST)은 `vnd_to_krw`에 클라이언트가 보낸 환율을 저장하고, 단가 VND 환산(`rate_vnd_per_unit`)에는 서버가 새로 받은 VND 환율을 쓴다(`route.ts` 단가 계산부). 한 기록에 VND 환율이 2개 섞인다. 새 기록의 요금은 `rate_amount_per_unit`·`rate_to_krw`로 계산하므로 금액 영향은 옛 호환 열 `rate_vnd_per_unit`에 한정된다.
+- 미실행: 운영에서 실제 전기 저장·수정·삭제는 하지 않았다. iPhone 실기기 미검증.
+
+### Task 89: 전기 기록 저장이 VND 환율 하나만 쓰기 (2026-11-06)
+
+- 배경: Task 88에서 남긴 문제. 전기 기록 저장(POST)은 `vnd_to_krw`에 앱이 보낸 환율을 저장하면서, 단가의 VND 환산(옛 호환 열 `rate_vnd_per_unit`)에는 서버가 새로 받은 VND 환율을 썼다. VND 단가도 KRW를 거쳐 되돌려서, 설정 시점 환율(`rate_to_krw`)과 서버 환율이 다르면 4,400 VND 단가가 다른 값(예: 5,000)으로 저장될 수 있었다.
+- 사용자 결정(2026-11-06): 권장안대로 한 기록에 VND 환율 하나만 쓴다.
+- 범위: `lib/electric/calculations.ts`(`electricRateVndPerUnit` 추가), `app/api/electric-readings/route.ts`, `scripts/domain-smoke-test.cjs`.
+- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. 앱 환율과 서버 환율이 다른 저장 요청에서 `rate_vnd_per_unit`이 기록의 환율로만 계산되는지 저장 API를 호출해 확인한다.
+- 결과(앱 변경은 `fix:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
+  - `electricRateVndPerUnit`: VND 단가는 입력값 그대로, 다른 통화 단가는 단가 환율로 KRW를 구한 뒤 그 기록의 `vnd_to_krw`(앱이 저장 직전에 받은 환율, 60초 규칙)로 VND로 바꾼다.
+  - 저장 API가 이 함수를 쓴다. 서버 환율 조회는 그대로 남는다(단가 설정에 환율이 없을 때 `rate_to_krw`로 쓰기 때문). `rate_to_krw`·`vnd_to_krw`·`rate_amount_per_unit` 저장값은 바뀌지 않는다.
+  - 영향: 새로 저장하는 기록의 `rate_vnd_per_unit`만 바뀐다. 요금 계산은 `rate_amount_per_unit`·`rate_to_krw`가 있으면 그것을 쓰므로 새 기록의 화면 금액은 그대로다. 이미 저장한 기록은 다시 계산하지 않는다(D-014).
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 105개(104 → 105, 새 1개 "Task 89": VND 단가 그대로, USD 단가 환산, 잘못된 단가 빈 값, 저장 API에서 앱 환율 0.0055·서버 환율 0.005·설정 환율 0.0056일 때 VND 단가 4400·USD 단가가 기록 환율로만 환산되는지). 옛 계산으로 돌리면 이 테스트가 `'5000' !== '4400'`으로 실패하는 것을 확인했다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 운영에서 실제 전기 저장은 하지 않았다. 운영 DB에 이미 섞인 값으로 저장된 기록이 있는지는 조회하지 않았다(재계산하지 않으므로 고치지 않는다).
