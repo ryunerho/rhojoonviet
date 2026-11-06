@@ -87,3 +87,21 @@ Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · V
 - 수동 화면 QA를 요청하지 않는다. 화면 확인이 필요하면 자동 테스트를 추가한다.
 - 기술 용어보다 "무엇을, 왜"를 먼저 쉬운 말로 설명한다. 설계 판단에는 실측 근거(건수, 응답 시간, 변동 폭)를 붙인다.
 - 속도보다 **데이터 정확성·최신성**이 우선이다.
+
+## Agent skills
+
+### Issue tracker
+
+두 문서의 역할은 다음과 같이 나뉜다. 상세 규칙은 `docs/agents/issue-tracker.md`를 따른다.
+
+- `docs/TASKS.md`: 프로젝트 전체의 **공식 작업 목록**. 완료 기준과 검증 결과의 기준 문서다.
+- `.scratch/<feature>/`: Matt Pocock Skills가 만드는 **기능별 상세 이슈·요구사항 분석·작업 티켓** (로컬 전용, `.gitignore` 대상, 커밋하지 않는다).
+- `.scratch`의 중요한 상태 변화나 완료 결과만 필요할 때 `docs/TASKS.md`에 요약해 반영한다. 같은 작업을 두 곳에 각각 새 항목으로 등록하지 않는다.
+
+### Triage labels
+
+Default five roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), used as `Status:` values. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root (neither exists yet; created lazily). See `docs/agents/domain.md`.
