@@ -1469,3 +1469,16 @@
   - 알림 바로 등록·수정·삭제 hook에서 fetch·응답 파싱·캐시 복사 코드가 빠졌다. 화면 문구와 목록 처리 흐름은 위 결정 외에는 그대로다.
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 106개(105 → 106, 새 1개 "Task 90": 입력 시트 성공·2xx 본문 없음·응답 없음→보관함·환율 없음→보관함·보관함 불가 문구·서버 오류 2가지·알림 409·알림 응답 없음, 바로 등록 2xx 본문 없음, 수정 실패 3가지·2xx 본문 없음·월 변경 캐시 비우기, 삭제 4가지, 세 hook에 fetch·캐시 복사본이 없는지). 기존 바로 등록·수정 harness는 gateway를 같은 가짜 fetch·캐시로 불러오게 바꿨다. 세 hook을 이전 코드로 돌리고 같은 가짜 fetch·캐시를 주면 이 테스트가 "2xx 본문 없음" 단계에서 실패하는 것을 확인했다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 운영에서 실제 저장·수정·삭제·오프라인 보관은 하지 않았다. iPhone Safari·설치형 PWA 실기기 미검증.
+
+### Task 91: 표시 금액 계산을 하나의 module로 모으기 (2026-11-06)
+
+- 배경: 아키텍처 계획 5번. 표시 금액을 소수 4자리 정수(BigInt)로 바꾸는 `parseAmountScaled`와 되돌리는 문자열 변환이 `lib/transactions/display-amount.ts`, `lib/calendar/transactions.ts`(2벌), `lib/analytics/summary.ts`, `lib/analytics/comparison.ts`에 같은 코드로 복사돼 있다. 한 곳만 고치면 달력·분석 합계가 서로 어긋날 수 있다.
+- 범위: `lib/transactions/display-amount.ts`에 공용 함수를 두고 나머지 세 파일이 쓰게 한다. `scripts/domain-smoke-test.cjs`. 화면·서버 API·DB·의존성은 바꾸지 않는다. 다른 파일이 쓰는 export 이름은 그대로 둔다.
+- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. 표시 금액 결과가 바뀌지 않는다(기존 테스트 그대로 통과). 소수·잘못된 값·자릿수 경계를 공용 함수 테스트로 확인하고, 세 파일에 복사본이 없는지 확인한다.
+- 결과(앱 변경은 `refactor`성 정리라 `chore:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
+  - `lib/transactions/display-amount.ts`에 `DISPLAY_AMOUNT_SCALE`, `parseDisplayAmountScaled`, `formatDisplayAmountScaled`, `compareDisplayAmounts`를 두고 `sumDisplayCurrencyAmounts`도 이 함수로 계산한다.
+  - `lib/calendar/transactions.ts`(`parseAmountScaled`·`sumAmountStrings`·`sumColorBasisAmounts` 안의 복사본), `lib/analytics/summary.ts`(`parseAmountScaled`·`formatAmountScaled`·`compareIntegerStrings`), `lib/analytics/comparison.ts`(`parseAmountScaled`, 일평균 문자열 변환)의 복사본을 지웠다. 다른 파일이 쓰는 export 이름(`sumTransactions`, `sumColorBasisAmounts`, `getTransactionAmount`, `sumCurrencyAmounts`, `getDailyAverage` 등)은 그대로다.
+  - 동작 변화 없음. 화면·서버 API·DB·의존성 변경 없음.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 107개(106 → 107, 새 1개 "Task 91": 공용 함수의 변환·되돌리기, 합계에서 빠지는 값 8가지, 0.1+0.2=0.3, 비교, 같은 거래의 달력 합계 = 분석 분류별 합의 합, 주거 제외 색 기준, USD·CLF 일평균, 세 파일에 복사본이 없는지). 일회성 확인(커밋하지 않음): HEAD 코드와 새 코드를 무작위 거래 3,000묶음(통화 6개, 잘못된 금액 포함)으로 7개 함수(`sumTransactions`, `sumColorBasisAmounts`, `buildDailyColorAverageBasis`, `summarizeByCategory`, `sumCurrencyAmounts`, `getDailyAverage`, `getDailyAmountTone`)에 넣어 21,000번 비교해 모두 같았다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
+- 미실행: 운영 화면에서 달력·분석 금액을 직접 보지는 않았다(표시 결과가 같다는 것은 위 비교로 확인). iPhone Safari·설치형 PWA 실기기 미검증.
+- 남긴 것(이번 범위 밖, 바꾸지 않음): `formatCalendarAmount`는 소수가 있는 금액의 짧은 표시(예: `1.2k`)를 `Number`로 계산한다. 표시용 반올림이라 저장 금액에는 영향이 없다. `lib/fx/money.ts`의 USD 센트 계산(`USD_AMOUNT_SCALE`)은 단위가 달라 합치지 않았다.
