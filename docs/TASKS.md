@@ -1357,3 +1357,12 @@
 - 결과: `AGENTS.md`에서 2026-09-28·2026-09-25 지난 기록 절(승인 경계를 느슨하게 하는 문구, 삭제된 Windows 경로, "이 규칙을 우선한다")을 지웠다. 탭 이름(설정, 탭 ID `database`), 다중 통화 저장 필드, 계산 탭 설정 통화·USD, ISO 소수 자릿수, 설정 단가 전기요금, Excel `input_to_krw` 컬럼, DB 쓰기 서버 API 전용, 검증 명령(`verify:isolated`, `npm test` 직접 실행 금지)을 현재 상태로 맞췄다. 사전 확인 문서 7개 필수 읽기는 "작업 관련 문서 확인 + DECISIONS 충돌 시 멈춤"으로 바꿨다. 두 파일에서 없는 파일(`docs/NEXT_STEPS.md`, `HANDOFF-CLAUDE-CODE.md`) 언급과 "대체한다" 표현을 지웠다.
 - 검증: 문서만 수정. `find docs -maxdepth 1 -type f | sort` 11개 확인. 두 파일에서 `NEXT_STEPS`, `HANDOFF-CLAUDE`, `4400`, `서버 액션`, `DB 탭` 잔여 없음을 grep으로 확인. 탭 ID(`components/tabs/tab-config.ts`), Excel 컬럼(`lib/db-excel/transactions.ts`), 계산 탭 통화(`components/forms/exchange-calculator.tsx`), 헤지 기본값 2500ms(`lib/fx/server-exchange-rate.ts`)를 코드와 대조.
 - 미실행: `npm run verify:isolated`(앱 코드 변경 없음). `AGENTS.md`를 `CLAUDE.md` 안내로 줄이는 통합은 다음 작업 후보로 남긴다.
+
+### Task 83: 환율 조회 규칙 문구 정리 — CLAUDE.md §3 · D-023 (2026-11-06)
+
+- 배경: 아키텍처 리뷰에서 문서와 코드가 어긋난 점을 찾았다. CLAUDE.md는 "화면을 열 때마다 최신 조회"라고 하는데, 클라이언트는 60초(`RATE_REFRESH_AFTER_MS`) 이내면 다시 조회하지 않고 저장 직전에도 새로 받지 않는다. D-023은 "15분 캐시 우선"이라고 하는데, 서버(`lib/fx/server-exchange-rate.ts`)는 요청마다 새로 조회한다. 사용자가 "열 때 항상 조회 + 저장 직전 60초 넘었으면 다시 조회"로 확정했다(최신성과 속도를 함께 지키는 기준).
+- 범위: `CLAUDE.md` §3, `docs/DECISIONS.md` D-023, `docs/TASKS.md`(이 항목). 앱 코드 변경 없음.
+- 완료 기준: 두 문서가 확정 규칙과 같은 내용이다. 남은 문서에 "15분 캐시 우선" 표현이 없다.
+- 결과: CLAUDE.md §3을 "입력 화면을 열 때마다 조회, 저장 직전 60초 넘었으면 다시 조회해 그 환율로 저장"으로 고쳤다. D-023을 현재 서버 동작(요청마다 조회, 실패·2500ms 초과 시 폴백·`stale: true`)과 클라이언트 규칙으로 고치고 변경 이력을 남겼다.
+- 검증: 문서만 수정. `grep`으로 AGENTS.md·README·docs에 "15분 캐시" 환율 표현이 남지 않음을 확인(D-029 로그인 제한의 15분은 무관).
+- 미실행: `npm run verify:isolated`(앱 코드 변경 없음). **새 규칙의 코드 반영은 아직 안 됐다** — 지금 코드는 열 때 60초 이내면 생략하고 저장 직전에는 다시 조회하지 않는다. 아키텍처 계획의 "저장용 환율 hook" 작업에서 반영한다.
