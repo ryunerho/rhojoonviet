@@ -1339,3 +1339,14 @@
 - 결과: 규칙 매칭 때 문구의 모든 공백을 지우고 대소문자를 무시한다. "King Food" 규칙이 "KINGFOODMA"·"king food ho chi minh"에 걸리고, "KING FDOOD"는 걸리지 않는다. 저장 값은 그대로다.
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 100개(기존 테스트에 띄어쓰기 무시 검사 3개 추가), route 41, Origin 47, intake 15, build 성공.
 - 미실행: 운영에서 실제 "KINGFOODMA" 알림으로 확인하지 않았다(배포 전). 이미 들어온 알림은 바뀌지 않는다.
+
+### Task 82: AGENTS.md·CLAUDE.md 규칙 정합성 정리 (2026-11-06)
+
+- 배경: 프롬프트 감사(`/claude-api prompt-audit`) 결과. `AGENTS.md`가 D-027 이전 사실(DB 탭, VND/KRW 전용, 고정 4,400 VND 단가, Excel 9개 컬럼)과 지난 승인 기록을 담고 있어 `CLAUDE.md`와 충돌한다. 두 파일 모두 저장소에 없는 인수인계 파일 이름을 적고 있다.
+- 범위: `AGENTS.md`, `CLAUDE.md`, `docs/TASKS.md`(이 항목). 앱 코드·DB·설정 변경 없음.
+  - `AGENTS.md`: 2026-09-28·2026-09-25 지난 기록 절 삭제(승인 경계 완화 문구, 삭제된 Windows 경로, "이 규칙을 우선한다"), 탭 이름 설정, 다중 통화, 설정 단가, Excel `input_to_krw`, 계산 탭 설정 통화·USD, DB 쓰기 서버 API 전용, 검증 명령을 `verify:isolated` 기준으로, 사전 확인 문서는 작업 관련 문서 + DECISIONS 충돌 시 멈춤.
+  - 두 파일: 없는 파일(`docs/NEXT_STEPS.md`, `HANDOFF-CLAUDE-CODE.md`) 언급과 "대체한다" 표현 제거.
+- 완료 기준: 두 파일의 탭·통화·단가·검증·승인 규칙이 `CLAUDE.md`·D-027/D-028·코드와 일치. 문서만 수정이므로 `find docs -maxdepth 1 -type f | sort` 확인.
+- 결과: `AGENTS.md`에서 2026-09-28·2026-09-25 지난 기록 절(승인 경계를 느슨하게 하는 문구, 삭제된 Windows 경로, "이 규칙을 우선한다")을 지웠다. 탭 이름(설정, 탭 ID `database`), 다중 통화 저장 필드, 계산 탭 설정 통화·USD, ISO 소수 자릿수, 설정 단가 전기요금, Excel `input_to_krw` 컬럼, DB 쓰기 서버 API 전용, 검증 명령(`verify:isolated`, `npm test` 직접 실행 금지)을 현재 상태로 맞췄다. 사전 확인 문서 7개 필수 읽기는 "작업 관련 문서 확인 + DECISIONS 충돌 시 멈춤"으로 바꿨다. 두 파일에서 없는 파일(`docs/NEXT_STEPS.md`, `HANDOFF-CLAUDE-CODE.md`) 언급과 "대체한다" 표현을 지웠다.
+- 검증: 문서만 수정. `find docs -maxdepth 1 -type f | sort` 11개 확인. 두 파일에서 `NEXT_STEPS`, `HANDOFF-CLAUDE`, `4400`, `서버 액션`, `DB 탭` 잔여 없음을 grep으로 확인. 탭 ID(`components/tabs/tab-config.ts`), Excel 컬럼(`lib/db-excel/transactions.ts`), 계산 탭 통화(`components/forms/exchange-calculator.tsx`), 헤지 기본값 2500ms(`lib/fx/server-exchange-rate.ts`)를 코드와 대조.
+- 미실행: `npm run verify:isolated`(앱 코드 변경 없음). `AGENTS.md`를 `CLAUDE.md` 안내로 줄이는 통합은 다음 작업 후보로 남긴다.

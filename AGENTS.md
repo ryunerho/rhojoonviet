@@ -2,9 +2,9 @@
 
 ## 인수인계서 위치 (항상 적용)
 
-- 현재 인수인계서는 **`HANDOVER.md`** (프로젝트 루트) 하나다 (로컬 전용, 커밋 금지). 예전의 `docs/NEXT_STEPS.md`를 대체한다.
+- 현재 인수인계서는 **`HANDOVER.md`** (프로젝트 루트) 하나다 (로컬 전용, 커밋 금지).
 - 인수인계서는 `/handover` 스킬로 작성·갱신한다.
-- 사용자가 "인수인계서 읽어"라고 하면 `HANDOVER.md`를 먼저 읽고 다음 작업을 정리해서 답한다. `docs/NEXT_STEPS.md`, `HANDOFF-CLAUDE-CODE.md`, `docs/HANDOFF*.md`는 과거 기록이므로 현재 상태 판단에 쓰지 않는다.
+- 사용자가 "인수인계서 읽어"라고 하면 `HANDOVER.md`를 먼저 읽고 다음 작업을 정리해서 답한다. `docs/HANDOFF*.md`는 과거 기록이므로 현재 상태 판단에 쓰지 않는다.
 - 새 인수인계서를 요청받으면 `/handover`를 실행해 `HANDOVER.md`를 덮어쓴다.
 
 ## 새 컴퓨터 재개 안내 (2026-10-02)
@@ -17,21 +17,7 @@ GitHub clone에서 재개할 때는 `docs/RECOVERY.md`와 `docs/OPERATIONS.md`�
 
 - 작업 루트는 WSL `/home/ryunerho/projects/rhojoon`이다. Windows의 예전 `C:\Users\ryune\Rhojoonviet\Source`는 2026-11-02에 지웠다.
 - 운영 DB 백업은 WSL `/home/ryunerho/projects/Backups`(저장소 기준 `../Backups`)에 둔다.
-- 현재 규칙·승인 경계는 `CLAUDE.md`가 기준이다. 아래 날짜별 안내는 당시 기록이며, `CLAUDE.md`와 다르면 `CLAUDE.md`를 따른다(커밋·push·배포·운영 DB 쓰기는 매번 사용자 승인).
-
-## 개발·운영 관리 안내 기록 (2026-09-28)
-
-당시 작업 루트는 `C:\Users\ryune\Rhojoonviet\Source`였고 이 폴더를 직접 사용하는 Local 환경을 유지했다(2026-11-02 삭제). 아래 순서의 기존 문서와 `docs/HANDOFF_2026-09-27.md`를 읽은 뒤, 최신 연결 상태·관리 범위는 `docs/OPERATIONS.md`를 확인한다.
-
-사용자는 이 대화에서 Source를 기준으로 운영 연결·배포·DB 변경·commit/push까지 관리하도록 요청했다. 이전 인수인계의 “미승인”은 당시 기록이며, 후속 구체적 작업에 필요한 운영 작업을 일률적으로 다시 승인받는 근거로 사용하지 않는다. 현재 UI/UX, OneDrive 원본, 기존 미커밋 문서를 보존한다. 준비 요청만으로 무관한 배포·데이터 삭제/덮어쓰기·비밀키 교체를 수행하지 않는다.
-
-Source에는 기존 로컬 `.env.local`을 복구했다. 앱 변경 검증은 운영 키를 비운 자식 프로세스에서 lint와 전체 테스트·빌드를 실행하는 `npm run verify:isolated`를 사용한다. 이는 아래 필수 검증을 묶어 실행한다. `main` push는 Vercel 운영 자동 배포를 유발하므로 같은 커밋을 CLI로 중복 배포하지 않는다.
-
-## 이전 준비본 안내 (2026-09-25)
-
-먼저 이 파일 → docs/HANDOFF.md → README.md → 아래 2절의 7개 문서를 읽는다. 원본은 보존했으며 앱 기능은 변경하지 않았다. 기존 대화나 자동 문서 읽기 기능에 의존하지 않는다. 이전 승인에는 배포·운영 DB 변경·commit/push가 포함되지 않는다. 최신 검증과 미완료 항목은 HANDOFF와 백업 manifest 참조.
-
-이 파일은 `rhojoonviet` 저장소에서 작업하는 에이전트(Codex, WorkBuddy 등)가 항상 따라야 할 개발 규칙이다. 사용자의 명시 요청이 없는 한 이 규칙을 우선한다.
+- 현재 규칙·승인 경계는 `CLAUDE.md`가 기준이다. 이 파일이 `CLAUDE.md`와 다르면 `CLAUDE.md`를 따른다(커밋·push·배포·운영 DB 쓰기는 매번 사용자 승인).
 
 ## 1. 프로젝트 목적
 
@@ -40,21 +26,13 @@ Source에는 기존 로컬 `.env.local`을 복구했다. 앱 변경 검증은 �
 - Next.js, TypeScript, Supabase, Vercel을 사용한다.
 - 초기 버전은 웹 앱으로 구현한다.
 - 향후 PWA 또는 모바일 앱 확장을 고려한다.
-- 핵심 화면은 달력 기반 소비 입력, 분석, 환율 계산, 전기요금 계산, DB 관리이다.
+- 핵심 화면은 달력 기반 소비 입력, 분석, 환율 계산, 전기요금 계산, 설정(통화·전기 단가·DB 관리)이다.
 
-## 2. 코드 작성 전 확인해야 할 문서
+## 2. 참고 문서
 
-코드를 작성하기 전에 아래 문서를 먼저 확인한다.
+작업과 관련된 문서를 확인한다: `docs/PRODUCT_SPEC.md`, `docs/UX_SPEC.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/TASKS.md`, `docs/DECISIONS.md`.
 
-1. `docs/PRODUCT_SPEC.md`
-2. `docs/UX_SPEC.md`
-3. `docs/ARCHITECTURE.md`
-4. `docs/DATABASE_SCHEMA.md`
-5. `docs/IMPLEMENTATION_PLAN.md`
-6. `docs/TASKS.md`
-7. `docs/DECISIONS.md`
-
-작업 범위가 의사결정과 충돌하면 구현을 멈추고 사용자에게 확인한다.
+작업 범위가 `docs/DECISIONS.md`의 확정 결정과 충돌하면 구현을 멈추고 사용자에게 확인한다.
 
 ## 3. 작업 단위 규칙
 
@@ -93,12 +71,12 @@ Source에는 기존 로컬 `.env.local`을 복구했다. 앱 변경 검증은 �
 2. 분석
 3. 계산
 4. 전기
-5. DB
+5. 설정 (탭 ID `database`)
 
 규칙:
 
 - 소비 입력과 수정은 달력 탭에서 처리한다.
-- 계산 탭은 VND/KRW·USD/KRW 환산과 VND 기준 환차익/손 계산만 제공하며 소비 데이터를 저장하지 않는다.
+- 계산 탭은 설정 통화·USD 기준 환산과 환차익/손 계산만 제공하며 소비 데이터를 저장하지 않는다.
 - 탭 이름을 임의로 변경하지 않는다.
 - 하단 탭은 고정 위치를 유지한다.
 - 현재 활성 탭은 명확히 구분한다.
@@ -108,7 +86,7 @@ Source에는 기존 로컬 `.env.local`을 복구했다. 앱 변경 검증은 �
 
 - Supabase PostgreSQL을 기본 DB로 사용한다.
 - 클라이언트에서 서비스 역할 키를 노출하지 않는다.
-- DB 쓰기 작업은 가능한 서버 API 또는 서버 액션을 통해 수행한다.
+- DB 쓰기 작업은 서버 API(`app/api/**`)에서 service role로만 수행한다.
 - 주요 테이블은 `docs/DATABASE_SCHEMA.md`의 구조를 따른다.
 - MVP는 개인 단일 사용자 기준이지만, 향후 Auth 확장을 위해 `user_id` nullable 구조를 고려한다.
 - Excel 업로드처럼 데이터 손실 위험이 있는 작업은 DB 트랜잭션으로 처리한다.
@@ -139,9 +117,8 @@ Source에는 기존 로컬 `.env.local`을 복구했다. 앱 변경 검증은 �
 
 ## 10. 환율 계산 로직 주의사항
 
-- 거래 저장과 소비 분석의 기준 환율은 VND/KRW만 사용한다.
-- 계산 탭은 보조 계산을 위해 VND/KRW와 USD/KRW를 함께 표시한다.
-- USD는 거래의 입력 통화 또는 저장 데이터로 사용하지 않는다.
+- 거래는 설정에서 고른 통화(KPW 제외)로 입력하고, `input_currency`·`input_amount`·저장 당시 `input_to_krw`와 VND/KRW 호환 금액(`amount_vnd`, `amount_krw`, `vnd_to_krw`)을 함께 저장한다.
+- 분석에서 다른 통화로 보여줄 때는 화면 환산만 하고 저장값은 바꾸지 않는다.
 - VietLedger 방식과 동일하게 `vnd_to_krw = 1 VND당 KRW`로 정규화한다.
 - VND에서 KRW로 변환할 때는 곱한다.
 - KRW에서 VND로 변환할 때는 나눈다.
@@ -151,18 +128,18 @@ amount_krw = amount_vnd * vnd_to_krw
 amount_vnd = amount_krw / vnd_to_krw
 ```
 
-- 계산 탭에는 VND와 USD의 환율 상태와 계산용 숫자 환율을 표시한다.
+- 계산 탭에는 설정 통화와 USD의 환율 상태와 계산용 숫자 환율을 표시한다.
 - 환율 refresh 성공 시 상태는 `정상`으로 표시한다.
 - 환율 refresh 실패 시 상태는 `이상`으로 표시한다.
-- VND/KRW 금액은 정수로 입력·표시하고, USD 금액과 USD/KRW 환율은 소수점 첫째 자리까지 입력·표시한다.
-- 계산 탭에는 VND 금액, 현재 환율, 예상 환율을 입력해 KRW 기준 환차익/손을 계산하는 보조 UI를 제공한다.
+- VND/KRW 금액은 정수로 입력·표시하고, 그 밖의 통화 금액은 통화별 ISO 소수 자릿수(최대 4자리)를 따른다.
+- 계산 탭에는 설정 통화 금액, 현재 환율, 예상 환율을 입력해 KRW 기준 환차익/손을 계산하는 보조 UI를 제공한다.
 - 환차익/손 계산값은 소비 내역 저장 데이터에 포함하지 않는다.
 - 환율 출처, 고시 기준 시각, 앱 조회 시각, 고시 단위는 화면에 표시하지 않는다.
 - 저장 시점의 `vnd_to_krw`를 거래 데이터에 함께 저장한다.
 
 ## 11. Excel 업로드/다운로드 주의사항
 
-- Excel 다운로드/업로드는 DB 탭 기능이다.
+- Excel 다운로드/업로드는 설정 탭 기능이다.
 - 다운로드는 전체 기간 또는 특정 기간을 지원한다.
 - 업로드는 전체 기간 또는 특정 기간을 지원하되, MVP 기본 정책은 `미리보기 후 기간교체`이다.
 - 파일 업로드 직후 DB를 변경하지 않는다.
@@ -183,6 +160,7 @@ amount_vnd
 amount_krw
 input_currency
 input_amount
+input_to_krw
 vnd_to_krw
 exchange_rate_status
 memo
@@ -194,8 +172,8 @@ memo
 
 - 해당 월 초 입력된 계량기 수치: `a`
 - 입력하는 계량기 수치: `b`
-- 전기요금: `(b - a) * 4400 VND`
-- 일평균금액: `((b - a) * 4400) / (입력일 - 월초일)`
+- 전기요금: `(b - a) * 단가` (단가는 설정에서 바꿀 수 있고, 각 기록에 당시 단가·통화·KRW 환율을 저장한다)
+- 일평균금액: `((b - a) * 단가) / (입력일 - 월초일)`
 
 주의사항:
 
@@ -204,27 +182,17 @@ memo
 - history는 일자 기준 내림차순으로 표시한다.
 - history 일평균금액은 이전 입력일과 현재 입력일 사이의 사용금액을 두 입력일 사이 일수로 나눈 값으로 계산한다.
 - 누적금액은 월 기준값부터 현재 행까지의 누적 사용량으로 계산한다.
-- 통화 토글은 VND/KRW로 제공하되 원본 계산은 VND 기준이다.
+- 요금은 각 기록에 저장된 당시 단가·통화·환율로 계산한다. 단가를 바꿔도 과거 기록은 다시 계산하지 않는다.
 
 ## 13. 작업 완료 후 검증 명령어
 
-앱 코드가 존재하는 작업을 완료한 뒤에는 반드시 아래 검증을 실행한다.
+앱 코드를 바꾼 작업은 운영 키를 비운 상태로 lint·테스트·build를 묶어 실행하는 아래 명령으로 검증한다.
 
 ```bash
-npm run build
+npm run verify:isolated
 ```
 
-테스트 스크립트가 프로젝트에 존재하면 함께 실행한다.
-
-```bash
-npm test
-```
-
-lint 스크립트가 프로젝트에 존재하면 함께 실행한다.
-
-```bash
-npm run lint
-```
+`npm test`를 직접 실행하지 않는다. 운영 `.env.local`을 읽기 때문이다.
 
 의존성 변경이 있으면 운영 의존성 보안 감사도 실행한다.
 
