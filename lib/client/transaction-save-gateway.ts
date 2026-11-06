@@ -1,4 +1,5 @@
 import { BANK_NOTIFICATION_NOT_PENDING } from "@/lib/bank-notification/pending";
+import { apiErrorMessage, jsonRequest, requestApi } from "@/lib/client/api-request";
 import { applyTransactionToCache, invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { resolveStoredInputToKrw } from "@/lib/transactions/transaction-record";
@@ -34,46 +35,28 @@ export type TransactionEditInput = {
   memo: string | null;
 };
 
-async function readJson(response: Response): Promise<Record<string, unknown>> {
-  try {
-    const payload: unknown = await response.json();
-    return payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
-  } catch {
-    return {};
-  }
-}
-
 async function writeTransaction(url: string, init: RequestInit, failedMessage: string): Promise<TransactionWriteResult> {
-  let response: Response;
+  const response = await requestApi(url, init);
 
-  try {
-    response = await fetch(url, init);
-  } catch {
-    return { kind: "noResponse", message: failedMessage };
-  }
+  if (response.kind === "noResponse") return { kind: "noResponse", message: failedMessage };
 
-  const payload = await readJson(response);
-  const error = typeof payload.error === "string" && payload.error ? payload.error : null;
+  const { payload } = response;
 
   if (!response.ok) {
     if (payload.code === BANK_NOTIFICATION_NOT_PENDING) {
-      return { kind: "notificationUnavailable", message: error ?? NOTIFICATION_UNAVAILABLE_FALLBACK_MESSAGE };
+      return { kind: "notificationUnavailable", message: apiErrorMessage(payload, NOTIFICATION_UNAVAILABLE_FALLBACK_MESSAGE) };
     }
 
-    return { kind: "rejected", message: error ?? failedMessage };
+    return { kind: "rejected", message: apiErrorMessage(payload, failedMessage) };
   }
 
   const transaction = payload.transaction as { id?: unknown } | undefined;
   return { kind: "ok", id: typeof transaction?.id === "string" && transaction.id ? transaction.id : null };
 }
 
-function jsonInit(method: string, body: unknown): RequestInit {
-  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-}
-
 /** 새 거래 저장. 저장되면 캐시에 반영하고, 결과의 id는 캐시에 넣은 id다(없으면 null, 캐시는 비운다). */
 export async function saveNewTransaction(draft: TransactionDraft): Promise<TransactionWriteResult> {
-  const result = await writeTransaction("/api/transactions", jsonInit("POST", draft), TRANSACTION_SAVE_FAILED_MESSAGE);
+  const result = await writeTransaction("/api/transactions", jsonRequest("POST", draft), TRANSACTION_SAVE_FAILED_MESSAGE);
 
   if (result.kind !== "ok") return result;
 
@@ -106,7 +89,7 @@ export async function saveTransactionEdit(
 ): Promise<TransactionWriteResult> {
   const result = await writeTransaction(
     `/api/transactions/${transaction.id}`,
-    jsonInit("PATCH", edit),
+    jsonRequest("PATCH", edit),
     TRANSACTION_EDIT_FAILED_MESSAGE,
   );
 

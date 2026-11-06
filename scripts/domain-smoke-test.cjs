@@ -826,7 +826,7 @@ test("electric update reports a duplicate date with a code the edit form shows a
   assert.equal(otherMonth.rpcCalls.length, 0);
 
   const view = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
-  assert.match(view, /payload\.code === "ELECTRIC_READING_DATE_EXISTS"[\s\S]*?setEditNotice\(\{[\s\S]*?이미 기록이 존재합니다/);
+  // 날짜 중복 → 수정 팝업 처리는 controller hook 동작 테스트(Task 92)가 확인한다.
   assert.match(view, /<NoticeDialog[\s\S]*?title=\{editNotice\.title\}/);
 });
 
@@ -840,11 +840,7 @@ test("other electric update errors also reach the edit popup instead of the top 
   assert.equal(lower.status, 400);
   assert.match(lower.payload.error, /작습니다/);
 
-  const view = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
-  const update = view.slice(view.indexOf("async function handleUpdateReading"), view.indexOf("async function handleDeleteReading"));
-  assert.ok(update.length > 0, "handleUpdateReading must exist before handleDeleteReading");
-  assert.doesNotMatch(update, /setSaveState\(\{\s*type: "error"/, "edit errors must not go only to the top status line");
-  assert.match(update, /catch \(error\) \{\s*setEditNotice\(\{[\s\S]*?error\.message/);
+  // 화면 쪽: 이 오류가 위쪽 상태 문구가 아니라 수정 팝업으로 가는지는 controller hook 동작 테스트(Task 92)가 확인한다.
 });
 
 test("category chips keep the focused field so the iPhone keyboard stays open", () => {
@@ -2516,22 +2512,34 @@ test("Task 86: transaction save, edit and offline-sync APIs use the transaction 
   assert.equal(tooSmall.calls.length, 1, "only the existing-row lookup, no insert");
 });
 
-// 화면 저장 경로 module(Task 90)을 테스트 context 안에서 불러온다. fetch·캐시를 hook harness와 같은 가짜로 쓴다.
-function loadSaveGatewayModule({ fetch, cache }) {
-  const context = vm.createContext({
-    exports: {},
-    fetch,
-    require: (request) => {
-      if (request.includes("transaction-cache")) {
-        return { applyTransactionToCache: (row) => cache.applied.push(row), invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; } };
-      }
-      return requireProject(request.slice(2));
-    },
-  });
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "lib/client/transaction-save-gateway.ts"), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "transaction-save-gateway.ts",
-  }).outputText, context);
-  return context.exports;
+// 화면 쓰기 경로 module(Task 90·92)을 테스트 context 안에서 불러온다. fetch·캐시를 hook harness와 같은 가짜로 쓴다.
+// lib/client/의 공용 요청 module(api-request)도 같은 가짜 fetch로 불러온다.
+function loadClientWriteModule(file, { fetch, cache }) {
+  const loaded = new Map();
+  const load = (modulePath) => {
+    if (loaded.has(modulePath)) return loaded.get(modulePath);
+    const context = vm.createContext({
+      exports: {},
+      fetch,
+      require: (request) => {
+        if (request.includes("transaction-cache")) {
+          return { applyTransactionToCache: (row) => cache.applied.push(row), invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; } };
+        }
+        if (request === "@/lib/client/api-request") return load("lib/client/api-request.ts");
+        return requireProject(request.slice(2));
+      },
+    });
+    vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, modulePath), "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: path.basename(modulePath),
+    }).outputText, context);
+    loaded.set(modulePath, context.exports);
+    return context.exports;
+  };
+  return load(file);
+}
+
+function loadSaveGatewayModule(fakes) {
+  return loadClientWriteModule("lib/client/transaction-save-gateway.ts", fakes);
 }
 
 function createTransactionEditHarness({ fetchResponse }) {
@@ -2864,6 +2872,172 @@ test("Task 91: calendar and analytics totals use one display amount module", () 
     const source = fs.readFileSync(path.join(rootDir, file), "utf8");
     assert.doesNotMatch(source, /AMOUNT_SCALE = BigInt|function parseAmountScaled|padStart\(4, "0"\)/, file);
   }
+});
+
+function createElectricMutationsHarness({ fetchResponse, savingRates }) {
+  const hooks = [];
+  let index = 0;
+  const requests = [];
+  const events = [];
+  const query = {
+    update: (month) => events.push(["update", month.readings.length]),
+    reload: async () => { events.push(["reload"]); },
+  };
+  const gateway = loadClientWriteModule("lib/client/electric-save-gateway.ts", {
+    cache: { applied: [], invalidated: 0 },
+    fetch: async (url, init) => {
+      requests.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : undefined });
+      return fetchResponse(requests.length, requests.at(-1));
+    },
+  });
+  const react = {
+    useState: (initial) => {
+      const slot = index++;
+      if (!(slot in hooks)) hooks[slot] = initial;
+      return [hooks[slot], (value) => { hooks[slot] = typeof value === "function" ? value(hooks[slot]) : value; }];
+    },
+    useRef: (initial) => { const slot = index++; if (!(slot in hooks)) hooks[slot] = { current: initial }; return hooks[slot]; },
+  };
+  const context = vm.createContext({
+    exports: {},
+    require: (request) => {
+      if (request === "react") return react;
+      if (request.includes("electric-save-gateway")) return gateway;
+      return requireProject(request.slice(2));
+    },
+  });
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/electric/use-electric-mutations.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-electric-mutations.ts",
+  }).outputText, context);
+  const options = {
+    electricQuery: query,
+    ratesForSaving: async () => (savingRates === undefined ? { ratesToKrw: { VND: "0.0057" }, status: "정상", stale: false } : savingRates),
+    onRateSaved: () => events.push(["rateSaved"]),
+    onReadingSaved: () => events.push(["readingSaved"]),
+    onReadingsChanged: () => events.push(["changed"]),
+  };
+  const render = () => { index = 0; return context.exports.useElectricMutations(options); };
+  return { events, render, requests };
+}
+
+test("Task 92: the electric controller saves, replaces, edits, deletes and saves the rate with one response rule", async () => {
+  const month = { readings: [{ id: "r1" }], summary: null };
+  const reading = { id: "r1", readingDate: "2026-11-05", meterValue: "120" };
+  const draft = { readingDate: "2026-11-06", meterValue: "130" };
+  const existing = { id: "r0", readingDate: "2026-11-06", meterValue: "125" };
+  const reply = (response) => () => (response === NETWORK_FAILURE ? (() => { throw new TypeError("Load failed"); })() : response);
+
+  // 저장 성공: 저장 직전 환율을 함께 보내고, 응답의 월 요약을 화면에 넣고, 입력칸·선택을 비운다.
+  let harness = createElectricMutationsHarness({ fetchResponse: reply(jsonResponse(201, month)) });
+  await harness.render().saveReading(draft);
+  let state = harness.render();
+  assert.deepEqual(harness.requests, [{ url: "/api/electric-readings", method: "POST", body: { ...draft, vndToKrw: "0.0057" } }]);
+  assert.deepEqual(harness.events, [["readingSaved"], ["changed"], ["update", 1]]);
+  assert.equal(state.saveCompleteAction, "saved");
+  assert.equal(state.saving, false);
+
+  // 2xx인데 본문을 읽지 못함 → 저장된 것으로 보고 기록을 다시 불러온다(사용자 결정).
+  harness = createElectricMutationsHarness({ fetchResponse: reply(htmlResponse(201)) });
+  await harness.render().saveReading(draft);
+  assert.deepEqual(harness.events, [["readingSaved"], ["changed"], ["reload"]]);
+  assert.equal(harness.render().saveCompleteAction, "saved");
+
+  // 저장 직전 환율을 받지 못하면 저장하지 않는다.
+  harness = createElectricMutationsHarness({ savingRates: null, fetchResponse: reply(jsonResponse(201, month)) });
+  await harness.render().saveReading(draft);
+  assert.equal(harness.requests.length, 0);
+  assert.deepEqual({ ...harness.render().saveState }, { type: "error", message: "최신 환율을 받지 못했습니다. 잠시 후 다시 저장해 주세요." });
+
+  // 같은 날 기록이 있음(409) → 교체 확인. 확인하면 기존 기록을 지정해 다시 저장하고 "수정 완료".
+  const conflict = jsonResponse(409, { code: "ELECTRIC_READING_EXISTS", error: "이미 기록이 있습니다.", existingReading: existing });
+  harness = createElectricMutationsHarness({ fetchResponse: (count) => (count === 1 ? conflict : jsonResponse(200, month)) });
+  await harness.render().saveReading(draft);
+  state = harness.render();
+  assert.deepEqual({ ...state.pendingReplacement, existingReading: { ...state.pendingReplacement.existingReading } }, { draft, existingReading: existing });
+  assert.equal(state.saveState.type, "idle", "the dialog shows the conflict, not an error line");
+  assert.deepEqual(harness.events, []);
+  await state.saveReading(state.pendingReplacement.draft, state.pendingReplacement.existingReading);
+  state = harness.render();
+  assert.deepEqual(harness.requests[1].body.replaceExisting, { id: "r0", meterValue: "125" });
+  assert.equal(state.pendingReplacement, null);
+  assert.equal(state.saveCompleteAction, "updated");
+  // 교체하려는 사이 기존 기록이 또 바뀜 → 다시 확인하라는 문구.
+  harness = createElectricMutationsHarness({ fetchResponse: reply(conflict) });
+  await harness.render().saveReading(draft, existing);
+  assert.deepEqual({ ...harness.render().saveState }, { type: "error", message: "기존 기록이 변경되었습니다. 최신 수치를 다시 확인해 주세요." });
+  // 저장 중에는 교체 확인을 닫지 않는다.
+  let release;
+  harness = createElectricMutationsHarness({ fetchResponse: (count) => (count === 1 ? conflict : new Promise((resolve) => { release = () => resolve(jsonResponse(200, month)); })) });
+  await harness.render().saveReading(draft);
+  const replacing = harness.render().saveReading(draft, existing);
+  harness.render().cancelReplacement();
+  assert.ok(harness.render().pendingReplacement, "cancel is ignored while saving");
+  harness.render().saveReading(draft);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(harness.requests.length, 2, "a second save while one is pending is ignored");
+  release();
+  await replacing;
+
+  // 실패: 서버 문구, 읽을 수 없는 오류·응답 없음은 한국어 기본 문구. 입력칸은 그대로.
+  for (const [response, message] of [[jsonResponse(400, { error: "이전 기록보다 작습니다." }), "이전 기록보다 작습니다."], [htmlResponse(502), "저장에 실패했습니다."], [NETWORK_FAILURE, "저장에 실패했습니다."]]) {
+    harness = createElectricMutationsHarness({ fetchResponse: reply(response) });
+    await harness.render().saveReading(draft);
+    assert.deepEqual({ ...harness.render().saveState }, { type: "error", message });
+    assert.deepEqual(harness.events, []);
+  }
+
+  // 수정: 빈 값은 요청 없이 팝업, 날짜 중복·서버 오류·연결 실패도 위쪽 문구가 아니라 수정 팝업.
+  harness = createElectricMutationsHarness({ fetchResponse: reply(jsonResponse(200, month)) });
+  await harness.render().updateReading(reading, { readingDate: "", meterValue: "130" });
+  assert.equal(harness.render().editNotice.description, "일자를 입력해 주세요.");
+  await harness.render().updateReading(reading, { readingDate: "2026-11-05", meterValue: "" });
+  assert.equal(harness.render().editNotice.description, "계량기 수치를 입력해 주세요.");
+  assert.equal(harness.requests.length, 0);
+  for (const [response, title, description] of [
+    [jsonResponse(409, { code: "ELECTRIC_READING_DATE_EXISTS", error: "x" }), "이미 기록이 존재합니다", "선택한 날짜에 이미 계량기 기록이 있습니다. 날짜를 확인해 주세요."],
+    [jsonResponse(400, { error: "이전 기록보다 작습니다." }), "수정할 수 없습니다", "이전 기록보다 작습니다."],
+    [NETWORK_FAILURE, "수정할 수 없습니다", "수정에 실패했습니다."],
+    [htmlResponse(500), "수정할 수 없습니다", "수정에 실패했습니다."],
+  ]) {
+    harness = createElectricMutationsHarness({ fetchResponse: reply(response) });
+    await harness.render().updateReading(reading, { readingDate: "2026-11-05", meterValue: "121" });
+    state = harness.render();
+    assert.deepEqual({ ...state.editNotice }, { title, description });
+    assert.equal(state.saveState.type, "idle", "edit errors never go only to the top status line");
+    assert.equal(state.mutatingId, null);
+  }
+  harness = createElectricMutationsHarness({ fetchResponse: reply(jsonResponse(200, month)) });
+  await harness.render().updateReading(reading, { readingDate: "2026-11-05", meterValue: "121" });
+  assert.deepEqual(harness.requests[0], { url: "/api/electric-readings/r1", method: "PATCH", body: { meterValue: "121", readingDate: "2026-11-05" } });
+  assert.deepEqual(harness.events, [["changed"], ["update", 1]]);
+  assert.equal(harness.render().saveCompleteAction, "updated");
+
+  // 삭제.
+  for (const [response, expected] of [[jsonResponse(200, month), "deleted"], [htmlResponse(200), "deleted"], [jsonResponse(404, { error: "기록을 찾을 수 없습니다." }), "기록을 찾을 수 없습니다."], [NETWORK_FAILURE, "삭제에 실패했습니다."]]) {
+    harness = createElectricMutationsHarness({ fetchResponse: reply(response) });
+    await harness.render().deleteReading(reading);
+    state = harness.render();
+    assert.equal(harness.requests[0].method, "DELETE");
+    assert.equal(expected === "deleted" ? state.saveCompleteAction : state.saveState.message, expected);
+  }
+
+  // 단가 저장.
+  harness = createElectricMutationsHarness({ fetchResponse: reply(jsonResponse(200, {})) });
+  await harness.render().saveRate("4400", "VND");
+  assert.deepEqual(harness.requests[0], { url: "/api/settings", method: "PATCH", body: { electricityRateAmount: "4400", electricityRateCurrency: "VND" } });
+  assert.deepEqual(harness.events, [["rateSaved"], ["reload"]]);
+  assert.deepEqual({ ...harness.render().saveState }, { type: "success", message: "전기 단가를 저장했습니다." });
+  for (const [response, message] of [[jsonResponse(400, { error: "단가 형식이 올바르지 않습니다." }), "단가 형식이 올바르지 않습니다."], [NETWORK_FAILURE, "전기 단가를 저장하지 못했습니다."], [htmlResponse(503), "전기 단가를 저장하지 못했습니다."]]) {
+    harness = createElectricMutationsHarness({ fetchResponse: reply(response) });
+    await harness.render().saveRate("4400", "VND");
+    assert.deepEqual({ ...harness.render().saveState }, { type: "error", message });
+    assert.deepEqual(harness.events, []);
+    assert.equal(harness.render().rateSaving, false);
+  }
+
+  // 화면에는 서버 쓰기·응답 해석 복사본이 없다.
+  const view = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
+  assert.doesNotMatch(view, /\bfetch\(|response\.json|ELECTRIC_READING_EXISTS|ELECTRIC_READING_DATE_EXISTS/);
 });
 
 function createElectricStoreClient({ rows = [], rowsError = null, settingsRow = null, settingsError = null, currentRow = null } = {}) {
@@ -3842,8 +4016,8 @@ test("Task 68: the electric tab saves with the provider's fresh rate and refresh
   assert.doesNotMatch(view, /apiExchangeRateProvider|getVndKrwRate|setQuote/, "no rate fetched once at mount");
   assert.match(view, /useEffect\(\(\) => \{\s*refreshRatesOnOpen\(\);\s*\}, \[refreshRatesOnOpen\]\);/, "showing the tab refreshes rates");
   assert.match(view, /const canSave = Boolean\(readingDate && meterValue && hasVndRate && /);
-  assert.match(view, /const rates = await ratesForSaving\(\);\s*const vndToKrw = rates\?\.ratesToKrw\.VND;/, "the saved reading carries the rate fetched right before saving");
-  assert.match(view, /\.\.\.draft,\s*vndToKrw,/);
+  // 저장 직전 환율로 저장하는지는 controller hook 동작 테스트(Task 92)가 확인한다.
+  assert.match(view, /useElectricMutations\(\{\s*electricQuery,\s*ratesForSaving,/);
   assert.match(view, /const \[todayValue, setTodayValue\] = useState\(today\);/);
   assert.match(view, /setReadingDate\(\(current\) => current === todayValue \? nextToday : current\);/, "only an untouched default date moves to the new today");
   assert.match(view, /hiddenFor >= RESUME_RELOAD_AFTER_MS\) \{\s*void reloadReadings\(\);/);
@@ -3954,10 +4128,8 @@ test("Task 72: analytics and electric deletes also confirm with the delete popup
   assert.match(analytics, /\{completeAction === "deleted" && \(\s*<TransactionSaveCompletePopup\s*title="삭제 완료"[\s\S]*?icon=\{Trash2\}\s*tone="danger"\s*onClose=\{\(\) => setCompleteAction\(null\)\}/);
 
   const electric = fs.readFileSync(path.join(rootDir, "components/electric/electric-view.tsx"), "utf8");
-  const remove = electric.match(/async function handleDeleteReading[\s\S]*?\n  \}\n/);
-  assert.ok(remove);
-  assert.match(remove[0], /setSaveCompleteAction\("deleted"\);/);
-  assert.doesNotMatch(remove[0], /message: "삭제 완료"/);
+  // 삭제 성공 → "deleted" 완료 팝업(위쪽 문구 아님)은 controller hook 동작 테스트(Task 92)가 확인한다.
+  assert.doesNotMatch(electric, /message: "삭제 완료"/);
   assert.match(electric, /saveCompleteAction === "deleted" \? "삭제 완료"/);
   assert.match(electric, /"계량기 기록이 삭제되었습니다\."/);
   assert.match(electric, /saveCompleteAction === "deleted" \? \{ icon: Trash2, tone: "danger" as const \} : \{\}/);

@@ -1,9 +1,10 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, Gauge, Save, Trash2, Zap } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ElectricReplacementDialog } from "@/components/electric/electric-replacement-dialog";
+import { useElectricMutations } from "@/components/electric/use-electric-mutations";
 import { useElectricReadings } from "@/components/electric/use-electric-readings";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
@@ -11,23 +12,13 @@ import { ActionButton } from "@/components/ui/action-button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { NoticeDialog } from "@/components/ui/notice-dialog";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
-import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
+import { StatusMessage } from "@/components/ui/status-message";
 import { addMonths, formatDateLabel } from "@/lib/calendar/date";
 import { DEFAULT_ELECTRICITY_RATE_SETTINGS } from "@/lib/electric/constants";
 import { formatCurrencyAmount, sanitizeCurrencyAmount, type CurrencyCode } from "@/lib/fx/currency";
 import { convertCurrencyToKrw, convertKrwToCurrency, formatCurrencyInput, formatIntegerString } from "@/lib/fx/money";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
-import type { ElectricMeterReading, ElectricReadingConflict, ElectricReadingsResponse } from "@/types/electric";
-
-type SaveState =
-  | { type: "idle"; message: "" }
-  | { type: StatusMessageTone; message: string };
-
-type ReadingDraft = { readingDate: string; meterValue: string };
-type PendingReplacement = {
-  draft: ReadingDraft;
-  existingReading: ElectricReadingConflict["existingReading"];
-};
+import type { ElectricMeterReading } from "@/types/electric";
 
 // 앱이 이보다 오래 가려져 있다가 다시 보이면 전기 기록을 다시 불러온다(달력과 같은 기준).
 const RESUME_RELOAD_AFTER_MS = 60_000;
@@ -62,22 +53,37 @@ export function ElectricView() {
   const [editingRate, setEditingRate] = useState(false);
   const [editingRateVersion, setEditingRateVersion] = useState<number | null>(null);
   const [rateDraft, setRateDraft] = useState("");
-  const [rateSaving, setRateSaving] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [mutatingId, setMutatingId] = useState<string | null>(null);
   const [selectedReadingId, setSelectedReadingId] = useState<string | null>(null);
   const [editingReadingId, setEditingReadingId] = useState<string | null>(null);
   const [editMeterValue, setEditMeterValue] = useState("");
   const [editReadingDate, setEditReadingDate] = useState("");
-  const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
-  const [saveCompleteAction, setSaveCompleteAction] = useState<"saved" | "updated" | "deleted" | null>(null);
-  const [pendingReplacement, setPendingReplacement] = useState<PendingReplacement | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ElectricMeterReading | null>(null);
-  // 수정 폼은 목록 아래쪽에 있어 위쪽 상태 문구가 보이지 않는다. 날짜 중복은 팝업으로 알린다.
-  // 수정 저장 오류는 수정 폼이 목록 아래에 있어 위쪽 상태 문구가 보이지 않으므로 팝업으로 띄운다.
-  const [editNotice, setEditNotice] = useState<{ title: string; description: string } | null>(null);
-  const mutationPendingRef = useRef(false);
   const electricQuery = useElectricReadings();
+  // 쓰기 4곳(단가·기록 저장·수정·삭제)의 진행 상태와 결과는 controller hook이 맡는다 (Task 92).
+  const mutations = useElectricMutations({
+    electricQuery,
+    ratesForSaving,
+    onRateSaved: () => {
+      setEditingRate(false);
+      setEditingRateVersion(null);
+    },
+    onReadingSaved: () => setMeterValue(""),
+    onReadingsChanged: () => {
+      setSelectedReadingId(null);
+      setEditingReadingId(null);
+      setEditMeterValue("");
+    },
+  });
+  const {
+    saving,
+    rateSaving,
+    mutatingId,
+    saveState,
+    setSaveState,
+    saveCompleteAction,
+    pendingReplacement,
+    editNotice,
+  } = mutations;
   const { data, loading } = electricQuery;
   // 요약 달 이동 (Task 80). 다음 달은 이번 달(최근 기록이 더 뒤면 그 달)까지.
   const viewedMonth = electricQuery.month;
@@ -168,34 +174,13 @@ export function ElectricView() {
       setSaveState({ type: "error", message: "전기 단가를 확인해 주세요." });
       return;
     }
-    setRateSaving(true);
-    setSaveState({ type: "idle", message: "" });
-    try {
-      const response = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          electricityRateAmount: amount,
-          electricityRateCurrency: selectedCurrency,
-        }),
-      });
-      const payload = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(payload.error ?? "전기 단가를 저장하지 못했습니다.");
-      setEditingRate(false);
-      setEditingRateVersion(null);
-      setSaveState({ type: "success", message: "전기 단가를 저장했습니다." });
-      await electricQuery.reload();
-    } catch (error) {
-      setSaveState({ type: "error", message: error instanceof Error ? error.message : "전기 단가를 저장하지 못했습니다." });
-    } finally {
-      setRateSaving(false);
-    }
+    await mutations.saveRate(amount, selectedCurrency);
   }
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (mutationPendingRef.current || pendingReplacement) {
+    if (mutations.isMutationPending() || pendingReplacement) {
       return;
     }
 
@@ -211,170 +196,7 @@ export function ElectricView() {
       return;
     }
 
-    await saveReading({ readingDate, meterValue });
-  }
-
-  async function saveReading(draft: ReadingDraft, existingReading?: PendingReplacement["existingReading"]) {
-    if (mutationPendingRef.current) {
-      return;
-    }
-
-    mutationPendingRef.current = true;
-    setSaving(true);
-    setSaveState({ type: "idle", message: "" });
-
-    try {
-      // 저장 직전 환율(교체 확인 후 저장도 같다). 받지 못하면 저장하지 않는다.
-      const rates = await ratesForSaving();
-      const vndToKrw = rates?.ratesToKrw.VND;
-      if (!vndToKrw) {
-        throw new Error("최신 환율을 받지 못했습니다. 잠시 후 다시 저장해 주세요.");
-      }
-
-      const response = await fetch("/api/electric-readings", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          ...draft,
-          vndToKrw,
-          ...(existingReading && {
-            replaceExisting: { id: existingReading.id, meterValue: existingReading.meterValue },
-          }),
-        }),
-      });
-
-      const payload = await response.json();
-
-      if (response.status === 409 && payload.code === "ELECTRIC_READING_EXISTS") {
-        const conflict = payload as ElectricReadingConflict;
-        setPendingReplacement({ draft, existingReading: conflict.existingReading });
-
-        if (existingReading) {
-          setSaveState({ type: "error", message: "기존 기록이 변경되었습니다. 최신 수치를 다시 확인해 주세요." });
-        }
-
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error(payload.error ?? "저장에 실패했습니다.");
-      }
-
-      electricQuery.update(payload as ElectricReadingsResponse);
-      setMeterValue("");
-      setPendingReplacement(null);
-      setSelectedReadingId(null);
-      setEditingReadingId(null);
-      setEditMeterValue("");
-      setSaveCompleteAction(existingReading ? "updated" : "saved");
-    } catch (error) {
-      setSaveState({
-        type: "error",
-        message: error instanceof Error ? error.message : "저장에 실패했습니다.",
-      });
-    } finally {
-      mutationPendingRef.current = false;
-      setSaving(false);
-    }
-  }
-
-  async function handleUpdateReading(reading: ElectricMeterReading) {
-    if (mutationPendingRef.current || pendingReplacement) {
-      return;
-    }
-
-    setSaveState({ type: "idle", message: "" });
-
-    if (!editReadingDate) {
-      setEditNotice({ title: "수정할 수 없습니다", description: "일자를 입력해 주세요." });
-      return;
-    }
-
-    if (!editMeterValue) {
-      setEditNotice({ title: "수정할 수 없습니다", description: "계량기 수치를 입력해 주세요." });
-      return;
-    }
-
-    mutationPendingRef.current = true;
-    setMutatingId(reading.id);
-
-    try {
-      const response = await fetch(`/api/electric-readings/${reading.id}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          meterValue: editMeterValue,
-          readingDate: editReadingDate,
-        }),
-      });
-
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string; code?: string };
-        if (response.status === 409 && payload.code === "ELECTRIC_READING_DATE_EXISTS") {
-          setEditNotice({
-            title: "이미 기록이 존재합니다",
-            description: "선택한 날짜에 이미 계량기 기록이 있습니다. 날짜를 확인해 주세요.",
-          });
-          return;
-        }
-        throw new Error(payload.error ?? "수정에 실패했습니다.");
-      }
-
-      const payload = (await response.json()) as ElectricReadingsResponse;
-      electricQuery.update(payload);
-      setSelectedReadingId(null);
-      setEditingReadingId(null);
-      setEditMeterValue("");
-      setSaveCompleteAction("updated");
-    } catch (error) {
-      setEditNotice({
-        title: "수정할 수 없습니다",
-        description: error instanceof Error ? error.message : "수정에 실패했습니다.",
-      });
-    } finally {
-      mutationPendingRef.current = false;
-      setMutatingId(null);
-    }
-  }
-
-  async function handleDeleteReading(reading: ElectricMeterReading) {
-    if (mutationPendingRef.current || pendingReplacement) {
-      return;
-    }
-
-    setSaveState({ type: "idle", message: "" });
-    mutationPendingRef.current = true;
-    setMutatingId(reading.id);
-
-    try {
-      const response = await fetch(`/api/electric-readings/${reading.id}`, {
-        method: "DELETE",
-      });
-
-      if (!response.ok) {
-        const payload = (await response.json()) as { error?: string };
-        throw new Error(payload.error ?? "삭제에 실패했습니다.");
-      }
-
-      const payload = (await response.json()) as ElectricReadingsResponse;
-      electricQuery.update(payload);
-      setSelectedReadingId(null);
-      setEditingReadingId(null);
-      setEditMeterValue("");
-      setSaveCompleteAction("deleted");
-    } catch (error) {
-      setSaveState({
-        type: "error",
-        message: error instanceof Error ? error.message : "삭제에 실패했습니다.",
-      });
-    } finally {
-      mutationPendingRef.current = false;
-      setMutatingId(null);
-    }
+    await mutations.saveReading({ readingDate, meterValue });
   }
 
   return (
@@ -618,7 +440,7 @@ export function ElectricView() {
                           className="space-y-2"
                           onSubmit={(event) => {
                             event.preventDefault();
-                            void handleUpdateReading(reading);
+                            void mutations.updateReading(reading, { readingDate: editReadingDate, meterValue: editMeterValue });
                           }}
                         >
                           <label className="block w-full min-w-0">
@@ -726,7 +548,7 @@ export function ElectricView() {
           onConfirm={() => {
             const reading = pendingDelete;
             setPendingDelete(null);
-            void handleDeleteReading(reading);
+            void mutations.deleteReading(reading);
           }}
         />
       )}
@@ -735,7 +557,7 @@ export function ElectricView() {
         <NoticeDialog
           title={editNotice.title}
           description={editNotice.description}
-          onClose={() => setEditNotice(null)}
+          onClose={mutations.closeEditNotice}
         />
       )}
 
@@ -746,13 +568,8 @@ export function ElectricView() {
           nextValue={formatMeterDisplay(pendingReplacement.draft.meterValue)}
           saving={saving}
           error={saveState.message}
-          onCancel={() => {
-            if (!mutationPendingRef.current) {
-              setPendingReplacement(null);
-              setSaveState({ type: "idle", message: "" });
-            }
-          }}
-          onConfirm={() => void saveReading(pendingReplacement.draft, pendingReplacement.existingReading)}
+          onCancel={mutations.cancelReplacement}
+          onConfirm={() => void mutations.saveReading(pendingReplacement.draft, pendingReplacement.existingReading)}
         />
       )}
 
@@ -765,7 +582,7 @@ export function ElectricView() {
               ? "계량기 수치가 수정되었습니다."
               : "계량기 수치가 기록되었습니다."}
           {...(saveCompleteAction === "deleted" ? { icon: Trash2, tone: "danger" as const } : {})}
-          onClose={() => setSaveCompleteAction(null)}
+          onClose={mutations.closeSaveComplete}
         />
       )}
     </div>
