@@ -7,7 +7,7 @@ Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · V
 
 ## 0. 이 파일의 지위
 
-- **이 파일이 현재 규칙의 기준이다.** `AGENTS.md`, `docs/HANDOFF*.md`, `docs/TASKS.md`의 지난 항목은 과거 기록이다. 배경을 알아야 할 때만 참고한다. 예외: 현재 인수인계서는 `HANDOVER.md`뿐이다(아래 0-1).
+- **이 파일이 현재 규칙의 기준이다.** `AGENTS.md`, `docs/HANDOFF*.md`, `docs/TASKS_ARCHIVE.md`(Task 1~83), `docs/TASKS.md`의 지난 항목은 과거 기록이다. 배경을 알아야 할 때만 참고한다. 예외: 현재 인수인계서는 `HANDOVER.md`뿐이다(아래 0-1).
 
 ### 0-1. 인수인계서
 
@@ -82,6 +82,14 @@ Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · V
 - `next build`는 `.next`를 지운다. dev 서버와 동시에 돌리지 않는다.
 - iPhone Safari / 설치형 PWA / VoiceOver는 **실기기 미검증**이다. "검증 완료"라고 쓰지 않는다.
 - Supabase CLI는 PATH에 없다 → `npx --yes supabase@2.113.0 ...`(WSL에 로그인돼 있음). 로그인이 풀리면 사용자가 **별도 WSL 터미널**에서 `npx --yes supabase@2.113.0 login`을 실행해야 한다(`!` 실행은 TTY가 없어 실패).
+
+## 6-1. 토큰 절약 (대화 전체가 매 호출마다 다시 읽힌다)
+
+- **1 Task = 1 세션.** Task 하나가 끝나면(커밋·push·smoke 완료 또는 중단) 다음 Task를 이어서 시작하지 말고 `/handover` 후 `/clear`로 새 세션에서 시작하자고 안내한다. 대화가 약 150k를 넘으면 그 사실을 알린다.
+- `docs/TASKS.md`는 전체를 읽지 않는다. `grep -n '^### Task' docs/TASKS.md`와 `tail -n 40`처럼 필요한 범위만 본다. `docs/TASKS_ARCHIVE.md`는 과거 Task를 찾을 때만 `grep`으로 위치를 찾고 그 범위만 읽는다. TASKS.md에 Task가 약 10개를 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
+- 300줄이 넘는 파일(`scripts/domain-smoke-test.cjs` 4800줄, `calendar-view.tsx`, `electric-view.tsx` 등)은 통째로 `cat`/Read 하지 않는다. `grep -n`으로 위치를 찾고 `sed -n 'A,Bp'`로 필요한 범위만 읽는다.
+- 이 세션에서 이미 읽은 파일은 바뀌지 않았으면 다시 읽지 않는다.
+- 긴 명령 출력(verify, build, 로그)은 파일로 보내고 실패 부분·요약만 본다.
 
 ## 7. 사용자와 일하는 방식
 
