@@ -2,12 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { apiErrorMessage, requestApi } from "@/lib/client/api-request";
 import {
   getCachedResponse,
   isCachedResponseFresh,
   setCachedResponse,
 } from "@/lib/client/response-cache";
 import type { ElectricReadingsResponse } from "@/types/electric";
+
+const LOAD_ERROR_MESSAGE = "전기 데이터를 불러오지 못했습니다.";
 
 // 달을 정하지 않으면 서버가 최근 기록이 있는 달을 돌려준다. 계량기 칸의 최근 수치도 이 응답에서 읽는다.
 export const ELECTRIC_LATEST_KEY = "/api/electric-readings";
@@ -53,19 +56,19 @@ function useElectricQuery(key: string | null) {
     }
 
     try {
-      const response = await fetch(key, {
-        cache: "no-store",
-        signal,
-      });
-      const payload = (await response.json()) as ElectricReadingsResponse | { error?: string };
+      // 응답이 없거나 본문을 못 읽어도 브라우저 영어 오류 대신 화면 문구를 쓴다(Task 96).
+      const result = await requestApi(key, { cache: "no-store", signal });
 
-      if (!response.ok) {
-        throw new Error("error" in payload ? payload.error : "전기 데이터를 불러오지 못했습니다.");
-      }
+      if (result.kind === "noResponse") throw new Error(LOAD_ERROR_MESSAGE);
+      if (!result.ok) throw new Error(apiErrorMessage(result.payload, LOAD_ERROR_MESSAGE));
 
-      if (requestId === requestIdRef.current && "readings" in payload) {
-        setCachedResponse(key, payload);
-        setState({ key, data: payload });
+      const payload = result.payload as Partial<ElectricReadingsResponse>;
+      // 2xx라도 기록 목록이 없으면 읽지 못한 것으로 본다.
+      if (!Array.isArray(payload.readings)) throw new Error(LOAD_ERROR_MESSAGE);
+
+      if (requestId === requestIdRef.current) {
+        setCachedResponse(key, payload as ElectricReadingsResponse);
+        setState({ key, data: payload as ElectricReadingsResponse });
       }
     } catch (error) {
       if (signal?.aborted || requestId !== requestIdRef.current) {
@@ -75,7 +78,7 @@ function useElectricQuery(key: string | null) {
       if (!cached) {
         setState({ key, data: null });
       }
-      setError(error instanceof Error ? error.message : "전기 데이터를 불러오지 못했습니다.");
+      setError(error instanceof Error && error.message ? error.message : LOAD_ERROR_MESSAGE);
     } finally {
       if (!signal?.aborted && requestId === requestIdRef.current) {
         setLoading(false);

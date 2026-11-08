@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
+import { apiErrorMessage, requestApi } from "@/lib/client/api-request";
 import { readPersistedEntry, writePersistedEntry } from "@/lib/client/persistent-cache";
 import {
   getCachedResponse,
@@ -96,25 +97,27 @@ export function useMonthlyTransactions({ errorMessage, url, requestTimeoutMs, re
     const promise = Promise.resolve().then(async () => {
       let failureKind: MonthlyTransactionsErrorKind = "network";
       try {
-        const response = await fetch(url, { cache: "no-store", signal: controller.signal });
-        failureKind = response.status === 401 ? "unauthorized" : response.status === 503 ? "unavailable" : "request";
-        const payload = (await response.json()) as MonthlyTransactionsResponse | { error?: string };
-        if (controller.signal.aborted) throw new Error(errorMessage);
+        // 응답이 없거나 본문을 못 읽어도 브라우저 영어 오류 대신 화면 문구를 쓴다(Task 96).
+        const result = await requestApi(url, { cache: "no-store", signal: controller.signal });
+        if (controller.signal.aborted || result.kind === "noResponse") throw new Error(errorMessage);
+        failureKind = result.status === 401 ? "unauthorized" : result.status === 503 ? "unavailable" : "request";
 
-        if (!response.ok) {
-          throw new Error("error" in payload ? payload.error : errorMessage);
+        if (!result.ok) {
+          throw new Error(apiErrorMessage(result.payload, errorMessage));
         }
 
-        if (requestId === requestIdRef.current && "transactions" in payload) {
-          setCachedResponse(url, payload);
-          writePersistedEntry(url, payload);
-          setTransactions(payload.transactions);
-          setSupabaseConfigured(payload.supabaseConfigured);
+        const payload = result.payload as Partial<MonthlyTransactionsResponse>;
+        if (!Array.isArray(payload.transactions)) throw new Error(errorMessage);
+        const data = payload as MonthlyTransactionsResponse;
+
+        if (requestId === requestIdRef.current) {
+          setCachedResponse(url, data);
+          writePersistedEntry(url, data);
+          setTransactions(data.transactions);
+          setSupabaseConfigured(data.supabaseConfigured);
           setDataUrl(url);
           setSuccessfulUrl(url);
-          previousDataRef.current = { url, data: payload };
-        } else if (response.ok && !("transactions" in payload)) {
-          throw new Error(errorMessage);
+          previousDataRef.current = { url, data };
         }
       } catch (error) {
         if (signal?.aborted || (controller.signal.aborted && !timedOut) || requestId !== requestIdRef.current) {

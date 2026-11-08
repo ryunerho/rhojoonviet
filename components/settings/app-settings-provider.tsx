@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { isCurrencyCode, type CurrencyCode } from "@/lib/fx/currency";
 import type { ExchangeRateStatus } from "@/lib/fx/exchange-rate";
 import { LOCAL_QA_RATES_TO_KRW } from "@/lib/fx/local-qa-rate-snapshot";
+import { apiErrorMessage, jsonRequest, requestApi } from "@/lib/client/api-request";
 import { createRateKeeper, type RateSnapshot } from "@/lib/client/rate-keeper";
 
 export type CurrencyOption = { code: CurrencyCode; nameKo: string; nameEn: string };
@@ -166,16 +167,13 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       setSettingsError("");
       return;
     }
-    const response = await fetch("/api/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ selectedCurrency: currency }),
-    });
-    const payload = await response.json() as { selectedCurrency?: string; error?: string };
-    if (!response.ok || !isCurrencyCode(payload.selectedCurrency)) {
-      throw new Error(payload.error ?? "통화 설정을 저장하지 못했습니다.");
+    const result = await requestApi("/api/settings", jsonRequest("PATCH", { selectedCurrency: currency }));
+    if (result.kind === "noResponse" || !result.ok) {
+      throw new Error(result.kind === "response" ? apiErrorMessage(result.payload, "통화 설정을 저장하지 못했습니다.") : "통화 설정을 저장하지 못했습니다.");
     }
-    setSelectedCurrency(payload.selectedCurrency);
+    // 쓰기는 2xx면 저장된 것으로 본다. 본문을 못 읽으면 요청한 통화를 쓴다(Task 96).
+    const saved = result.payload.selectedCurrency;
+    setSelectedCurrency(isCurrencyCode(saved) ? saved : currency);
     setSelectedCurrencyVersion((version) => version + 1);
     setSettingsError("");
   }, [currencyOptions, localQaMode]);
@@ -210,9 +208,14 @@ function readLocalQaCurrency() {
 }
 
 async function fetchSettingsPayload() {
-  const response = await fetch("/api/settings", { cache: "no-store" });
-  const payload = await response.json() as SettingsPayload & { error?: string };
-  if (!response.ok) throw new Error(payload.error ?? "설정을 불러오지 못했습니다.");
+  // 응답이 없거나 본문을 못 읽어도 브라우저 영어 오류 대신 화면 문구를 쓴다(Task 96).
+  const fallback = "설정을 불러오지 못했습니다.";
+  const result = await requestApi("/api/settings", { cache: "no-store" });
+  if (result.kind === "noResponse") throw new Error(fallback);
+  if (!result.ok) throw new Error(apiErrorMessage(result.payload, fallback));
+  const payload = result.payload as SettingsPayload;
+  // 2xx라도 환율이 없으면 읽지 못한 것으로 본다(KRW만 남은 환율로 계산하지 않게).
+  if (typeof payload.vndToKrw !== "string") throw new Error(fallback);
   return payload;
 }
 

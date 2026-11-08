@@ -16,6 +16,7 @@ import {
   type BankMemoRule,
   type BankMemoRulesResponse,
 } from "@/lib/bank-notification/memo-rules";
+import { apiErrorMessage, requestApi } from "@/lib/client/api-request";
 import { MEMO_MAX_LENGTH, type SpendingCategory } from "@/types/transactions";
 
 // 설정 탭 "알림 메모 바꾸기" (Task 54). 목록은 캐시하지 않고 화면을 열 때마다 읽는다.
@@ -45,22 +46,19 @@ export function BankMemoRulesSection() {
   useEffect(() => {
     let active = true;
 
-    fetch("/api/bank-memo-rules", { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(await readError(response, "메모 바꾸기 규칙을 불러오지 못했습니다."));
-        return (await response.json()) as BankMemoRulesResponse;
-      })
-      .then((payload) => {
-        if (active) setRules(payload.rules);
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        const message = error instanceof Error && error.message ? error.message : "메모 바꾸기 규칙을 불러오지 못했습니다.";
-        setLoadError(message === "Failed to fetch" ? "메모 바꾸기 규칙을 불러오지 못했습니다." : message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    // 응답이 없거나 본문을 못 읽어도 브라우저 영어 오류 대신 화면 문구를 쓴다(Task 96).
+    void requestApi("/api/bank-memo-rules", { cache: "no-store" }).then((result) => {
+      if (!active) return;
+      const fallback = "메모 바꾸기 규칙을 불러오지 못했습니다.";
+      const payload = result.kind === "response" ? result.payload as Partial<BankMemoRulesResponse> : null;
+
+      if (result.kind === "response" && result.ok && Array.isArray(payload?.rules)) {
+        setRules(payload.rules);
+      } else {
+        setLoadError(result.kind === "response" && !result.ok ? apiErrorMessage(result.payload, fallback) : fallback);
+      }
+      setLoading(false);
+    });
 
     return () => {
       active = false;

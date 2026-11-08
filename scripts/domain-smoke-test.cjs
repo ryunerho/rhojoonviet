@@ -1597,6 +1597,18 @@ function createFakeStorage() {
   };
 }
 
+// 조회 hook이 쓰는 api-request를 같은 vm context에서 불러온다(context의 가짜 fetch를 쓰도록, Task 96).
+function compileApiRequestIn(context) {
+  const saved = context.exports;
+  context.exports = {};
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "lib/client/api-request.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "api-request.ts",
+  }).outputText, context);
+  const loaded = context.exports;
+  context.exports = saved;
+  return loaded;
+}
+
 function createMonthlyQueryHarness(fetchResponse, sharedStorage = createFakeStorage()) {
   const hooks = [];
   let index = 0;
@@ -1646,6 +1658,7 @@ function createMonthlyQueryHarness(fetchResponse, sharedStorage = createFakeStor
     if (request === "@/lib/client/response-cache") return cache;
     if (request === "@/lib/client/persistent-cache") return persistentCache;
     if (request === "@/lib/client/transaction-cache") return transactionCache;
+    if (request === "@/lib/client/api-request") return compileApiRequestIn(context);
     throw new Error(`Unexpected monthly query import: ${request}`);
   };
   vm.runInContext(`(function () { ${compile("lib/client/transaction-cache.ts")} })()`, context);
@@ -3498,7 +3511,7 @@ test("calendar opens bank notifications in the shared quick-add sheet as an onli
   assert.match(form, /outboxSupported && !bankNotificationMode/);
   assert.match(form, /\.\.\.\(bankNotificationId \? \{ bankNotificationId \} : \{\}\)/);
   // 단축어로 들어오는 목록은 캐시하지 않는다(로그아웃 캐시 삭제 경로를 늘리지 않음).
-  assert.match(hook, /fetch\("\/api\/bank-notifications", \{ cache: "no-store" \}\)/);
+  assert.match(hook, /requestApi\("\/api\/bank-notifications", \{ cache: "no-store" \}\)/);
   assert.doesNotMatch(hook, /localStorage|persistent-cache|response-cache/);
   assert.match(hook, /visibilitychange/);
 });
@@ -3705,7 +3718,7 @@ test("settings tab shows memo rules from an uncached request without touching /a
   const view = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
   const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
   assert.match(view, /<BankMemoRulesSection \/>/);
-  assert.match(section, /fetch\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/);
+  assert.match(section, /requestApi\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/);
   assert.doesNotMatch(section, /localStorage|persistent-cache|response-cache|\/api\/settings/);
   assert.match(section, /data-pull-refresh-draft=\{Boolean\(addDirty \|\| editDirty \|\| confirmingDelete \|\| confirmingDiscard\)\}/);
   // 규칙마다 카테고리를 고른다. 기본 선택은 입력 시트 기본값과 같은 식비.
@@ -3815,7 +3828,7 @@ test("settings tab shows customize as one row with the rule count and edits rule
   const parent = section.slice(section.indexOf("export function BankMemoRulesSection"), section.indexOf("function BankMemoRulesSheet"));
   const sheet = section.slice(section.indexOf("function BankMemoRulesSheet"));
   // 설정 탭에는 한 줄 버튼만: 제목, 규칙 개수(불러오는 중·불러오지 못함), 누르면 시트.
-  assert.match(parent, /fetch\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/);
+  assert.match(parent, /requestApi\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/);
   // 규칙 개수는 목록 아이콘 배지로 보이고, 화면 낭독기는 "규칙 N개"로 읽는다(Task 63).
   assert.match(parent, /\{loading \? \([\s\S]*?<LoaderCircle aria-hidden="true"[\s\S]*?불러오는 중[\s\S]*?\) : loadError \? \([\s\S]*?<AlertCircle aria-hidden="true"[\s\S]*?불러오지 못함[\s\S]*?\) : \([\s\S]*?rounded-full bg-\[var\(--accent-soft\)\][\s\S]*?<ListChecks aria-hidden="true"[\s\S]*?<span className="sr-only">규칙 <\/span>\s*\{rules\.length\}개/);
   assert.match(parent, /<ChevronRight aria-hidden="true" className="h-5 w-5 text-slate-400" \/>/);
@@ -4726,6 +4739,7 @@ test("Task 80: the electric tab browses other months and hints the latest meter 
     },
     require: (request) => {
       if (request === "react") return react;
+      if (request === "@/lib/client/api-request") return compileApiRequestIn(context);
       if (request.includes("response-cache")) {
         return {
           getCachedResponse: (key) => cacheMap.get(key),
@@ -4807,6 +4821,212 @@ test("Task 80: the electric tab browses other months and hints the latest meter 
   assert.match(view, /placeholder:text-slate-400/);
   assert.doesNotMatch(view, /setMeterValue\(electricQuery\.latestReading/, "the hint never becomes the value");
   assert.equal((view.match(/className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-slate-600/g) ?? []).length, 2, "44px targets");
+});
+
+// 조회 hook·컴포넌트를 가짜 React로 실행한다(Task 96). JSX는 그리지 않고 Provider value만 잡는다.
+function createQueryHookRunner(file, exportName, { fetchResponse, env = "production" }) {
+  const hooks = [];
+  let index = 0;
+  const pendingEffects = [];
+  const requests = [];
+  let providedValue;
+  const sameDeps = (left, right) => left && right && left.length === right.length && left.every((value, offset) => value === right[offset]);
+  const react = {
+    createContext: () => ({ Provider: "Provider" }),
+    useContext: () => null,
+    useId: () => "id",
+    useState: (initial) => {
+      const slot = index++;
+      if (!(slot in hooks)) hooks[slot] = typeof initial === "function" ? initial() : initial;
+      return [hooks[slot], (value) => { hooks[slot] = typeof value === "function" ? value(hooks[slot]) : value; }];
+    },
+    useRef: (initial) => { const slot = index++; if (!(slot in hooks)) hooks[slot] = { current: initial }; return hooks[slot]; },
+    useCallback: (callback, deps) => {
+      const slot = index++;
+      if (!sameDeps(hooks[slot]?.deps, deps)) hooks[slot] = { deps, callback };
+      return hooks[slot].callback;
+    },
+    useMemo: (factory, deps) => {
+      const slot = index++;
+      if (!sameDeps(hooks[slot]?.deps, deps)) hooks[slot] = { deps, value: factory() };
+      return hooks[slot].value;
+    },
+    useEffect: (callback, deps) => {
+      const slot = index++;
+      if (!sameDeps(hooks[slot]?.deps, deps)) { hooks[slot] = { deps }; pendingEffects.push(callback); }
+    },
+  };
+  const jsx = (type, props) => { if (type === "Provider") providedValue = props.value; return null; };
+  const context = vm.createContext({
+    exports: {}, Promise, AbortController,
+    process: { env: { NODE_ENV: env } },
+    document: { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} },
+    window: { setTimeout: (callback) => { Promise.resolve().then(callback); return 1; }, clearTimeout: () => {}, localStorage: createFakeStorage() },
+    fetch: async (url, init = {}) => {
+      requests.push({ url, method: init.method ?? "GET", body: init.body ? JSON.parse(init.body) : undefined });
+      return fetchResponse(url, init, requests.length);
+    },
+  });
+  const stub = new Proxy({}, { get: (_target, name) => (name === "__esModule" ? false : () => null) });
+  context.require = (request) => {
+    if (request === "react") return react;
+    if (request === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
+    if (request === "@/lib/client/api-request") return compileApiRequestIn(context);
+    if (request === "lucide-react" || request.startsWith("@/components/")) return stub;
+    return requireProject(request.slice(2));
+  };
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, file), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }, fileName: path.basename(file),
+  }).outputText, context);
+  const render = () => {
+    index = 0;
+    const value = context.exports[exportName]({ children: null });
+    pendingEffects.splice(0).forEach((effect) => effect());
+    return value ?? providedValue;
+  };
+  const settle = async () => {
+    for (let round = 0; round < 6; round += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+      render();
+    }
+    return render();
+  };
+  return { render, settle, requests, state: () => hooks.filter((hook) => !(hook && typeof hook === "object" && "deps" in hook)) };
+}
+
+test("Task 96: lookup hooks read error bodies safely (HTML error, no response, 2xx without data)", async () => {
+  const englishError = /Unexpected token|Failed to fetch|Load failed|JSON/;
+  const fakeFetch = (response) => (response === NETWORK_FAILURE ? () => { throw new TypeError("Failed to fetch"); } : () => response);
+
+  // 달력·분석 월 조회: 화면 문구로 실패하고, 2xx인데 거래 목록이 없으면 실패다.
+  for (const [label, response, expected] of [
+    ["html 500", htmlResponse(500), "분석 조회 실패"],
+    ["server message", jsonResponse(500, { error: "서버 문구" }), "서버 문구"],
+    ["no response", NETWORK_FAILURE, "분석 조회 실패"],
+    ["2xx html", htmlResponse(200), "분석 조회 실패"],
+    ["2xx without transactions", jsonResponse(200, { supabaseConfigured: true }), "분석 조회 실패"],
+  ]) {
+    const harness = createMonthlyQueryHarness(fakeFetch(response));
+    harness.render(analyticsQueryOptions());
+    await flushLogout();
+    await flushLogout();
+    const query = harness.render();
+    assert.equal(query.error, expected, label);
+    assert.equal(query.hasData, false, label);
+  }
+
+  // 전기 조회
+  for (const [label, response, expected] of [
+    ["html 500", htmlResponse(500), "전기 데이터를 불러오지 못했습니다."],
+    ["server message", jsonResponse(503, { error: "Supabase 설정이 필요합니다." }), "Supabase 설정이 필요합니다."],
+    ["no response", NETWORK_FAILURE, "전기 데이터를 불러오지 못했습니다."],
+    ["2xx without readings", jsonResponse(200, {}), "전기 데이터를 불러오지 못했습니다."],
+  ]) {
+    const harness = createQueryHookRunner("components/electric/use-electric-readings.ts", "useElectricReadings", { fetchResponse: fakeFetch(response) });
+    harness.render();
+    const hook = await harness.settle();
+    assert.equal(hook.error, expected, label);
+    assert.equal(hook.data, null, label);
+    assert.equal(hook.loading, false, label);
+  }
+
+  // 분류 대기 알림: 실패해도 이미 보이는 목록은 그대로 둔다. 401은 목록만 비운다.
+  const notification = { id: "n-1", kind: "card_approval", amountVnd: "22000", spentDate: "2026-11-03", memo: "합성", receivedAt: "2026-11-03T09:00:00+00:00", rawText: "합성" };
+  for (const [label, response] of [["html 500", htmlResponse(500)], ["no response", NETWORK_FAILURE], ["2xx html", htmlResponse(200)], ["2xx without list", jsonResponse(200, {})]]) {
+    const harness = createQueryHookRunner("components/calendar/use-bank-notifications.ts", "useBankNotifications", {
+      fetchResponse: (_url, _init, count) => (count === 1 ? jsonResponse(200, { notifications: [notification] }) : fakeFetch(response)()),
+    });
+    harness.render();
+    let hook = await harness.settle();
+    assert.equal(hook.notifications.length, 1, label);
+    await hook.reload();
+    hook = harness.render();
+    assert.equal(hook.error, "분류 대기 알림을 불러오지 못했습니다.", label);
+    assert.equal(hook.notifications.length, 1, `${label}: keeps the visible list`);
+  }
+  {
+    const harness = createQueryHookRunner("components/calendar/use-bank-notifications.ts", "useBankNotifications", { fetchResponse: () => htmlResponse(401) });
+    harness.render();
+    const hook = await harness.settle();
+    assert.equal(hook.error, "");
+    assert.equal(hook.notifications.length, 0);
+  }
+
+  // 알림 메모 바꾸기 목록: state 순서는 rules, loading, loadError.
+  for (const [label, response, expected] of [
+    ["html 500", htmlResponse(500), "메모 바꾸기 규칙을 불러오지 못했습니다."],
+    ["server message", jsonResponse(500, { error: "서버 문구" }), "서버 문구"],
+    ["no response", NETWORK_FAILURE, "메모 바꾸기 규칙을 불러오지 못했습니다."],
+    ["2xx without rules", jsonResponse(200, {}), "메모 바꾸기 규칙을 불러오지 못했습니다."],
+  ]) {
+    const harness = createQueryHookRunner("components/database/bank-memo-rules-section.tsx", "BankMemoRulesSection", { fetchResponse: fakeFetch(response) });
+    harness.render();
+    await harness.settle();
+    const [rules, loading, loadError] = harness.state();
+    assert.equal(rules.length, 0, label);
+    assert.equal(loading, false, label);
+    assert.equal(loadError, expected, label);
+  }
+  {
+    const harness = createQueryHookRunner("components/database/bank-memo-rules-section.tsx", "BankMemoRulesSection", {
+      fetchResponse: () => jsonResponse(200, { rules: [{ id: "r-1", keyword: "GRAB", memo: "택시", category: "교통" }], supabaseConfigured: true }),
+    });
+    harness.render();
+    await harness.settle();
+    const [rules, loading, loadError] = harness.state();
+    assert.equal(rules.length, 1);
+    assert.equal(loading, false);
+    assert.equal(loadError, null);
+  }
+
+  // 설정 조회: 화면 문구로 실패하고, 2xx인데 환율이 없으면 실패다.
+  const settingsOk = { selectedCurrency: "PHP", supabaseConfigured: true, status: "정상", stale: false, vndToKrw: "0.0556", usdToKrw: "1420.5", ratesToKrw: { PHP: "25.3", USD: "1420.5" } };
+  for (const [label, response, expected] of [
+    ["html 500", htmlResponse(500), "설정을 불러오지 못했습니다."],
+    ["server message", jsonResponse(503, { error: "설정과 환율 정보를 불러오지 못했습니다." }), "설정과 환율 정보를 불러오지 못했습니다."],
+    ["no response", NETWORK_FAILURE, "설정을 불러오지 못했습니다."],
+    ["2xx html", htmlResponse(200), "설정을 불러오지 못했습니다."],
+    ["2xx without rates", jsonResponse(200, { selectedCurrency: "PHP" }), "설정을 불러오지 못했습니다."],
+  ]) {
+    const harness = createQueryHookRunner("components/settings/app-settings-provider.tsx", "AppSettingsProvider", { fetchResponse: fakeFetch(response) });
+    harness.render();
+    const value = await harness.settle();
+    assert.equal(value.settingsError, expected, label);
+    assert.equal(value.loadingSettings, false, label);
+    assert.doesNotMatch(value.settingsError, englishError, label);
+  }
+
+  // 통화 변경(쓰기): 2xx면 저장으로 보고, 본문이 없으면 요청한 통화를 쓴다. 실패는 화면 문구.
+  for (const [label, patchResponse, outcome] of [
+    ["2xx", jsonResponse(200, { selectedCurrency: "USD" }), "USD"],
+    ["2xx html", htmlResponse(200), "USD"],
+    ["html 500", htmlResponse(500), "통화 설정을 저장하지 못했습니다."],
+    ["server message", jsonResponse(409, { error: "통화 설정이 변경되었습니다." }), "통화 설정이 변경되었습니다."],
+    ["no response", NETWORK_FAILURE, "통화 설정을 저장하지 못했습니다."],
+  ]) {
+    const harness = createQueryHookRunner("components/settings/app-settings-provider.tsx", "AppSettingsProvider", {
+      fetchResponse: (_url, init) => (init.method === "PATCH" ? fakeFetch(patchResponse)() : jsonResponse(200, settingsOk)),
+    });
+    harness.render();
+    let value = await harness.settle();
+    assert.equal(value.selectedCurrency, "PHP", label);
+    let thrown = null;
+    try { await value.updateSelectedCurrency("USD"); } catch (error) { thrown = error.message; }
+    value = harness.render();
+    if (outcome === "USD") {
+      assert.equal(thrown, null, label);
+      assert.equal(value.selectedCurrency, "USD", label);
+    } else {
+      assert.equal(thrown, outcome, label);
+      assert.equal(value.selectedCurrency, "PHP", label);
+    }
+    assert.deepEqual({ ...harness.requests.find((request) => request.method === "PATCH").body }, { selectedCurrency: "USD" }, label);
+  }
+
+  // 조회 hook에 확인 없는 response.json()이 남지 않는다(알림 무시 쓰기의 .json().catch는 그대로).
+  for (const file of ["components/transactions/use-monthly-transactions.ts", "components/electric/use-electric-readings.ts", "components/calendar/use-bank-notifications.ts", "components/settings/app-settings-provider.tsx"]) {
+    assert.doesNotMatch(fs.readFileSync(path.join(rootDir, file), "utf8"), /\.json\(\)(?!\.catch)/, file);
+  }
 });
 
 (async () => {

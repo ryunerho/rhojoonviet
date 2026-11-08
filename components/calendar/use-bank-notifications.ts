@@ -7,6 +7,7 @@ import {
   type PendingBankNotification,
   type PendingBankNotificationsResponse,
 } from "@/lib/bank-notification/pending";
+import { requestApi } from "@/lib/client/api-request";
 
 // 달력 탭 "분류 대기" 목록 (Task 49).
 // 알림은 앱 밖(단축어)에서 들어오므로 캐시하지 않고 화면을 열 때·앱으로 돌아올 때마다 새로 읽는다.
@@ -21,34 +22,27 @@ export function useBankNotifications() {
   const reload = useCallback(async () => {
     const requestId = ++requestIdRef.current;
 
-    try {
-      const response = await fetch("/api/bank-notifications", { cache: "no-store" });
+    const result = await requestApi("/api/bank-notifications", { cache: "no-store" });
 
-      if (requestId !== requestIdRef.current) return;
+    if (requestId !== requestIdRef.current) return;
 
-      // 로그인 만료는 달력 조회가 처리한다. 여기서는 목록만 비운다.
-      if (response.status === 401) {
-        setNotifications([]);
-        setError("");
-        return;
-      }
-
-      if (!response.ok) {
-        setError("분류 대기 알림을 불러오지 못했습니다.");
-        return;
-      }
-
-      const payload = await response.json() as PendingBankNotificationsResponse;
-
-      if (requestId !== requestIdRef.current) return;
-
-      setNotifications(Array.isArray(payload.notifications) ? payload.notifications : []);
+    // 로그인 만료는 달력 조회가 처리한다. 여기서는 목록만 비운다.
+    if (result.kind === "response" && result.status === 401) {
+      setNotifications([]);
       setError("");
-    } catch {
-      if (requestId !== requestIdRef.current) return;
-      // 오프라인 등 일시 실패: 이미 보이는 목록은 그대로 둔다.
-      setError("분류 대기 알림을 불러오지 못했습니다.");
+      return;
     }
+
+    const payload = result.kind === "response" && result.ok ? result.payload as Partial<PendingBankNotificationsResponse> : null;
+
+    // 오프라인·서버 오류·2xx인데 목록이 없는 응답(Task 96): 이미 보이는 목록은 그대로 둔다.
+    if (!payload || !Array.isArray(payload.notifications)) {
+      setError("분류 대기 알림을 불러오지 못했습니다.");
+      return;
+    }
+
+    setNotifications(payload.notifications);
+    setError("");
   }, []);
 
   useEffect(() => {
