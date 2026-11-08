@@ -178,3 +178,17 @@
   - Task 66 읽기 확인: 로그인 후 달력의 거래 목록이 정상으로 나왔다(`/api/transactions` 성공).
 - 미실행: `/api/settings` 호출 건수 전체(화면 이동 중 중복 호출 여부)는 세지 않았다. 측정은 화면당 1회 값이라 표본이 작다. 쓰기 확인(Task 66 쓰기)은 승인 전이라 하지 않았다. iPhone Safari·설치형 PWA는 실기기 미검증.
 - 남긴 것: 호출 건수 확인이 필요하면 같은 Network 탭에서 설정 화면 진입·복귀를 여러 번 반복해 건수를 센다.
+
+### Task 96: 조회 hook 오류 응답 읽기 통일 (2026-11-08)
+
+- 배경: 인수인계서 §5 3번. 조회 hook이 응답 본문을 확인 없이 `response.json()`으로 읽는다(`use-monthly-transactions.ts`, `use-electric-readings.ts`, `use-bank-notifications.ts`, `bank-memo-rules-section.tsx` 목록 조회, `app-settings-provider.tsx` 설정 조회·통화 변경). 오류 페이지(HTML)나 연결 끊김이면 "Unexpected token"·"Failed to fetch" 같은 브라우저 영어 오류가 화면에 보일 수 있고, 2xx인데 본문이 비면 전기 화면은 오류 없이 빈 상태로 끝난다.
+- 범위: 위 5개 파일, `lib/client/api-request.ts`(필요 시 주석만), `scripts/domain-smoke-test.cjs`. 서버 API·DB·의존성·화면 모양은 바꾸지 않는다.
+- 규칙(Task 90·92·93과 같게): 본문은 `readApiPayload`로 읽고 서버 문구가 있으면 그것을, 없으면 한국어 기본 문구를 쓴다. 응답이 없으면 한국어 기본 문구. 조회는 2xx라도 필요한 값이 없으면 실패로 본다. 통화 변경(PATCH)은 쓰기이므로 2xx면 저장으로 보고, 본문이 없으면 요청한 통화를 쓴다.
+- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. hook 실행 동작 테스트로 서버 오류(HTML 본문), 응답 없음, 2xx 본문 없음을 확인한다.
+- 결과(앱 변경은 `fix:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
+  - 5개 파일의 조회가 `requestApi`(응답 없음 → `noResponse`, 본문은 `readApiPayload`)와 `apiErrorMessage`를 쓴다. `api-request.ts`는 바꾸지 않았다.
+  - 2xx라도 필요한 값이 없으면 실패: 월 거래(`transactions` 배열), 전기(`readings` 배열), 분류 대기 알림(`notifications` 배열, 실패 시 보이던 목록 유지), 메모 규칙(`rules` 배열), 설정(`vndToKrw` 문자열, KRW만 남은 환율로 계산하지 않게).
+  - 통화 변경(PATCH): 2xx면 저장으로 보고 본문에 통화가 없으면 요청한 통화를 쓴다. 실패·응답 없음은 한국어 문구.
+  - 화면 모양·문구·서버 API는 그대로. 알림 무시·메모 규칙 추가/수정/삭제(쓰기)는 바꾸지 않았다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 110개(109 → 110, 새 1개 "Task 96": 위 5곳 각각 HTML 오류 본문·서버 문구·응답 없음·2xx 본문 없음, 알림 401·목록 유지, 메모 규칙 성공, 통화 변경 5가지, 조회 hook에 확인 없는 `.json()` 없음). 기존 문자열 검사 3곳(`fetch(` → `requestApi(`)을 고쳤고, 월 조회·전기 hook 테스트 harness가 `api-request`를 같은 vm context에서 불러오게 했다(실제 네트워크로 나가지 않게). 일회성 확인: 전기 hook의 2xx 본문 검사를 빼면 이 테스트가 실패하는 것을 확인하고 되돌렸다. PWA 문법, build, 인증 설정, Origin 47, intake 15, route 41.
+- 미실행: 운영에서 오류 응답을 일부러 만들어 보는 확인은 하지 않았다. iPhone Safari·설치형 PWA 실기기 미검증.
