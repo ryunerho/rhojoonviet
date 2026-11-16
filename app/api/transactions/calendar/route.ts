@@ -1,20 +1,12 @@
 import { badRequest, internalServerError, jsonOk } from "@/lib/api/errors";
 import { getMonthRange, isMonthValue } from "@/lib/calendar/date";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
-import type { CalendarMonthResponse, CalendarTransaction } from "@/types/calendar";
-
-type TransactionRow = {
-  id: string;
-  spent_date: string;
-  category: CalendarTransaction["category"];
-  amount_vnd: string | number;
-  amount_krw: string | number;
-  input_currency: CalendarTransaction["inputCurrency"];
-  input_amount: string | number;
-  input_to_krw: string | number | null;
-  vnd_to_krw: string | number;
-  memo: string | null;
-};
+import {
+  readTransactionLookupRows,
+  toCalendarTransaction,
+  type TransactionLookupRow,
+} from "@/lib/transactions/transaction-lookup";
+import type { CalendarMonthResponse } from "@/types/calendar";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -34,40 +26,19 @@ export async function GET(request: Request) {
   }
 
   const range = getMonthRange(month);
-  const { data, error } = await supabase
-    .from("transactions")
-    .select(
-      "id, spent_date, category, amount_vnd, amount_krw, input_currency, input_amount, input_to_krw, vnd_to_krw, memo",
-    )
-    .is("user_id", null)
-    .gte("spent_date", range.start)
-    .lt("spent_date", range.end)
-    .order("spent_date", { ascending: true })
-    .order("created_at", { ascending: true });
+  // Supabase는 한 요청에 최대 1000행만 주므로, 한 달 전체를 검증된 페이지로 나눠 읽는다(일부만 받은 합계 방지).
+  let rows: TransactionLookupRow[];
 
-  if (error) {
+  try {
+    rows = await readTransactionLookupRows(supabase, { gte: range.start, lt: range.end });
+  } catch (error) {
     return internalServerError("달력 데이터를 불러오지 못했습니다.", error);
   }
 
-  const transactions = ((data ?? []) as TransactionRow[]).map(mapTransactionRow);
+  const transactions = rows.map(toCalendarTransaction);
 
   return jsonOk<CalendarMonthResponse>({
     transactions,
     supabaseConfigured: true,
   });
-}
-
-function mapTransactionRow(row: TransactionRow): CalendarTransaction {
-  return {
-    id: row.id,
-    spentDate: row.spent_date,
-    category: row.category,
-    amountVnd: row.amount_vnd.toString(),
-    amountKrw: row.amount_krw.toString(),
-    inputCurrency: row.input_currency,
-    inputAmount: row.input_amount.toString(),
-    inputToKrw: row.input_to_krw?.toString() ?? null,
-    vndToKrw: row.vnd_to_krw.toString(),
-    memo: row.memo,
-  };
 }

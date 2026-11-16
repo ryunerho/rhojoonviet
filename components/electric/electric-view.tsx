@@ -1,23 +1,25 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Gauge, Save, Trash2, Zap } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { formatMeterDisplay } from "@/components/electric/electric-meter-format";
+import { ElectricMonthSummary } from "@/components/electric/electric-month-summary";
+import { ElectricRateForm } from "@/components/electric/electric-rate-form";
+import { ElectricReadingForm } from "@/components/electric/electric-reading-form";
+import { ElectricReadingHistory } from "@/components/electric/electric-reading-history";
 import { ElectricReplacementDialog } from "@/components/electric/electric-replacement-dialog";
 import { useElectricMutations } from "@/components/electric/use-electric-mutations";
 import { useElectricReadings } from "@/components/electric/use-electric-readings";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
-import { ActionButton } from "@/components/ui/action-button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { NoticeDialog } from "@/components/ui/notice-dialog";
-import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { StatusMessage } from "@/components/ui/status-message";
 import { addMonths, formatDateLabel } from "@/lib/calendar/date";
 import { DEFAULT_ELECTRICITY_RATE_SETTINGS } from "@/lib/electric/constants";
 import { formatCurrencyAmount, sanitizeCurrencyAmount, type CurrencyCode } from "@/lib/fx/currency";
-import { convertCurrencyToKrw, convertKrwToCurrency, formatCurrencyInput, formatIntegerString } from "@/lib/fx/money";
-import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
+import { convertCurrencyToKrw, convertKrwToCurrency } from "@/lib/fx/money";
 import type { ElectricMeterReading } from "@/types/electric";
 
 // 앱이 이보다 오래 가려져 있다가 다시 보이면 전기 기록을 다시 불러온다(달력과 같은 기준).
@@ -201,104 +203,34 @@ export function ElectricView() {
 
   return (
     <div className="space-y-5" data-pull-refresh-draft={Boolean(meterValue || editingReadingId || pendingReplacement || pendingDelete || editNotice || isEditingRate || readingDate !== todayValue)} data-pull-refresh-busy={saving || rateSaving || Boolean(mutatingId)}>
-      <section className="space-y-2 rounded-md border border-[var(--border)] bg-white p-3">
-        <p className="text-sm font-semibold text-slate-900">Electricity Price</p>
-        {/* 단가 수정 중 Enter를 누르면 저장 버튼과 같이 저장한다(Task 65). */}
-        <form
-          className="flex min-w-0 items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (rateSaving || !isEditingRate) return;
-            void saveElectricityRate();
-          }}
-        >
-          <input
-            inputMode="decimal"
-            enterKeyHint="done"
-            aria-label="kWh당 전기 요금"
-            disabled={!isEditingRate || rateSaving}
-            value={isEditingRate ? rateDraft : formatCurrencyInput(displayedRate, selectedCurrency)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter"
-                && (event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat)) {
-                event.preventDefault();
-              }
-            }}
-            onChange={(event) => setRateDraft(sanitizeCurrencyAmount(event.target.value, selectedCurrency))}
-            className={`h-11 min-w-0 flex-1 rounded-md border px-3 text-sm font-semibold text-slate-950 outline-none ${isEditingRate ? "border-slate-300 bg-white focus:border-[var(--accent)]" : "border-slate-200 bg-slate-100 text-slate-500"}`}
-          />
-          <span className="shrink-0 text-xs font-semibold text-slate-500">{selectedCurrency} / kWh</span>
-          <button
-            type="button"
-            disabled={rateSaving || isEditingRate || !displayedRate}
-            onClick={() => {
-              setRateDraft(displayedRate);
-              setEditingRate(true);
-              setEditingRateVersion(selectedCurrencyVersion);
-              setSaveState({ type: "idle", message: "" });
-            }}
-            className="h-11 shrink-0 rounded-md bg-slate-100 px-3 text-xs font-semibold text-slate-700 disabled:opacity-50"
-          >
-            수정
-          </button>
-          <button
-            type="submit"
-            disabled={rateSaving || !isEditingRate}
-            className="h-11 shrink-0 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400"
-          >
-            {rateSaving ? "저장 중" : "저장"}
-          </button>
-        </form>
-      </section>
+      <ElectricRateForm
+        isEditingRate={isEditingRate}
+        rateDraft={rateDraft}
+        rateSaving={rateSaving}
+        displayedRate={displayedRate}
+        selectedCurrency={selectedCurrency}
+        selectedCurrencyVersion={selectedCurrencyVersion}
+        setRateDraft={setRateDraft}
+        setEditingRate={setEditingRate}
+        setEditingRateVersion={setEditingRateVersion}
+        setSaveState={setSaveState}
+        saveElectricityRate={saveElectricityRate}
+      />
 
-      <form className="space-y-4" onSubmit={handleSave}>
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
-          <label className="block w-full min-w-0">
-            <span className="mb-1 block text-sm font-semibold text-slate-900">일자</span>
-            <input
-              type="date"
-              disabled={saving || Boolean(pendingReplacement)}
-              value={readingDate}
-              onChange={(event) => {
-                setReadingDate(event.target.value);
-                setSaveState({ type: "idle", message: "" });
-              }}
-              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-1.5 text-[11px] text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-            />
-          </label>
-
-          <label className="block w-full min-w-0">
-            <span className="mb-1 block text-sm font-semibold text-slate-900">계량기</span>
-            <input
-              inputMode="decimal"
-              disabled={saving || Boolean(pendingReplacement)}
-              value={formatMeterDisplay(meterValue)}
-              onChange={(event) => {
-                preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
-                setMeterValue(sanitizeMeterInput(event.currentTarget.value));
-                setSaveState({ type: "idle", message: "" });
-              }}
-              aria-describedby={latestMeterHint ? "electric-latest-meter-hint" : undefined}
-              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-1.5 text-sm font-semibold text-slate-950 outline-none transition placeholder:font-medium placeholder:text-slate-400 focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-              // 비어 있으면 가장 최근 기록 수치를 흐리게 보여 준다(Task 80). 값으로 채우지는 않는다.
-              placeholder={latestMeterHint || "0"}
-            />
-            {latestMeterHint && (
-              <span id="electric-latest-meter-hint" className="sr-only">
-                최근 기록 {formatDateLabel(electricQuery.latestReading?.readingDate ?? "")} {latestMeterHint}
-              </span>
-            )}
-          </label>
-        </div>
-
-        <ActionButton
-          type="submit"
-          disabled={!canSave}
-        >
-          <Save className="h-4 w-4" />
-          {saving ? "저장 중" : ratePending ? "환율 확인 중" : "저장"}
-        </ActionButton>
-      </form>
+      <ElectricReadingForm
+        handleSave={handleSave}
+        saving={saving}
+        pendingReplacement={pendingReplacement}
+        readingDate={readingDate}
+        setReadingDate={setReadingDate}
+        meterValue={meterValue}
+        setMeterValue={setMeterValue}
+        setSaveState={setSaveState}
+        latestMeterHint={latestMeterHint}
+        electricQuery={electricQuery}
+        canSave={canSave}
+        ratePending={ratePending}
+      />
 
       {!pendingReplacement && (electricQuery.error || saveState.message) && (
         <StatusMessage tone={electricQuery.error ? "error" : saveState.type}>
@@ -312,229 +244,41 @@ export function ElectricView() {
         </StatusMessage>
       )}
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-1">
-            <Zap className="h-4 w-4 shrink-0 text-[var(--warning)]" />
-            <button
-              type="button"
-              data-electric-month-nav="previous"
-              aria-label="이전 달 요약"
-              disabled={monthNavDisabled}
-              onClick={() => changeViewedMonth(-1)}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-slate-600 disabled:text-slate-300"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <h2 className="whitespace-nowrap text-base font-semibold text-slate-950">
-              {viewedMonth ?? "이번 달"} 요약
-            </h2>
-            <button
-              type="button"
-              data-electric-month-nav="next"
-              aria-label="다음 달 요약"
-              disabled={monthNavDisabled || (viewedMonth ?? "") >= lastMonth}
-              onClick={() => changeViewedMonth(1)}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-slate-600 disabled:text-slate-300"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-          <CurrencyToggle
-            currency={currency}
-            options={selectedCurrency === "KRW" ? ["KRW"] : [selectedCurrency, "KRW"]}
-            activeClassName="bg-white text-slate-950 shadow-sm"
-            buttonClassName="h-11 min-w-12 rounded-md px-2 transition"
-            containerClassName="grid grid-cols-2 rounded-md bg-slate-100 p-1 text-xs font-semibold"
-            inactiveClassName="text-slate-500"
-            onChange={(nextCurrency) => setCurrencySelection({ version: selectedCurrencyVersion, currency: nextCurrency })}
-          />
-        </div>
+      <ElectricMonthSummary
+        monthNavDisabled={monthNavDisabled}
+        changeViewedMonth={changeViewedMonth}
+        viewedMonth={viewedMonth}
+        lastMonth={lastMonth}
+        currency={currency}
+        selectedCurrency={selectedCurrency}
+        selectedCurrencyVersion={selectedCurrencyVersion}
+        setCurrencySelection={setCurrencySelection}
+        summary={summary}
+        displayedTotalAmount={displayedTotalAmount}
+        displayedAverageAmount={displayedAverageAmount}
+      />
 
-        {summary?.guideMessage && (
-          <StatusMessage tone="info" size="xs">
-            {summary.guideMessage}
-          </StatusMessage>
-        )}
-
-        <div className="grid grid-cols-[minmax(0,0.7fr)_minmax(0,1.45fr)_minmax(0,0.95fr)] gap-2">
-          <Metric label="총 사용량" value={formatMeterDisplay(summary?.totalUsage) || "0"} suffix="kWh" />
-          <Metric label="사용금액" value={displayedTotalAmount} />
-          <Metric label="일평균" value={displayedAverageAmount} />
-        </div>
-
-        <div className="flex items-center gap-2 overflow-hidden rounded-md bg-slate-50 px-2 py-2 text-[10px] font-medium leading-4 text-slate-600">
-          <p className="min-w-0 flex-1 truncate whitespace-nowrap">
-            기준 {summary?.baseDate ?? "-"} / {formatMeterDisplay(summary?.baseMeterValue) || "-"}
-          </p>
-          <p className="min-w-0 flex-1 truncate whitespace-nowrap text-right">
-            최근 {summary?.latestDate ?? "-"} / {formatMeterDisplay(summary?.latestMeterValue) || "-"}
-          </p>
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Gauge className="h-4 w-4 text-[var(--accent-strong)]" />
-            <h2 className="text-base font-semibold text-slate-950">기록</h2>
-          </div>
-          {loading && <span className="text-xs text-slate-500">불러오는 중</span>}
-        </div>
-
-        {readings.length === 0 ? (
-          <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-500">
-            {/* 달을 넘긴 직후 응답 전에는 "기록 없음"으로 보이지 않게 한다. */}
-            {loading && !data ? "불러오는 중입니다." : "입력된 계량기 기록이 없습니다."}
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {displayedReadings.map((reading) => {
-              const isSelected = selectedReadingId === reading.id;
-              const isEditing = editingReadingId === reading.id;
-              const isMutating = mutatingId === reading.id;
-
-              return (
-                <div
-                  key={reading.id}
-                  className={[
-                    "rounded-md border bg-white p-3 transition",
-                    isSelected ? "border-[var(--accent)] ring-2 ring-[var(--accent-soft)]" : "border-slate-200",
-                  ].join(" ")}
-                >
-                  <button
-                    type="button"
-                    disabled={saving || Boolean(mutatingId) || Boolean(pendingReplacement)}
-                    onClick={() => {
-                      setSelectedReadingId((current) => current === reading.id ? null : reading.id);
-                      setEditingReadingId(null);
-                      setEditMeterValue("");
-                      setSaveState({ type: "idle", message: "" });
-                    }}
-                    className="w-full text-left"
-                  >
-                    <div className="mb-2 flex items-center justify-between gap-3">
-                      <p className="text-sm font-semibold text-slate-950">{formatDateLabel(reading.readingDate)}</p>
-                      <p className="text-sm font-semibold text-slate-700">{formatMeterDisplay(reading.meterValue)}</p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="rounded-md bg-slate-50 px-2 py-2">
-                        <p className="text-slate-500">일평균금액</p>
-                        <p className="mt-1 font-semibold text-slate-950">
-                          {formatKrwForDisplay(reading.dailyAmountKrw)}
-                        </p>
-                      </div>
-                      <div className="rounded-md bg-slate-50 px-2 py-2">
-                        <p className="text-slate-500">누적금액</p>
-                        <p className="mt-1 font-semibold text-slate-950">
-                          {formatKrwForDisplay(reading.cumulativeAmountKrw)}
-                        </p>
-                      </div>
-                    </div>
-                  </button>
-
-                  {isSelected && (
-                    <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
-                      {isEditing ? (
-                        <form
-                          className="space-y-2"
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            void mutations.updateReading(reading, { readingDate: editReadingDate, meterValue: editMeterValue });
-                          }}
-                        >
-                          <label className="block w-full min-w-0">
-                            <span className="mb-1 block text-xs font-semibold text-slate-600">일자</span>
-                            <input
-                              type="date"
-                              disabled={saving || Boolean(mutatingId)}
-                              min={getMonthBounds(reading.readingDate).min}
-                              max={getMonthBounds(reading.readingDate).max}
-                              value={editReadingDate}
-                              onChange={(event) => {
-                                setEditReadingDate(event.target.value);
-                                setSaveState({ type: "idle", message: "" });
-                              }}
-                              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-                            />
-                          </label>
-                          <label className="block w-full min-w-0">
-                            <span className="mb-1 block text-xs font-semibold text-slate-600">계량기 수치</span>
-                            <input
-                              inputMode="decimal"
-                              enterKeyHint="done"
-                              disabled={saving || Boolean(mutatingId)}
-                              value={formatMeterDisplay(editMeterValue)}
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter"
-                                  && (event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat)) {
-                                  event.preventDefault();
-                                }
-                              }}
-                              onChange={(event) => {
-                                preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
-                                setEditMeterValue(sanitizeMeterInput(event.currentTarget.value));
-                                setSaveState({ type: "idle", message: "" });
-                              }}
-                              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-                            />
-                          </label>
-                          <div className="grid grid-cols-2 gap-2">
-                            <ActionButton
-                              type="submit"
-                              disabled={saving || Boolean(mutatingId) || !editMeterValue || !editReadingDate}
-                              size="md"
-                            >
-                              {isMutating ? "저장 중" : "수정 저장"}
-                            </ActionButton>
-                            <ActionButton
-                              type="button"
-                              disabled={saving || Boolean(mutatingId)}
-                              onClick={() => {
-                                setEditingReadingId(null);
-                                setEditMeterValue("");
-                              }}
-                              size="md"
-                              variant="muted"
-                            >
-                              취소
-                            </ActionButton>
-                          </div>
-                        </form>
-                      ) : (
-                        <div className="grid grid-cols-2 gap-2">
-                          <ActionButton
-                            type="button"
-                            disabled={saving || Boolean(mutatingId)}
-                            onClick={() => {
-                              setEditingReadingId(reading.id);
-                              setEditMeterValue(reading.meterValue);
-                              setEditReadingDate(reading.readingDate);
-                            }}
-                            size="md"
-                            variant="muted"
-                          >
-                            수정
-                          </ActionButton>
-                          <ActionButton
-                            type="button"
-                            disabled={saving || Boolean(mutatingId)}
-                            onClick={() => setPendingDelete(reading)}
-                            size="md"
-                            variant="danger"
-                          >
-                            {isMutating ? "삭제 중" : "삭제"}
-                          </ActionButton>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+      <ElectricReadingHistory
+        loading={loading}
+        data={data}
+        readings={readings}
+        displayedReadings={displayedReadings}
+        selectedReadingId={selectedReadingId}
+        setSelectedReadingId={setSelectedReadingId}
+        editingReadingId={editingReadingId}
+        setEditingReadingId={setEditingReadingId}
+        editMeterValue={editMeterValue}
+        setEditMeterValue={setEditMeterValue}
+        editReadingDate={editReadingDate}
+        setEditReadingDate={setEditReadingDate}
+        setPendingDelete={setPendingDelete}
+        saving={saving}
+        mutatingId={mutatingId}
+        pendingReplacement={pendingReplacement}
+        setSaveState={setSaveState}
+        formatKrwForDisplay={formatKrwForDisplay}
+        mutations={mutations}
+      />
 
       {pendingDelete && (
         <ConfirmDialog
@@ -589,62 +333,6 @@ export function ElectricView() {
   );
 }
 
-/** 기록이 속한 달의 첫날·마지막 날(YYYY-MM-DD). 날짜 입력의 min·max로 같은 달만 고르게 한다. */
-function getMonthBounds(date: string) {
-  const [year, month] = date.split("-").map(Number);
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const prefix = date.slice(0, 7);
-  return { min: `${prefix}-01`, max: `${prefix}-${String(lastDay).padStart(2, "0")}` };
-}
-
-function Metric({ label, value, suffix }: { label: string; value: string; suffix?: string }) {
-  return (
-    <div className="min-w-0 rounded-md bg-slate-50 px-1 py-3 text-center">
-      <p className="text-[11px] font-semibold text-slate-500">{label}</p>
-      <p className="mt-1 overflow-hidden whitespace-nowrap text-[13px] font-semibold tracking-[-0.01em] text-slate-950">
-        {value}
-        {suffix ? <span className="ml-1 text-[10px] text-slate-500">{suffix}</span> : null}
-      </p>
-    </div>
-  );
-}
-
 function formatAmount(value: string, currency: CurrencyCode) {
   return formatCurrencyAmount(value, currency);
-}
-
-function sanitizeMeterInput(value: string) {
-  const normalized = value.replace(/,/g, "").replace(/[^\d.]/g, "");
-  const hasDecimalPoint = normalized.includes(".");
-  const [integerPart = "", ...fractionParts] = normalized.split(".");
-  const integer = integerPart.replace(/^0+(?=\d)/, "");
-  const fraction = fractionParts.join("").slice(0, 2);
-
-  if (hasDecimalPoint) {
-    return `${integer || "0"}.${fraction}`;
-  }
-
-  return integer;
-}
-
-function formatMeterDisplay(value: string | null | undefined) {
-  if (!value) {
-    return "";
-  }
-
-  const normalized = value.trim().replace(/,/g, "");
-
-  if (!normalized) {
-    return "";
-  }
-
-  const hasDecimalPoint = normalized.includes(".");
-  const [integerPart = "0", fractionPart = ""] = normalized.split(".");
-  const formattedInteger = formatIntegerString(integerPart || "0");
-
-  if (hasDecimalPoint) {
-    return `${formattedInteger}.${fractionPart}`;
-  }
-
-  return formattedInteger;
 }
