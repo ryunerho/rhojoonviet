@@ -100,15 +100,10 @@ Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · V
 
 ## 8. 상세 규칙 (구 AGENTS.md 병합)
 
-### 8-1. 작업 단위
-- 한 번에 하나의 task만 구현한다. 사용자가 명시하지 않은 기능 추가, 대규모 리팩토링, 포맷팅, 무관한 파일 변경을 하지 않는다.
-- 기존 사용자 변경사항을 되돌리지 않는다.
-
 ### 8-2. 모바일 UI
 - 모든 UI는 모바일 화면을 먼저 기준으로 설계한다. 버튼·입력창·탭은 터치에 충분한 크기를 가진다.
 - 설명 문구보다 실제 조작 가능한 UI를 우선한다. 첫 화면은 랜딩이 아니라 앱 기능 화면이다.
 - 좁은 모바일 폭에서 텍스트와 버튼이 넘치지 않는지 확인한다.
-- 데스크톱 전용 사이드바나 넓은 대시보드를 임의로 추가하지 않는다.
 - 모바일 원칙과 충돌하는 디자인 변경이 필요하면 구현을 멈추고 사용자에게 확인한다.
 
 ### 8-3. 배포·Supabase 세부
@@ -121,13 +116,8 @@ Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · V
 - `vnd_to_krw`는 1 VND당 KRW다. VND→KRW는 곱하고 KRW→VND는 나눈다.
   `amount_krw = amount_vnd * vnd_to_krw`, `amount_vnd = amount_krw / vnd_to_krw`
 - 계산 탭에는 설정 통화와 USD의 환율 상태를 표시한다. refresh 성공은 `정상`, 실패는 `이상`이다.
-- 계산 탭의 환차익/손 보조 계산값은 소비 데이터에 저장하지 않는다.
 
-### 8-5. Excel 기본 컬럼
-```text
-spent_date, category, amount_vnd, amount_krw, input_currency, input_amount,
-input_to_krw, vnd_to_krw, exchange_rate_status, memo
-```
+### 8-5. Excel 컬럼 (`lib/db-excel/transactions.ts`)
 - 다운로드 컬럼은 업로드 가능한 구조와 일치해야 한다. 업로드 직후에는 DB를 바꾸지 않는다.
 
 ### 8-6. 전기 세부 공식
