@@ -276,3 +276,20 @@
 - 반영하지 않은 후보(판단 필요):
   - 효율: 비활성 탭 4개 지연 로드(오프라인 PWA 캐시 영향), 환율 로그 저장을 응답 뒤로 미루기(폴백 환율 최신성 영향), 전기 저장 때 저장된 단가 환율이 있으면 환율 조회 생략(503 → 성공으로 상태코드 변화), 아이콘 PNG 정적 생성, Excel 다운로드 페이지 읽기 중복 제거, 입력·수정 시트 틀 공용화.
   - 버그: 1 미만 소수 금액(예: 0.5 USD)을 Excel로 다시 올릴 수 없음(`parsePositiveCurrencyAmountCell`), 통화 선택·설정 탭이 입력이 없는데도 당겨서 새로고침 확인창을 띄울 수 있음(`data-pull-refresh-draft`), 알림 무시·로그인 실패 시 영어 브라우저 오류 문구 노출, 메모 규칙 저장이 2xx 본문을 못 읽으면 실패로 표시, 전기 기록이 없을 때 "이번 달"을 서버 UTC로 정함(매월 1일 00~07시 베트남 시각), 입력 폼이 통화 변경을 effect로 늦게 반영, pwa-provider의 localStorage 접근에 예외 처리 없음.
+
+### Task 104: Task 103 검토에서 찾은 버그 일괄 수정 (2026-11-16)
+
+- 배경: 사용자 요청("인수인계서 확인 후 이전 세션에서 확인한 버그 7개 한꺼번에 수정"). `HANDOVER.md` §4 버그 목록 전체.
+- 범위: `lib/db-excel/transactions.ts`, `components/settings/currency-selection-section.tsx`, `components/database/database-view.tsx`·`use-transactions-excel.ts`, `components/calendar/use-bank-notifications.ts`, `app/login/login-form.tsx`, `components/database/bank-memo-rules-section.tsx`, `lib/electric/calculations.ts`, `components/forms/use-spending-form.ts`, `components/pwa/pwa-provider.tsx`, 테스트.
+- 완료 기준: 각 버그를 재현하는 테스트가 통과하고 `npm run verify:isolated`가 통과한다. 금액 계산·응답 형식은 그대로.
+- 결과:
+  1. Excel: 정수부가 0인 소수 금액(0.5 USD, 0.05 USD)을 다시 올릴 수 있다. 0·0.00은 전처럼 거부한다.
+  2. 통화 선택: 당겨서 새로고침 확인창은 편집 중일 때만 뜬다(설정이 늦게 도착해 draft와 저장 통화가 잠깐 달라도 뜨지 않음).
+  3. 설정 탭: 기간을 "오늘"이 아니라 화면을 연 시점의 기본 기간과 비교한다(`rangeChanged`). 자정을 넘겨도 근거 없는 확인창이 뜨지 않는다.
+  4. 알림 무시·로그인: `requestApi`로 바꿔 응답이 없거나 본문이 JSON이 아니어도 한국어 문구를 보인다. 알림 무시 2xx는 본문이 없어도 성공.
+  5. 메모 규칙 추가·수정·삭제: `requestApi`로 통일. 2xx인데 본문을 못 읽으면 실패 대신 목록을 다시 읽고, 그것도 못 읽으면 "저장했지만 목록을 새로 읽지 못했습니다"를 보인다.
+  6. 전기: 기록이 없을 때 기본 월을 베트남 시각(UTC+7) 기준으로 정한다(`getCurrentMonthValue(now)`). 매월 1일 00~07시에 지난달이 되던 문제.
+  7. 입력 폼: 통화가 바뀌면 같은 렌더에서 금액을 비운다(effect 지연 제거). PWA 설치 안내의 localStorage 접근을 try/catch 도우미 3개로 감쌌다.
+- 테스트: `08-lookup-hooks-memo.cjs`에 Task 104 검사 6개 추가(Excel 0.5/0.05/0 동작, 확인창 조건, 알림 무시·로그인 오류 문구 동작, 메모 규칙 저장 경로, 베트남 월 경계, 입력 폼·localStorage). `06-memo-rules-settings.cjs`의 옛 문자열 검사 3곳을 새 코드에 맞게 수정. `harness.cjs`의 로그인 모듈 로더가 `api-request`를 불러오도록 추가.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 122(116 → 122), PWA 문법, build, 인증 설정, Origin 49, intake 15, route 41.
+- 미실행: 실제 브라우저 화면 확인 없음. iPhone Safari·설치형 PWA 실기기 미검증(사파리 개인정보 보호 모드 localStorage 예외 포함). 운영 DB 확인 없음. 커밋·push는 승인 전.
