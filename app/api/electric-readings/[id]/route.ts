@@ -1,6 +1,6 @@
 import { badRequest, internalServerError, jsonError, notFound, serviceUnavailable } from "@/lib/api/errors";
 import { getMonthFromDate, normalizeMeterValue } from "@/lib/electric/calculations";
-import { ELECTRIC_READING_SELECT, respondWithElectricMonth } from "@/lib/electric/electric-record-store";
+import { respondWithElectricMonth } from "@/lib/electric/electric-record-store";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { isIsoDate, isUuid, readJsonObject } from "@/lib/validation/input";
 
@@ -49,7 +49,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   const { data: currentRow, error: currentError } = await supabase
     .from("electric_meter_readings")
-    .select(ELECTRIC_READING_SELECT)
+    .select("reading_date")
     .eq("id", id)
     .is("user_id", null)
     .maybeSingle();
@@ -116,31 +116,23 @@ export async function DELETE(_request: Request, context: RouteContext) {
     return serviceUnavailable();
   }
 
-  const { data: currentRow, error: currentError } = await supabase
-    .from("electric_meter_readings")
-    .select(ELECTRIC_READING_SELECT)
-    .eq("id", id)
-    .is("user_id", null)
-    .maybeSingle();
-
-  if (currentError) {
-    return internalServerError("전기 기록 조회 중 오류가 발생했습니다.", currentError);
-  }
-
-  if (!currentRow) {
-    return notFound("삭제할 전기 기록을 찾을 수 없습니다.");
-  }
-
-  const month = getMonthFromDate(currentRow.reading_date);
-  const { error: deleteError } = await supabase
+  // 삭제하면서 지운 행의 일자를 함께 받는다(조회 후 삭제 2회 왕복 → 1회).
+  const { data: deletedRow, error: deleteError } = await supabase
     .from("electric_meter_readings")
     .delete()
     .eq("id", id)
-    .is("user_id", null);
+    .is("user_id", null)
+    .select("reading_date")
+    .maybeSingle();
 
   if (deleteError) {
     return internalServerError("전기 기록 삭제 중 오류가 발생했습니다.", deleteError);
   }
 
+  if (!deletedRow) {
+    return notFound("삭제할 전기 기록을 찾을 수 없습니다.");
+  }
+
+  const month = getMonthFromDate(deletedRow.reading_date);
   return respondWithElectricMonth(supabase, month);
 }

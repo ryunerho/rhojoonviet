@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import {
@@ -26,41 +26,33 @@ import type { CurrencyCode } from "@/lib/fx/currency";
 type LinkedAmounts = { amountSelected: string; amountKrw: string; amountUsd: string };
 const EMPTY_LINKED_AMOUNTS: LinkedAmounts = { amountSelected: "", amountKrw: "", amountUsd: "" };
 
+type LinkedInput = { currency: CurrencyCode | "USD" | "KRW"; amount: string };
+
 export function useExchangeCalculator() {
   const { selectedCurrency, ratesToKrw, rateStatus, loadingSettings, refreshingRates, refreshRates } = useAppSettings();
-  const editedRatesRef = useRef({ current: false, expected: false });
-  const latestInputRef = useRef<{ activeCurrency: CurrencyCode | "USD" | "KRW" | null; inputAmount: string }>({
-    activeCurrency: null,
-    inputAmount: "",
-  });
-  const selectedCurrencyRef = useRef(selectedCurrency);
-  const [activeCurrency, setActiveCurrency] = useState<CurrencyCode | "USD" | "KRW" | null>(null);
-  const [linkedAmounts, setLinkedAmounts] = useState<LinkedAmounts>(EMPTY_LINKED_AMOUNTS);
+  // 사용자가 직접 넣은 값만 state로 둔다. 환율에서 나오는 값(연결 금액·기본 환율 칸)은 아래에서 파생한다.
+  const [input, setInput] = useState<LinkedInput | null>(null);
   const [fxAmount, setFxAmount] = useState("");
-  const [currentRate, setCurrentRate] = useState("");
-  const [expectedRate, setExpectedRate] = useState("");
+  // null = 손대지 않음(현재 환율을 따라간다). ""는 사용자가 일부러 비운 칸이다.
+  const [editedCurrentRate, setEditedCurrentRate] = useState<string | null>(null);
+  const [editedExpectedRate, setEditedExpectedRate] = useState<string | null>(null);
+  const [draftCurrency, setDraftCurrency] = useState(selectedCurrency);
   const selectedRate = ratesToKrw[selectedCurrency];
   const usdRate = ratesToKrw.USD;
 
-  useEffect(() => {
-    const currencyChanged = selectedCurrencyRef.current !== selectedCurrency;
-    if (currencyChanged) {
-      selectedCurrencyRef.current = selectedCurrency;
-      editedRatesRef.current = { current: false, expected: false };
-      latestInputRef.current = { activeCurrency: null, inputAmount: "" };
-      setActiveCurrency(null);
-      setLinkedAmounts(EMPTY_LINKED_AMOUNTS);
-      setFxAmount("");
-    }
-    const displayRate = formatCurrencyToKrwRate(selectedRate);
-    if (!editedRatesRef.current.current) setCurrentRate(displayRate);
-    if (!editedRatesRef.current.expected) setExpectedRate(formatExpectedRate(displayRate));
-    const latest = latestInputRef.current;
-    if (!currencyChanged && latest.activeCurrency && latest.inputAmount) {
-      setLinkedAmounts(calculateAmounts(latest.activeCurrency, latest.inputAmount, selectedCurrency, ratesToKrw));
-    }
-  }, [ratesToKrw, selectedCurrency, selectedRate]);
+  // 기준 통화가 바뀌면 입력을 모두 비운다(렌더 중 조정: 이전 통화 금액이 한 번도 그려지지 않는다).
+  if (draftCurrency !== selectedCurrency) {
+    setDraftCurrency(selectedCurrency);
+    setInput(null);
+    setFxAmount("");
+    setEditedCurrentRate(null);
+    setEditedExpectedRate(null);
+  }
 
+  const linkedAmounts = useMemo(
+    () => (input ? calculateAmounts(input.currency, input.amount, selectedCurrency, ratesToKrw) : EMPTY_LINKED_AMOUNTS),
+    [input, ratesToKrw, selectedCurrency],
+  );
   const formattedAmountSelected = useMemo(
     () => formatCurrencyInput(linkedAmounts.amountSelected, selectedCurrency),
     [linkedAmounts.amountSelected, selectedCurrency],
@@ -70,6 +62,9 @@ export function useExchangeCalculator() {
   const formattedFxAmount = useMemo(() => formatCurrencyInput(fxAmount, selectedCurrency), [fxAmount, selectedCurrency]);
   const displaySelectedRate = useMemo(() => formatCurrencyToKrwRate(selectedRate), [selectedRate]);
   const displayUsdRate = useMemo(() => formatCurrencyToKrwRate(usdRate ?? null), [usdRate]);
+  const defaultExpectedRate = useMemo(() => formatExpectedRate(displaySelectedRate), [displaySelectedRate]);
+  const currentRate = editedCurrentRate ?? displaySelectedRate;
+  const expectedRate = editedExpectedRate ?? defaultExpectedRate;
   const exchangeGainLoss = useMemo(
     () => calculateExchangeGainLoss(fxAmount, currentRate, expectedRate, selectedCurrency, getRateDisplayUnitCount(selectedRate)),
     [currentRate, expectedRate, fxAmount, selectedCurrency, selectedRate],
@@ -85,18 +80,14 @@ export function useExchangeCalculator() {
     updateLinkedAmounts("KRW", sanitizeIntegerInput(value));
   }
   function updateLinkedAmounts(currency: CurrencyCode | "USD" | "KRW", amount: string) {
-    latestInputRef.current = { activeCurrency: amount ? currency : null, inputAmount: amount };
-    setActiveCurrency(amount ? currency : null);
-    setLinkedAmounts(amount
-      ? calculateAmounts(currency, amount, selectedCurrency, ratesToKrw)
-      : EMPTY_LINKED_AMOUNTS);
+    setInput(amount ? { currency, amount } : null);
   }
 
   return {
-    activeCurrency,
+    activeCurrency: input?.currency ?? null,
     hasRefreshDraft: Boolean(formattedAmountSelected || formattedAmountUsd || formattedAmountKrw || fxAmount
-      || currentRate !== formatCurrencyToKrwRate(selectedRate)
-      || expectedRate !== formatExpectedRate(formatCurrencyToKrwRate(selectedRate))),
+      || currentRate !== displaySelectedRate
+      || expectedRate !== defaultExpectedRate),
     currentRate,
     displayUsdRate,
     displaySelectedRate,
@@ -106,14 +97,8 @@ export function useExchangeCalculator() {
     formattedAmountSelected,
     formattedFxAmount,
     formattedAmountKrw,
-    handleCurrentRateChange: (value: string) => {
-      editedRatesRef.current.current = true;
-      setCurrentRate(sanitizeRateInput(value));
-    },
-    handleExpectedRateChange: (value: string) => {
-      editedRatesRef.current.expected = true;
-      setExpectedRate(sanitizeRateInput(value));
-    },
+    handleCurrentRateChange: (value: string) => setEditedCurrentRate(sanitizeRateInput(value)),
+    handleExpectedRateChange: (value: string) => setEditedExpectedRate(sanitizeRateInput(value)),
     handleFxAmountChange: (value: string) => setFxAmount(sanitizeCurrencyAmount(value, selectedCurrency)),
     handleUsdChange,
     handleKrwChange,

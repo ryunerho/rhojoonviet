@@ -15,26 +15,26 @@ export async function POST(request: Request) {
   }
 
   const arrayBuffer = await parsed.file.arrayBuffer();
-  const result = await parseTransactionsWorkbook(arrayBuffer, {
-    scope: parsed.scope,
-    from: parsed.from,
-    to: parsed.to,
-    currency: parsed.currency,
-  });
-
   const supabase = getSupabaseAdminClient();
   const previewSecret = process.env.APP_SESSION_SECRET?.trim() ?? "";
-  let existingRowsToReplace = 0;
+  // 파일 해석과 교체 대상 건수 조회는 서로 무관하므로 동시에 진행한다.
+  const [result, countResult] = await Promise.all([
+    parseTransactionsWorkbook(arrayBuffer, {
+      scope: parsed.scope,
+      from: parsed.from,
+      to: parsed.to,
+      currency: parsed.currency,
+    }),
+    supabase
+      ? countTransactionsToReplace(supabase, parsed.scope, parsed.from, parsed.to, parsed.currency)
+      : { count: 0, error: null },
+  ]);
 
-  if (supabase) {
-    const countResult = await countTransactionsToReplace(supabase, parsed.scope, parsed.from, parsed.to, parsed.currency);
-
-    if (countResult.error) {
-      return internalServerError("업로드 미리보기 중 오류가 발생했습니다.", countResult.error);
-    }
-
-    existingRowsToReplace = countResult.count;
+  if (countResult.error) {
+    return internalServerError("업로드 미리보기 중 오류가 발생했습니다.", countResult.error);
   }
+
+  const existingRowsToReplace = countResult.count;
 
   const canCommit = Boolean(supabase)
     && Boolean(previewSecret)

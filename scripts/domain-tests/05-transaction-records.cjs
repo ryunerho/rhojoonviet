@@ -41,7 +41,7 @@ test("Task 91: calendar and analytics totals use one display amount module", () 
   assert.deepEqual([compareDisplayAmounts("10", "9.9999"), compareDisplayAmounts("0.5", "0.50"), compareDisplayAmounts("2", "10")], [1, 0, -1]);
 
   // 달력·분석 결과가 같은 module을 거친다: 같은 거래의 달력 합계 = 분석 합계 = 분류별 합의 합.
-  const { sumTransactions, sumColorBasisAmounts, buildDailyColorAverageBasis, groupTransactionsByDate } = requireProject("lib/calendar/transactions.ts");
+  const { sumTransactions, sumColorBasisAmounts, buildDailyColorAverageBasis, buildDailyTotals, groupTransactionsByDate } = requireProject("lib/calendar/transactions.ts");
   const { summarizeByCategory, sumCurrencyAmounts } = requireProject("lib/analytics/summary.ts");
   const { getDailyAverage } = requireProject("lib/analytics/comparison.ts");
   const row = (id, spentDate, category, inputAmount) => ({
@@ -54,6 +54,13 @@ test("Task 91: calendar and analytics totals use one display amount module", () 
   assert.equal(sumCurrencyAmounts(summaries.map((summary) => summary.amount)), sumTransactions(rows, "USD"));
   assert.equal(sumColorBasisAmounts(rows.slice(0, 2), "USD"), "10.35");
   assert.deepEqual({ ...buildDailyColorAverageBasis(groupTransactionsByDate(rows), "USD") }, { total: "10.55", dateCount: 2 }, "주거 is excluded");
+  // 달력 칸 합계는 날짜별로 한 번에 계산한다: 날짜 안의 순서 유지, 색 기준 합계는 주거·기타 제외.
+  const grouped = groupTransactionsByDate(rows);
+  assert.deepEqual(Object.fromEntries(Object.entries(grouped).map(([date, list]) => [date, list.map(({ id }) => id)])), { "2026-11-01": ["a", "b"], "2026-11-02": ["c", "d"] });
+  assert.deepEqual(JSON.parse(JSON.stringify(buildDailyTotals(grouped, "USD"))), {
+    "2026-11-01": { count: 2, total: "10.35", colorBasisTotal: "10.35" },
+    "2026-11-02": { count: 2, total: "500.2", colorBasisTotal: "0.2" },
+  });
   assert.equal(getDailyAverage("10.55", 2, "USD"), "5.28");
   assert.equal(getDailyAverage("0.0003", 1, "CLF"), "0.0003", "a 4-digit currency keeps 4 digits");
 
@@ -517,7 +524,7 @@ test("Task 88: electric routes read month rows and rate settings through one ele
   assert.deepEqual({ ...store.toElectricityRateSettings(null) }, { ...DEFAULT_ELECTRICITY_RATE_SETTINGS });
   assert.equal(DEFAULT_ELECTRICITY_RATE_SETTINGS.electricityRateAmount, "4400");
 
-  // 월 응답: 기록 → 설정 순서로 읽고, 응답은 기존 buildElectricReadingsResponse 그대로.
+  // 월 응답: 기록과 설정을 동시에 읽고(요청 시작 순서는 기록 → 설정), 응답은 기존 buildElectricReadingsResponse 그대로.
   let fake = createElectricStoreClient({ rows, settingsRow });
   let response = await store.respondWithElectricMonth(fake.client, "2026-11");
   assert.equal(response.status, 200);
@@ -531,7 +538,6 @@ test("Task 88: electric routes read month rows and rate settings through one ele
     response = await store.respondWithElectricMonth(fake.client, "2026-11");
     assert.equal(response.status, 500);
     assert.equal((await response.json()).error, "전기 데이터를 불러오지 못했습니다.");
-    assert.ok(!fake.calls.some(([kind]) => kind === "settings"), "settings are not read after a rows error");
 
     fake = createElectricStoreClient({ rows, settingsError: { message: "down" } });
     response = await store.respondWithElectricMonth(fake.client, "2026-11");
@@ -556,7 +562,27 @@ test("Task 88: electric routes read month rows and rate settings through one ele
   const deleted = await response.json();
   assert.equal(deleted.summary.electricityRateAmount, "4400");
   assert.equal(deleted.summary.electricityRateCurrency, "VND");
-  assert.deepEqual(fake.calls.map(([kind]) => kind), ["readings", "delete", "readings", "month", "settings"]);
+  // 삭제는 지운 행의 일자를 함께 받아 조회 없이 1회로 끝낸다.
+  assert.deepEqual(fake.calls, [["delete"], ["readings", "reading_date"], ["readings", store.ELECTRIC_READING_SELECT], ["month"], ["settings", store.ELECTRICITY_RATE_SETTINGS_SELECT]]);
+
+  // 지울 행이 없으면 404이고 월 조회를 하지 않는다.
+  fake = createElectricStoreClient({ rows, currentRow: null });
+  try {
+    supabaseModule.getSupabaseAdminClient = () => fake.client;
+    const { DELETE } = requireProject("app/api/electric-readings/[id]/route.ts");
+    response = await DELETE(new Request(`http://localhost/api/electric-readings/${CLIENT_TX_ID}`, { method: "DELETE" }), { params: Promise.resolve({ id: CLIENT_TX_ID }) });
+  } finally {
+    supabaseModule.getSupabaseAdminClient = originalGetClient;
+  }
+  assert.equal(response.status, 404);
+  assert.deepEqual(fake.calls, [["delete"], ["readings", "reading_date"]]);
+
+  // 이미 읽은 단가 설정을 넘기면 설정을 다시 읽지 않는다(저장 API).
+  fake = createElectricStoreClient({ rows, settingsRow });
+  response = await store.respondWithElectricMonth(fake.client, "2026-11", store.toElectricityRateSettings(settingsRow));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).summary.electricityRateCurrency, "USD");
+  assert.ok(!fake.calls.some(([kind]) => kind === "settings"), "known settings are not read again");
 
   // 복사본이 남지 않았다: 조회 열·월 조회·설정 조회는 저장소에만, 기본 단가 "4400"은 constants에만.
   for (const file of ["app/api/electric-readings/route.ts", "app/api/electric-readings/[id]/route.ts"]) {

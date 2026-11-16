@@ -1,9 +1,10 @@
 import { badRequest, internalServerError, jsonError, jsonOk, serviceUnavailable } from "@/lib/api/errors";
 import { toElectricityRateSettings } from "@/lib/electric/electric-record-store";
-import { getCurrencyFractionDigits, isCurrencyCode } from "@/lib/fx/currency";
+import { isCurrencyCode } from "@/lib/fx/currency";
 import { convertCurrencyToKrw, convertKrwToCurrency } from "@/lib/fx/money";
 import { getCurrentExchangeRates } from "@/lib/fx/server-exchange-rate";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { isPositiveCurrencyAmount } from "@/lib/transactions/transaction-record";
 import { readJsonObject } from "@/lib/validation/input";
 
 export const dynamic = "force-dynamic";
@@ -61,8 +62,8 @@ export async function PATCH(request: Request) {
   if (!supabase) return serviceUnavailable("설정을 저장할 DB 연결이 없습니다.");
 
   try {
-    const rates = await getCurrentExchangeRates();
     if (body.selectedCurrency !== undefined) {
+      const rates = await getCurrentExchangeRates();
       if (!isCurrencyCode(body.selectedCurrency) || !rates.ratesToKrw[body.selectedCurrency]) {
         return badRequest("현재 환율 API가 지원하지 않는 통화입니다.");
       }
@@ -76,11 +77,11 @@ export async function PATCH(request: Request) {
     }
 
     if (body.electricityRateAmount !== undefined) {
-      const { data: settingsData, error: settingsError } = await supabase
-        .from("app_settings")
-        .select("selected_currency")
-        .eq("id", true)
-        .single();
+      // 환율 조회와 현재 통화 조회는 서로 무관하므로 동시에 보낸다.
+      const [rates, { data: settingsData, error: settingsError }] = await Promise.all([
+        getCurrentExchangeRates(),
+        supabase.from("app_settings").select("selected_currency").eq("id", true).single(),
+      ]);
       if (settingsError) return internalServerError("현재 통화 설정을 확인하지 못했습니다.", settingsError);
       const currency = (settingsData as { selected_currency: string }).selected_currency;
       if (body.electricityRateCurrency !== currency) {
@@ -88,9 +89,7 @@ export async function PATCH(request: Request) {
       }
       if (!isCurrencyCode(currency) || !rates.ratesToKrw[currency]) return badRequest("전기 단가 통화를 확인해 주세요.");
       const amount = typeof body.electricityRateAmount === "string" ? body.electricityRateAmount.trim().replace(/,/g, "") : "";
-      const fractionDigits = getCurrencyFractionDigits(currency);
-      const pattern = fractionDigits > 0 ? new RegExp(`^\\d{1,18}(?:\\.\\d{1,${fractionDigits}})?$`) : /^\d{1,18}$/;
-      if (!pattern.test(amount) || Number(amount) <= 0) return badRequest("전기 단가를 확인해 주세요.");
+      if (!isPositiveCurrencyAmount(amount, currency)) return badRequest("전기 단가를 확인해 주세요.");
       const rateToKrw = rates.ratesToKrw[currency];
       const amountKrw = convertCurrencyToKrw(amount, currency, rateToKrw);
       const vndPerKrw = rates.ratesToKrw.VND;

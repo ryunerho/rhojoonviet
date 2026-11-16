@@ -46,7 +46,6 @@ const USD_UNITS_PER_CURRENCY: Readonly<Record<string, number>> = {
 
 const KRW_PER_USD = USD_UNITS_PER_CURRENCY.KRW ?? 1340.880416;
 
-export const LOCAL_QA_RATE_SNAPSHOT_DATE = "2026-10-14";
 export const LOCAL_QA_RATES_TO_KRW: Readonly<Record<string, string>> = Object.freeze(
   Object.fromEntries(
     Object.entries(USD_UNITS_PER_CURRENCY)

@@ -3,16 +3,9 @@
 import { formatFullAmount } from "@/components/calendar/calendar-format";
 import type { useCalendarDayGestures } from "@/components/calendar/use-calendar-day-gestures";
 import type { CalendarDay } from "@/lib/calendar/date";
-import {
-  filterDailyColorBasisTransactions,
-  formatCalendarAmount,
-  getDailyAmountTone,
-  sumTransactions,
-  sumColorBasisAmounts,
-} from "@/lib/calendar/transactions";
-import type { DailyAmountTone } from "@/lib/calendar/transactions";
+import { formatCalendarAmount, getDailyAmountTone } from "@/lib/calendar/transactions";
+import type { DailyAmountTone, DailyTotals } from "@/lib/calendar/transactions";
 import type { CurrencyCode } from "@/lib/fx/currency";
-import type { CalendarTransaction } from "@/types/calendar";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const DAILY_AMOUNT_TONE_CLASSES: Record<DailyAmountTone, string> = {
@@ -24,9 +17,9 @@ const DAILY_AMOUNT_TONE_CLASSES: Record<DailyAmountTone, string> = {
 
 type CalendarMonthGridProps = {
   days: CalendarDay[];
-  byDate: Record<string, CalendarTransaction[]>;
+  /** 날짜별 합계(거래가 있는 날만). calendar-view가 한 번 계산해 넘긴다. */
+  dailyTotals: Record<string, DailyTotals>;
   currency: CurrencyCode;
-  ratesToKrw: Record<string, string>;
   selectedDate: string | null;
   dailyAverageBasis: { total: string; dateCount: number };
   gestures: ReturnType<typeof useCalendarDayGestures>;
@@ -34,9 +27,8 @@ type CalendarMonthGridProps = {
 
 export function CalendarMonthGrid({
   days,
-  byDate,
+  dailyTotals,
   currency,
-  ratesToKrw,
   selectedDate,
   dailyAverageBasis,
   gestures,
@@ -80,13 +72,10 @@ export function CalendarMonthGrid({
       </div>
       <div className="grid grid-cols-7">
         {days.map((day, index) => {
-          const dailyTransactions = byDate[day.date] ?? [];
-          const dailyTotal = sumTransactions(dailyTransactions, currency, ratesToKrw);
-          const colorBasisTotal = sumColorBasisAmounts(
-            filterDailyColorBasisTransactions(dailyTransactions),
-            currency,
-            ratesToKrw,
-          );
+          const totals = dailyTotals[day.date];
+          const hasTransactions = Boolean(totals);
+          const dailyTotal = totals?.total ?? "0";
+          const colorBasisTotal = totals?.colorBasisTotal ?? "0";
           const isSelected = day.date === selectedDate;
           const isWeekendColumn = index % 7 === 0 || index % 7 === 6;
           const amountToneClass = DAILY_AMOUNT_TONE_CLASSES[getDailyAmountTone(
@@ -169,7 +158,7 @@ export function CalendarMonthGrid({
                 getDayCellBackgroundClass(day.isCurrentMonth, isWeekendColumn, day.isToday),
                 isSelected ? "ring-2 ring-inset ring-[var(--accent)]" : "",
               ].join(" ")}
-              aria-label={`${day.date}${dailyTransactions.length > 0 ? `, ${formatFullAmount(dailyTotal, currency)}` : ", 소비 내역 없음"}. 소비 입력 열기`}
+              aria-label={`${day.date}${hasTransactions ? `, ${formatFullAmount(dailyTotal, currency)}` : ", 소비 내역 없음"}. 소비 입력 열기`}
               style={{
                 userSelect: "none",
                 WebkitUserSelect: "none",
@@ -194,7 +183,7 @@ export function CalendarMonthGrid({
                   </span>
                 )}
               </span>
-              {dailyTransactions.length > 0 && (
+              {hasTransactions && (
                 <div className="mt-1 w-full min-w-0">
                   <p
                     className={[

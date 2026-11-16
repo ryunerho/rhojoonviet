@@ -16,10 +16,35 @@ export const DAILY_COLOR_EXCLUDED_CATEGORIES: ReadonlySet<SpendingCategory> = ne
 export type DailyAmountTone = "neutral" | "low" | "normal" | "high";
 
 export function groupTransactionsByDate(transactions: CalendarTransaction[]) {
-  return transactions.reduce<Record<string, CalendarTransaction[]>>((acc, transaction) => {
-    acc[transaction.spentDate] = [...(acc[transaction.spentDate] ?? []), transaction];
-    return acc;
-  }, {});
+  const byDate: Record<string, CalendarTransaction[]> = {};
+
+  for (const transaction of transactions) {
+    (byDate[transaction.spentDate] ??= []).push(transaction);
+  }
+
+  return byDate;
+}
+
+/** 달력 한 칸에 필요한 합계: 그날 전체 합계와 색 기준 합계(주거·기타 제외), 건수. */
+export type DailyTotals = { count: number; total: string; colorBasisTotal: string };
+
+/** 날짜별 합계를 한 번에 계산한다. 달력 화면이 렌더마다 칸별로 다시 환산하지 않도록 useMemo로 묶어 쓴다. */
+export function buildDailyTotals(
+  transactionsByDate: Record<string, CalendarTransaction[]>,
+  currency: CurrencyCode,
+  ratesToKrw: Record<string, string> = {},
+) {
+  const totals: Record<string, DailyTotals> = {};
+
+  for (const [date, dailyTransactions] of Object.entries(transactionsByDate)) {
+    totals[date] = {
+      count: dailyTransactions.length,
+      total: sumTransactions(dailyTransactions, currency, ratesToKrw),
+      colorBasisTotal: sumColorBasisAmounts(filterDailyColorBasisTransactions(dailyTransactions), currency, ratesToKrw),
+    };
+  }
+
+  return totals;
 }
 
 export function sumTransactions(
@@ -110,26 +135,12 @@ export function formatCalendarAmount(value: string, currency: CurrencyCode) {
   return formatIntegerString(value);
 }
 
-export function sumStoredKrw(transactions: CalendarTransaction[]) {
-  return transactions.reduce((total, transaction) => total + BigInt(normalizeIntegerString(transaction.amountKrw)), BigInt(0)).toString();
-}
-
 export function sumColorBasisAmounts(
   transactions: CalendarTransaction[],
   currency: CurrencyCode,
   ratesToKrw: Record<string, string> = {},
 ) {
-  return sumDisplayCurrencyAmounts(
-    transactions.map((transaction) => getColorBasisAmount(transaction, currency, ratesToKrw)),
-  );
-}
-
-function getColorBasisAmount(
-  transaction: CalendarTransaction,
-  currency: CurrencyCode,
-  ratesToKrw: Record<string, string>,
-) {
-  return getTransactionDisplayAmount(transaction, currency, ratesToKrw);
+  return sumTransactions(transactions, currency, ratesToKrw);
 }
 
 function normalizeIntegerString(value: string) {

@@ -574,6 +574,12 @@ async function assertOriginBoundary() {
   assertStatus(formResponse, 400, "same-origin Excel multipart validation");
   if ((await formResponse.json()).error !== "업로드 범위를 선택해 주세요.") throw new Error("same-origin Excel validation changed");
   checks++;
+  for (const path of ["/api/transactions/import/preview", "/api/transactions/import/commit"]) {
+    const notMultipart = await fetch(`${baseUrl}${path}`, { method: "POST", headers: { Cookie: sessionCookie, Origin: baseUrl, "Content-Type": "application/json" }, body: "{" });
+    assertStatus(notMultipart, 400, `${path} answers a non-multipart body with 400`);
+    if ((await notMultipart.json()).error !== "요청 형식을 확인해 주세요.") throw new Error("non-multipart Excel upload message changed");
+    checks++;
+  }
   await check("actual localhost Host matches browser Origin", `http://localhost:${port}/api/transactions`, "POST", { ...authenticated, Origin: `http://localhost:${port}` }, 400, "소비일자를 확인해 주세요.");
   await check("safe external GET retains session requirement", "/api/transactions/calendar?month=bad", "GET", { Origin: "https://foreign.example", "Sec-Fetch-Site": "cross-site" }, 401, "로그인이 필요합니다.");
   await check("safe external GET retains validation with session", "/api/transactions/calendar?month=bad", "GET", { Cookie: sessionCookie, Origin: "https://foreign.example", "Sec-Fetch-Site": "cross-site" }, 400, "조회할 월을 YYYY-MM 형식으로 입력해 주세요.");

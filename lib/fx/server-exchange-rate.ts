@@ -4,7 +4,6 @@ import { after } from "next/server";
 
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type {
-  ExchangeRateQuote,
   ExchangeRateSnapshot,
   ExchangeRateStatus,
 } from "@/lib/fx/exchange-rate";
@@ -47,15 +46,6 @@ const DEFAULT_HEDGE_MS = 2500;
 let inFlightExchangeRateRequest: Promise<ExchangeRateSnapshot> | null = null;
 let pendingRefresh: Promise<ExchangeRateSnapshot> | null = null;
 let lastPrunedDate = "";
-
-export async function getCurrentVndKrwRate(): Promise<ExchangeRateQuote> {
-  const snapshot = await getCurrentExchangeRates();
-
-  return {
-    vndToKrw: snapshot.vndToKrw,
-    status: snapshot.status,
-  };
-}
 
 export async function getCurrentExchangeRates(): Promise<ExchangeRateSnapshot> {
   if (inFlightExchangeRateRequest) {

@@ -19,7 +19,15 @@ export type ParsedTransactionImportRequest =
     };
 
 export async function parseTransactionImportRequest(request: Request): Promise<ParsedTransactionImportRequest> {
-  const formData = await request.formData();
+  let formData: FormData;
+
+  try {
+    formData = await request.formData();
+  } catch {
+    // multipart가 아니거나 본문이 깨진 요청은 500이 아니라 400으로 응답한다.
+    return { error: "요청 형식을 확인해 주세요." };
+  }
+
   const scope = getFormText(formData, "scope");
   const currency = getFormText(formData, "currency") ?? "VND";
   const from = getFormText(formData, "from");

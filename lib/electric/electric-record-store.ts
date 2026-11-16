@@ -62,12 +62,16 @@ export async function fetchElectricityRateSettings(supabase: SupabaseClient) {
   return { data: toElectricityRateSettings(data as ElectricityRateSettingsRow | null), error: null };
 }
 
-/** 그 달의 전기 기록과 단가 설정으로 전기 탭 응답을 만든다. 조회·저장·수정·삭제 API 공통. */
-export async function respondWithElectricMonth(supabase: SupabaseClient, month: string) {
-  const rows = await fetchElectricMonthRows(supabase, month);
+/**
+ * 그 달의 전기 기록과 단가 설정으로 전기 탭 응답을 만든다. 조회·저장·수정·삭제 API 공통.
+ * 두 조회는 서로 무관하므로 동시에 보낸다. 같은 요청에서 이미 읽은 단가 설정이 있으면 knownSettings로 넘겨 다시 읽지 않는다.
+ */
+export async function respondWithElectricMonth(supabase: SupabaseClient, month: string, knownSettings?: ElectricityRateSettings) {
+  const [rows, settings] = await Promise.all([
+    fetchElectricMonthRows(supabase, month),
+    knownSettings ? { data: knownSettings, error: null } : fetchElectricityRateSettings(supabase),
+  ]);
   if (rows.error) return internalServerError("전기 데이터를 불러오지 못했습니다.", rows.error);
-
-  const settings = await fetchElectricityRateSettings(supabase);
   if (settings.error) return internalServerError("전기 단가 설정을 불러오지 못했습니다.", settings.error);
 
   return jsonOk<ElectricReadingsResponse>(buildElectricReadingsResponse(rows.data, month, true, settings.data));

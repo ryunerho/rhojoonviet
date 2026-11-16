@@ -105,8 +105,6 @@ export function getMonthRange(month: string) {
   };
 }
 
-export { isIsoDate } from "@/lib/validation/input";
-
 export function isMonthValue(value: string) {
   if (!/^\d{4}-\d{2}$/.test(value)) {
     return false;

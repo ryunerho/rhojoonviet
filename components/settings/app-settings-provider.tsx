@@ -4,7 +4,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { isCurrencyCode, type CurrencyCode } from "@/lib/fx/currency";
 import type { ExchangeRateStatus } from "@/lib/fx/exchange-rate";
-import { LOCAL_QA_RATES_TO_KRW } from "@/lib/fx/local-qa-rate-snapshot";
 import { apiErrorMessage, jsonRequest, requestApi } from "@/lib/client/api-request";
 import { createRateKeeper, type RateSnapshot } from "@/lib/client/rate-keeper";
 
@@ -68,7 +67,8 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
       onChange: ({ snapshot, refreshing }) => {
         setRefreshingRates(refreshing);
         if (snapshot) {
-          setRatesToKrw(snapshot.ratesToKrw);
+          // 값이 같은 환율표는 이전 객체를 유지해, 환율에 의존하는 집계(달력·분석)를 다시 계산하지 않게 한다.
+          setRatesToKrw((current) => (sameRates(current, snapshot.ratesToKrw) ? current : snapshot.ratesToKrw));
           setRateStatus(snapshot.status);
         }
       },
@@ -96,10 +96,13 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
         setQaRatesSnapshot(false);
         setSettingsError("");
       })
-      .catch((error) => {
+      .catch(async (error) => {
         if (active) {
           setSettingsError(error instanceof Error ? error.message : "설정을 불러오지 못했습니다.");
           if (process.env.NODE_ENV !== "production") {
+            // 개발 전용 환율표는 운영 번들에 넣지 않도록 필요할 때만 불러온다.
+            const { LOCAL_QA_RATES_TO_KRW } = await import("@/lib/fx/local-qa-rate-snapshot");
+            if (!active) return;
             const rates = { ...LOCAL_QA_RATES_TO_KRW };
             qaSnapshotRef.current = { ratesToKrw: rates, status: "이상", stale: false };
             rateKeeper.accept(qaSnapshotRef.current);
@@ -143,18 +146,20 @@ export function AppSettingsProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [rateKeeper]);
 
+  // 통화 목록은 환율 값이 아니라 통화 코드 구성에만 달려 있다. 코드 구성이 같으면 이름을 다시 만들지 않는다.
+  const currencyCodesKey = useMemo(() => Object.keys(ratesToKrw)
+    .filter((code) => isCurrencyCode(code) && !EXCLUDED_CURRENCIES.has(code))
+    .sort((left, right) => left.localeCompare(right))
+    .join(","), [ratesToKrw]);
   const currencyOptions = useMemo(() => {
     const ko = new Intl.DisplayNames(["ko"], { type: "currency" });
     const en = new Intl.DisplayNames(["en"], { type: "currency" });
-    return Object.keys(ratesToKrw)
-      .filter((code) => isCurrencyCode(code) && !EXCLUDED_CURRENCIES.has(code))
-      .sort((left, right) => left.localeCompare(right))
-      .map((code) => ({
-        code,
-        nameKo: ko.of(code) ?? code,
-        nameEn: en.of(code) ?? code,
-      }));
-  }, [ratesToKrw]);
+    return (currencyCodesKey ? currencyCodesKey.split(",") : []).map((code) => ({
+      code,
+      nameKo: ko.of(code) ?? code,
+      nameEn: en.of(code) ?? code,
+    }));
+  }, [currencyCodesKey]);
 
   const updateSelectedCurrency = useCallback(async (currency: CurrencyCode) => {
     if (!currencyOptions.some((option) => option.code === currency)) {
@@ -231,4 +236,10 @@ export function useAppSettings() {
   const value = useContext(AppSettingsContext);
   if (!value) throw new Error("AppSettingsProvider 안에서 사용해야 합니다.");
   return value;
+}
+
+function sameRates(left: Record<string, string>, right: Record<string, string>) {
+  if (left === right) return true;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
 }

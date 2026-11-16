@@ -28,7 +28,6 @@ type UseMonthlyTransactionsOptions = {
 export type MonthlyTransactionsErrorKind = "unauthorized" | "unavailable" | "timeout" | "network" | "request";
 
 const CACHE_MAX_AGE_MS = 30_000;
-export { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 
 export function useMonthlyTransactions({ errorMessage, url, requestTimeoutMs, retainPreviousData = false }: UseMonthlyTransactionsOptions) {
   const initialCache = getCachedResponse<MonthlyTransactionsResponse>(url);

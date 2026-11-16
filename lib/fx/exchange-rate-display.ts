@@ -19,7 +19,3 @@ export function formatCurrencyToKrwRate(rateToKrw: string | null | undefined) {
   const fractionalHundredths = (numerator % scale) * BigInt(100) / scale;
   return `${formatIntegerString(whole.toString())}.${fractionalHundredths.toString().padStart(2, "0")}`;
 }
-
-export function formatUsdToKrwRate(usdToKrw: string | null | undefined) {
-  return formatCurrencyToKrwRate(usdToKrw);
-}

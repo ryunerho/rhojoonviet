@@ -87,14 +87,13 @@ export async function POST(request: Request) {
     return jsonError("수정할 기록이 삭제되었습니다. 취소 후 다시 저장해 주세요.", 409);
   }
 
-  const settings = await fetchElectricityRateSettings(supabase);
+  // 단가 설정 조회와 환율 조회는 서로 무관하므로 동시에 보낸다.
+  const [settings, currentRates] = await Promise.all([
+    fetchElectricityRateSettings(supabase),
+    getCurrentExchangeRates().catch(() => null),
+  ]);
   if (settings.error) return internalServerError("전기 단가 설정을 불러오지 못했습니다.", settings.error);
-  let currentRates;
-  try {
-    currentRates = await getCurrentExchangeRates();
-  } catch {
-    return serviceUnavailable("전기 단가 환율을 확인할 수 없습니다.");
-  }
+  if (!currentRates) return serviceUnavailable("전기 단가 환율을 확인할 수 없습니다.");
   const rateCurrency = settings.data.electricityRateCurrency;
   const rateToKrw = settings.data.electricityRateToKrw ?? currentRates.ratesToKrw[rateCurrency];
   const rateAmount = settings.data.electricityRateAmount;
@@ -124,7 +123,7 @@ export async function POST(request: Request) {
     return internalServerError("전기 기록 저장 중 오류가 발생했습니다.", saveResult.error);
   }
 
-  return respondWithElectricMonth(supabase, month);
+  return respondWithElectricMonth(supabase, month, settings.data);
 }
 
 function validateBody(body: Partial<SaveElectricReadingRequest>) {

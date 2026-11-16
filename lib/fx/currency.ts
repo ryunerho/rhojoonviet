@@ -1,9 +1,6 @@
 /** ISO 4217 code returned by the configured exchange-rate provider. */
 export type CurrencyCode = string;
 
-/** Kept for legacy VND/KRW controls and offline fallbacks. */
-export const SUPPORTED_CURRENCIES: CurrencyCode[] = ["VND", "KRW"];
-
 export function isCurrencyCode(value: unknown): value is CurrencyCode {
   return typeof value === "string" && /^[A-Z]{3}$/.test(value) && value !== "KPW";
 }

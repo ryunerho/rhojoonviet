@@ -21,6 +21,7 @@ import { StatusMessage } from "@/components/ui/status-message";
 import { addMonths, buildCalendarDays, getCurrentMonthValue, getMonthLabel, getTodayDateValue, isMonthValue } from "@/lib/calendar/date";
 import {
   buildDailyColorAverageBasis,
+  buildDailyTotals,
   groupTransactionsByDate,
   sumTransactions,
 } from "@/lib/calendar/transactions";
@@ -95,6 +96,7 @@ export function CalendarView() {
   const monthSecondaryTotal = secondaryCurrency
     ? sumTransactions(transactions, secondaryCurrency, ratesToKrw)
     : null;
+  const dailyTotals = useMemo(() => buildDailyTotals(byDate, currency, ratesToKrw), [byDate, currency, ratesToKrw]);
   const dailyAverageBasis = useMemo(
       () => buildDailyColorAverageBasis(byDate, currency, ratesToKrw),
     [byDate, currency, ratesToKrw],
@@ -288,9 +290,8 @@ export function CalendarView() {
 
       <CalendarMonthGrid
         days={days}
-        byDate={byDate}
+        dailyTotals={dailyTotals}
         currency={currency}
-        ratesToKrw={ratesToKrw}
         selectedDate={selectedDate}
         dailyAverageBasis={dailyAverageBasis}
         gestures={gestures}
