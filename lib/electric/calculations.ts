@@ -86,12 +86,11 @@ export function getMonthFromDate(date: string) {
   return date.slice(0, 7);
 }
 
-export function getCurrentMonthValue() {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
+const VIETNAM_UTC_OFFSET_MS = 7 * 60 * 60 * 1000;
 
-  return `${year}-${month}`;
+/** 베트남 시각(UTC+7, 서머타임 없음) 기준 이번 달. 서버는 UTC로 돌기 때문에 서버 시각을 그대로 쓰면 매월 1일 00~07시에 지난달이 된다. */
+export function getCurrentMonthValue(now: Date = new Date()) {
+  return new Date(now.getTime() + VIETNAM_UTC_OFFSET_MS).toISOString().slice(0, 7);
 }
 
 export function getMonthRange(month: string) {

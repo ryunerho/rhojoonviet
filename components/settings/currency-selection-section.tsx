@@ -89,7 +89,7 @@ export function CurrencySelectionSection() {
   return (
     <section
       className="space-y-3 border-t border-slate-100 pt-4 text-sm text-slate-700"
-      data-pull-refresh-draft={Boolean(editingCurrency || currencyDraft !== selectedCurrency)}
+      data-pull-refresh-draft={editingCurrency}
       data-pull-refresh-busy={currencySaving}
     >
       <p className="font-semibold text-slate-950">통화 선택</p>

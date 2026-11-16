@@ -225,7 +225,7 @@ test("settings tab shows memo rules from an uncached request without touching /a
   // 규칙마다 카테고리를 고른다. 기본 선택은 입력 시트 기본값과 같은 식비.
   assert.match(section, /useState<SpendingCategory>\("식비"\)/);
   assert.match(section, /<CategoryChips value=\{category\}/);
-  assert.match(section, /JSON\.stringify\(\{ keyword, memo, category \}\)/);
+  assert.match(section, /jsonRequest\("POST", \{ keyword, memo, category \}\)/);
 });
 
 test("currency selection lives at the bottom of the calculator tab, not in the settings tab", () => {
@@ -239,7 +239,8 @@ test("currency selection lives at the bottom of the calculator tab, not in the s
   assert.match(section, />통화 선택</);
   assert.match(section, /updateSelectedCurrency\(currencyDraft\)/);
   assert.match(section, /aria-label="통화 검색"/);
-  assert.match(section, /data-pull-refresh-draft=\{Boolean\(editingCurrency \|\| currencyDraft !== selectedCurrency\)\}/);
+  // 편집 중일 때만 입력이 있는 것으로 본다. 설정이 늦게 도착해 draft와 저장 통화가 잠깐 달라도 확인창을 띄우지 않는다(Task 104).
+  assert.match(section, /data-pull-refresh-draft=\{editingCurrency\}/);
   assert.match(section, /data-pull-refresh-busy=\{currencySaving\}/);
   // 설정 탭에는 통화 선택 칸이 없고, 통화가 바뀌면 이전 통화 기준의 미리보기·검색 결과를 비운다.
   assert.doesNotMatch(view, /통화 선택|CurrencySelectionSection|updateSelectedCurrency|통화 검색/);
@@ -288,7 +289,7 @@ test("settings rule rows edit in place from a pencil button next to the trash bu
   assert.match(section, /import \{ AlertCircle, ChevronRight, ListChecks, LoaderCircle, Pencil, Plus, Trash2, X \} from "lucide-react"/);
   // 수정 버튼이 휴지통 버튼 바로 앞(옆)에 있다.
   assert.match(section, /aria-label=\{`\$\{rule\.keyword\} 규칙 수정`\}[\s\S]*?<Pencil[\s\S]*?<\/button>\s*<button[\s\S]*?aria-label=\{`\$\{rule\.keyword\} 규칙 삭제`\}[\s\S]*?<Trash2/);
-  assert.match(section, /fetch\(`\/api\/bank-memo-rules\/\$\{edit\.id\}`, \{\s*method: "PATCH"/);
+  assert.match(section, /requestApi\(\s*`\/api\/bank-memo-rules\/\$\{edit\.id\}`,\s*jsonRequest\("PATCH"/);
   assert.match(section, /category: rule\.category \?\? "식비"/);
   assert.match(section, /<CategoryChips value=\{edit\.category\}/);
   assert.match(section, /수정 저장/);

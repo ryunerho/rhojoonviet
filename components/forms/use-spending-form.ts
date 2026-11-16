@@ -78,7 +78,7 @@ export function useSpendingForm({
   const selectedCurrency = fixedInputCurrency ?? settingsCurrency;
   const bankNotificationMode = Boolean(bankNotificationId);
   const submitLockedRef = useRef(false);
-  const priorCurrencyRef = useRef(selectedCurrency);
+  const [priorCurrency, setPriorCurrency] = useState(selectedCurrency);
   const [amountInput, setAmountInput] = useState(() => sanitizeCurrencyAmount(initialAmount, selectedCurrency));
   const [category, setCategory] = useState<SpendingCategory>(initialCategory);
   const [spentDate, setSpentDate] = useState(initialSpentDate);
@@ -87,6 +87,14 @@ export function useSpendingForm({
   const [saving, setSaving] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>({ type: "idle", message: "" });
   const [showSavedPopup, setShowSavedPopup] = useState(false);
+
+  // 통화가 바뀌면 이전 통화로 넣은 금액을 같은 렌더에서 비운다.
+  // effect로 늦게 비우면 이전 금액이 새 통화로 한 번 그려지고 그 사이 저장될 수 있다.
+  if (priorCurrency !== selectedCurrency) {
+    setPriorCurrency(selectedCurrency);
+    setAmountInput("");
+    setErrors((previous) => ({ ...previous, amount: undefined }));
+  }
   const quote = useMemo(() => ratesToKrw.VND ? { vndToKrw: ratesToKrw.VND, status: rateStatus } : null, [rateStatus, ratesToKrw.VND]);
   const inputToKrw = ratesToKrw[selectedCurrency];
   const activeCurrency = amountInput ? selectedCurrency : null;
@@ -101,13 +109,6 @@ export function useSpendingForm({
     refreshRatesOnOpen();
   }, [refreshRatesOnOpen]);
 
-  useEffect(() => {
-    if (priorCurrencyRef.current !== selectedCurrency) {
-      priorCurrencyRef.current = selectedCurrency;
-      setAmountInput("");
-      setErrors((previous) => ({ ...previous, amount: undefined }));
-    }
-  }, [selectedCurrency]);
 
   const canSubmit = !saving
     && Boolean(amountInput && spentDate)

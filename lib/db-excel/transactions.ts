@@ -491,7 +491,9 @@ function parsePositiveCurrencyAmountCell(cell: unknown, currency: string) {
   if (!match) return null;
   const integer = (match[1] ?? "").replace(/^0+(?=\d)/, "") || "0";
   const fraction = (match[2] ?? "").replace(/0+$/, "");
-  if (integer.length > 18 || BigInt(integer) <= BigInt(0) || BigInt(integer) > MAX_NUMERIC_18_INTEGER) return null;
+  // 0.5처럼 정수부가 0이어도 소수부가 있으면 양수다. 0, 0.00만 거부한다.
+  if (integer === "0" && !fraction) return null;
+  if (integer.length > 18 || BigInt(integer) > MAX_NUMERIC_18_INTEGER) return null;
   return fraction ? `${integer}.${fraction}` : integer;
 }
 

@@ -14,7 +14,7 @@ import { formatDateLabel } from "@/lib/calendar/date";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
 import { useTransactionSearch } from "@/components/database/use-transaction-search";
-import { firstDayOfMonth, today, useTransactionsExcel } from "@/components/database/use-transactions-excel";
+import { useTransactionsExcel } from "@/components/database/use-transactions-excel";
 
 export function DatabaseView() {
   const fieldId = useId();
@@ -41,6 +41,7 @@ export function DatabaseView() {
     to,
     setFrom,
     setTo,
+    rangeChanged,
     file,
     preview,
     confirmed,
@@ -75,7 +76,7 @@ export function DatabaseView() {
 
   return (
     <div className="space-y-5 text-sm text-slate-700"
-      data-pull-refresh-draft={Boolean(file || preview || searchQuery || transactionEdit.editingTransaction || scope !== "all" || from !== firstDayOfMonth() || to !== today())}
+      data-pull-refresh-draft={Boolean(file || preview || searchQuery || transactionEdit.editingTransaction || scope !== "all" || rangeChanged)}
       data-pull-refresh-busy={downloading || previewing || committing || searching || transactionEdit.saving || transactionEdit.deleting}>
       <BankMemoRulesSection />
 

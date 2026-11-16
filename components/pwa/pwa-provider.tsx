@@ -50,6 +50,32 @@ type PwaContextValue = {
 
 const PwaContext = createContext<PwaContextValue | null>(null);
 
+// 사파리 개인정보 보호 모드·저장소 차단 환경에서는 localStorage 접근이 예외를 던진다.
+// 설치 안내 표시 여부만 다루는 값이므로 실패하면 없는 것으로 보고 앱은 계속 동작한다.
+function readLocalFlag(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalFlag(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // 저장하지 못해도 화면 동작에는 영향이 없다.
+  }
+}
+
+function removeLocalFlag(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // 지우지 못해도 화면 동작에는 영향이 없다.
+  }
+}
+
 export function PwaProvider({ children }: { children: ReactNode }) {
   const [isOnline, setIsOnline] = useState(true);
   const [outboxSupported, setOutboxSupported] = useState(false);
@@ -233,14 +259,14 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       || Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
 
     if (standalone) {
-      localStorage.setItem(INSTALLED_KEY, "true");
+      writeLocalFlag(INSTALLED_KEY, "true");
     }
 
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
 
-      const installed = standalone || localStorage.getItem(INSTALLED_KEY) === "true";
-      const dismissedUntil = Number(localStorage.getItem(INSTALL_DISMISSED_UNTIL_KEY) ?? "0");
+      const installed = standalone || readLocalFlag(INSTALLED_KEY) === "true";
+      const dismissedUntil = Number(readLocalFlag(INSTALL_DISMISSED_UNTIL_KEY) ?? "0");
 
       if (!installed && Date.now() >= dismissedUntil) {
         setInstallPrompt(event as BeforeInstallPromptEvent);
@@ -249,8 +275,8 @@ export function PwaProvider({ children }: { children: ReactNode }) {
     };
 
     const handleInstalled = () => {
-      localStorage.setItem(INSTALLED_KEY, "true");
-      localStorage.removeItem(INSTALL_DISMISSED_UNTIL_KEY);
+      writeLocalFlag(INSTALLED_KEY, "true");
+      removeLocalFlag(INSTALL_DISMISSED_UNTIL_KEY);
       setShowInstallPrompt(false);
       setInstallPrompt(null);
     };
@@ -287,12 +313,12 @@ export function PwaProvider({ children }: { children: ReactNode }) {
     setInstallPrompt(null);
 
     if (choice.outcome === "dismissed") {
-      localStorage.setItem(INSTALL_DISMISSED_UNTIL_KEY, String(Date.now() + INSTALL_DISMISS_MS));
+      writeLocalFlag(INSTALL_DISMISSED_UNTIL_KEY, String(Date.now() + INSTALL_DISMISS_MS));
     }
   }
 
   function dismissInstallPrompt() {
-    localStorage.setItem(INSTALL_DISMISSED_UNTIL_KEY, String(Date.now() + INSTALL_DISMISS_MS));
+    writeLocalFlag(INSTALL_DISMISSED_UNTIL_KEY, String(Date.now() + INSTALL_DISMISS_MS));
     setShowInstallPrompt(false);
     setInstallPrompt(null);
   }

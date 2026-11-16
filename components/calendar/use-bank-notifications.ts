@@ -7,7 +7,7 @@ import {
   type PendingBankNotification,
   type PendingBankNotificationsResponse,
 } from "@/lib/bank-notification/pending";
-import { requestApi } from "@/lib/client/api-request";
+import { apiErrorMessage, jsonRequest, requestApi } from "@/lib/client/api-request";
 
 // 달력 탭 "분류 대기" 목록 (Task 49).
 // 알림은 앱 밖(단축어)에서 들어오므로 캐시하지 않고 화면을 열 때·앱으로 돌아올 때마다 새로 읽는다.
@@ -70,19 +70,19 @@ export function useBankNotifications() {
   }, []);
 
   const dismiss = useCallback(async (id: string): Promise<DismissBankNotificationResult> => {
-    const response = await fetch(`/api/bank-notifications/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "dismissed" }),
-    });
-    const payload = await response.json().catch(() => ({})) as { code?: string; error?: string };
+    const result = await requestApi(`/api/bank-notifications/${id}`, jsonRequest("PATCH", { status: "dismissed" }));
 
-    if (response.status === 409 && payload.code === BANK_NOTIFICATION_NOT_PENDING) {
+    // 응답이 없으면 브라우저 영어 오류 대신 화면 문구를 쓴다.
+    if (result.kind === "noResponse") {
+      throw new Error("알림을 처리하지 못했습니다. 연결을 확인해 주세요.");
+    }
+
+    if (result.status === 409 && result.payload.code === BANK_NOTIFICATION_NOT_PENDING) {
       return "unavailable";
     }
 
-    if (!response.ok) {
-      throw new Error(payload.error ?? "알림을 처리하지 못했습니다.");
+    if (!result.ok) {
+      throw new Error(apiErrorMessage(result.payload, "알림을 처리하지 못했습니다."));
     }
 
     return "dismissed";

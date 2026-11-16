@@ -12,6 +12,8 @@ const {
   flushLogout,
   createFakeStorage,
   compileApiRequestIn,
+  createLoginNextModule,
+  toArrayBuffer,
   createMonthlyQueryHarness,
   analyticsQueryOptions,
   NETWORK_FAILURE,
@@ -541,4 +543,137 @@ test("Task 97: memo field shows a clear button only when text exists and clears 
   const textarea = find(tree, "textarea");
   assert.match(textarea.props.className, /\bpr-11\b/);
   assert.equal(find(tree, "label").props.htmlFor, textarea.props.id);
+});
+
+// ---- Task 104: Task 103 검토에서 찾은 버그 7건 ----
+
+test("Task 104: Excel accepts amounts below 1 (0.5 USD) and still rejects zero", async () => {
+  const { createTransactionsWorkbookBuffer, parseTransactionsWorkbook } = requireProject("lib/db-excel/transactions.ts");
+  // USD 1 = 1400 KRW, VND 1 = 0.056 KRW. 금액마다 KRW·VND를 맞춰 일관성 검사를 통과시킨다.
+  const parseAmount = async (inputAmount, amountKrw = "700", amountVnd = "12500") => {
+    const workbook = await createTransactionsWorkbookBuffer([{
+      spent_date: "2026-05-03", category: "식비", amount_vnd: amountVnd, amount_krw: amountKrw,
+      input_currency: "USD", input_amount: inputAmount, input_to_krw: "1400", vnd_to_krw: "0.056",
+      exchange_rate_status: "정상", memo: "합성",
+    }]);
+    return parseTransactionsWorkbook(toArrayBuffer(workbook), { scope: "all", currency: "USD", from: null, to: null });
+  };
+
+  for (const [amount, expected, krw, vnd] of [["0.5", "0.5", "700", "12500"], ["0.05", "0.05", "70", "1250"], ["0.50", "0.5", "700", "12500"], ["10.5", "10.5", "14700", "262500"]]) {
+    const parsed = await parseAmount(amount, krw, vnd);
+    assert.deepEqual(parsed.errors, [], amount);
+    assert.equal(parsed.validRows[0].input_amount, expected, amount);
+  }
+  for (const amount of ["0", "0.00", "0.0"]) {
+    const parsed = await parseAmount(amount);
+    assert.equal(parsed.validRows.length, 0, amount);
+    assert.ok(parsed.errors.some((error) => error.column === "input_amount"), amount);
+  }
+});
+
+test("Task 104: pull-to-refresh asks for confirmation only when there is real input", () => {
+  const read = (file) => fs.readFileSync(path.join(rootDir, file), "utf8");
+  // 통화 선택: 편집 중일 때만. (설정이 늦게 도착해 draft와 저장 통화가 달라도 입력이 아니다)
+  assert.match(read("components/settings/currency-selection-section.tsx"), /data-pull-refresh-draft=\{editingCurrency\}/);
+  // 설정 탭 기간: 현재 날짜가 아니라 화면을 연 시점의 기본 기간과 비교한다(자정을 넘겨도 그대로).
+  const view = read("components/database/database-view.tsx");
+  assert.match(view, /scope !== "all" \|\| rangeChanged\)\}/);
+  assert.doesNotMatch(view, /!== today\(\)|!== firstDayOfMonth\(\)/);
+  const hook = read("components/database/use-transactions-excel.ts");
+  assert.match(hook, /const \[initialRange\] = useState\(\(\) => \(\{ from, to \}\)\);/);
+  assert.match(hook, /const rangeChanged = from !== initialRange\.from \|\| to !== initialRange\.to;/);
+});
+
+test("Task 104: dismissing a notification and logging in never show browser English errors", async () => {
+  const englishError = /Unexpected token|Failed to fetch|Load failed|JSON/;
+  const fakeFetch = (response) => (response === NETWORK_FAILURE ? () => { throw new TypeError("Failed to fetch"); } : () => response);
+
+  // 알림 무시: 1번째 요청은 목록 조회, 2번째가 PATCH.
+  const dismissWith = async (response) => {
+    const harness = createQueryHookRunner("components/calendar/use-bank-notifications.ts", "useBankNotifications", {
+      fetchResponse: (_url, _init, count) => (count === 1 ? jsonResponse(200, { notifications: [] }) : fakeFetch(response)()),
+    });
+    harness.render();
+    const hook = await harness.settle();
+    const outcome = await hook.dismiss("n-1").then((value) => ({ value }), (error) => ({ message: error.message }));
+    return { outcome, request: harness.requests.at(-1) };
+  };
+  let result = await dismissWith(jsonResponse(200, { ok: true }));
+  assert.deepEqual(result.outcome, { value: "dismissed" });
+  assert.deepEqual(result.request, { url: "/api/bank-notifications/n-1", method: "PATCH", body: { status: "dismissed" } });
+  result = await dismissWith(htmlResponse(200));
+  assert.deepEqual(result.outcome, { value: "dismissed" }, "2xx without a readable body is still dismissed");
+  const { BANK_NOTIFICATION_NOT_PENDING } = requireProject("lib/bank-notification/pending.ts");
+  result = await dismissWith(jsonResponse(409, { code: BANK_NOTIFICATION_NOT_PENDING }));
+  assert.deepEqual(result.outcome, { value: "unavailable" });
+  for (const [label, response, expected] of [
+    ["no response", NETWORK_FAILURE, "알림을 처리하지 못했습니다. 연결을 확인해 주세요."],
+    ["html 500", htmlResponse(500), "알림을 처리하지 못했습니다."],
+    ["server message", jsonResponse(500, { error: "서버 문구" }), "서버 문구"],
+  ]) {
+    result = await dismissWith(response);
+    assert.deepEqual(result.outcome, { message: expected }, label);
+    assert.doesNotMatch(result.outcome.message, englishError, label);
+  }
+
+  // 로그인: state 순서는 password, error, loading.
+  const loginWith = async (response) => {
+    const hooks = [];
+    let index = 0;
+    const assigned = [];
+    const client = createLoginNextModule("app/login/login-form.tsx", {
+      react: { useState: (initial) => { const slot = index++; if (!(slot in hooks)) hooks[slot] = initial; return [hooks[slot], (next) => { hooks[slot] = next; }]; } },
+      "lucide-react": { LockKeyhole: "svg" }, "@/components/ui/action-button": { ActionButton: "button" }, "@/components/ui/status-message": { StatusMessage: "div" },
+    }, { window: { location: { assign: (target) => assigned.push(target) } }, fetch: async () => fakeFetch(response)() });
+    index = 0;
+    await client.LoginForm({ configError: false, nextPath: "/" }).props.children.props.children.props.onSubmit({ preventDefault() {} });
+    return { error: hooks[1], loading: hooks[2], assigned };
+  };
+  for (const [label, response, expected] of [
+    ["no response", NETWORK_FAILURE, "로그인하지 못했습니다. 연결을 확인해 주세요."],
+    ["html 500", htmlResponse(500), "로그인에 실패했습니다."],
+    ["2xx html", htmlResponse(200), "로그인에 실패했습니다."],
+    ["server message", jsonResponse(401, { error: "비밀번호가 올바르지 않습니다." }), "비밀번호가 올바르지 않습니다."],
+  ]) {
+    const login = await loginWith(response);
+    assert.equal(login.error, expected, label);
+    assert.doesNotMatch(login.error, englishError, label);
+    assert.equal(login.loading, false, label);
+    assert.deepEqual(login.assigned, [], `${label}: never navigates`);
+  }
+  assert.deepEqual((await loginWith(jsonResponse(200, { ok: true }))).assigned, ["/"]);
+});
+
+test("Task 104: memo rule saves go through requestApi and a 2xx without a body is not a failure", () => {
+  const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
+  assert.doesNotMatch(section, /await fetch\(|response\.json\(\)/, "no direct fetch or unguarded body read");
+  assert.match(section, /requestApi\("\/api\/bank-memo-rules", jsonRequest\("POST", \{ keyword, memo, category \}\)\)/);
+  assert.match(section, /jsonRequest\("PATCH", \{ keyword: edit\.keyword, memo: edit\.memo, category: edit\.category \}\)/);
+  assert.match(section, /requestApi\(`\/api\/bank-memo-rules\/\$\{rule\.id\}`, \{ method: "DELETE" \}\)/);
+  // 본문을 못 읽은 2xx: 저장된 것으로 보고 목록을 다시 읽는다.
+  assert.equal(section.match(/const reloaded = savedRule \? null : await reloadRules\(\);/g)?.length, 2);
+  assert.equal(section.match(/if \(savedRule \|\| reloaded\) \{\s*setShowSavedPopup\(true\);/g)?.length, 2);
+});
+
+test("Task 104: the electric tab's default month follows Vietnam time, not the server's UTC clock", () => {
+  const { getCurrentMonthValue } = requireProject("lib/electric/calculations.ts");
+  // 베트남 11월 1일 00:00 = UTC 10월 31일 17:00.
+  assert.equal(getCurrentMonthValue(new Date("2026-10-31T16:59:59Z")), "2026-10");
+  assert.equal(getCurrentMonthValue(new Date("2026-10-31T17:00:00Z")), "2026-11");
+  assert.equal(getCurrentMonthValue(new Date("2026-11-01T06:59:00Z")), "2026-11");
+  assert.equal(getCurrentMonthValue(new Date("2026-12-31T17:00:00Z")), "2027-01");
+  assert.match(getCurrentMonthValue(), /^\d{4}-\d{2}$/);
+});
+
+test("Task 104: the spending form clears the amount in the same render and PWA storage access cannot throw", () => {
+  const form = fs.readFileSync(path.join(rootDir, "components/forms/use-spending-form.ts"), "utf8");
+  assert.doesNotMatch(form, /priorCurrencyRef/);
+  assert.match(form, /if \(priorCurrency !== selectedCurrency\) \{\s*setPriorCurrency\(selectedCurrency\);\s*setAmountInput\(""\);/);
+  assert.doesNotMatch(form, /useEffect\(\(\) => \{[^}]*setAmountInput\(""\)/, "no delayed reset in an effect");
+
+  const provider = fs.readFileSync(path.join(rootDir, "components/pwa/pwa-provider.tsx"), "utf8");
+  const helpers = provider.slice(provider.indexOf("function readLocalFlag"), provider.indexOf("export function PwaProvider"));
+  assert.equal(provider.match(/localStorage\./g)?.length, 3, "localStorage is touched only inside the three guarded helpers");
+  assert.equal(helpers.match(/localStorage\./g)?.length, 3);
+  assert.equal(helpers.match(/\} catch \{/g)?.length, 3);
 });

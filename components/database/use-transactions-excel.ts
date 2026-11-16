@@ -56,6 +56,9 @@ export function useTransactionsExcel({ selectedCurrency, onCommitted }: UseTrans
   const [scope, setScope] = useState<DbExcelScope>("all");
   const [from, setFrom] = useState(firstDayOfMonth);
   const [to, setTo] = useState(today);
+  // 화면을 연 시점의 기본 기간. 자정을 넘겨도 "기간을 바꿨다"로 보지 않도록 현재 날짜가 아니라 이 값과 비교한다.
+  const [initialRange] = useState(() => ({ from, to }));
+  const rangeChanged = from !== initialRange.from || to !== initialRange.to;
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<DbExcelPreviewResponse | null>(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -256,6 +259,7 @@ export function useTransactionsExcel({ selectedCurrency, onCommitted }: UseTrans
     to,
     setFrom,
     setTo,
+    rangeChanged,
     file,
     preview,
     confirmed,

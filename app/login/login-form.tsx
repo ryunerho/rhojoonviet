@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ActionButton } from "@/components/ui/action-button";
 import { StatusMessage } from "@/components/ui/status-message";
 import { normalizeLoginNextPath } from "@/lib/auth/login-next";
+import { apiErrorMessage, jsonRequest, requestApi } from "@/lib/client/api-request";
 
 export function LoginForm({ configError, nextPath }: { configError: boolean; nextPath: string }) {
   const [password, setPassword] = useState("");
@@ -17,26 +18,21 @@ export function LoginForm({ configError, nextPath }: { configError: boolean; nex
     setError("");
     setLoading(true);
 
-    try {
-      const response = await fetch("/api/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ password }),
-      });
-      const payload = (await response.json()) as { ok?: boolean; error?: string };
+    // 응답이 없거나 본문을 못 읽어도 브라우저 영어 오류 대신 화면 문구를 쓴다.
+    const result = await requestApi("/api/login", jsonRequest("POST", { password }));
+    setLoading(false);
 
-      if (!response.ok || !payload.ok) {
-        throw new Error(payload.error ?? "로그인에 실패했습니다.");
-      }
-
-      window.location.assign(normalizeLoginNextPath(nextPath));
-    } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : "로그인에 실패했습니다.");
-    } finally {
-      setLoading(false);
+    if (result.kind === "noResponse") {
+      setError("로그인하지 못했습니다. 연결을 확인해 주세요.");
+      return;
     }
+
+    if (!result.ok || result.payload.ok !== true) {
+      setError(apiErrorMessage(result.payload, "로그인에 실패했습니다."));
+      return;
+    }
+
+    window.location.assign(normalizeLoginNextPath(nextPath));
   }
 
   return (

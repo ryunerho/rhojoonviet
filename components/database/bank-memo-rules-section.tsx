@@ -16,7 +16,7 @@ import {
   type BankMemoRule,
   type BankMemoRulesResponse,
 } from "@/lib/bank-notification/memo-rules";
-import { apiErrorMessage, requestApi } from "@/lib/client/api-request";
+import { apiErrorMessage, jsonRequest, requestApi, type ApiPayload } from "@/lib/client/api-request";
 import { MEMO_MAX_LENGTH, type SpendingCategory } from "@/types/transactions";
 
 // 설정 탭 "알림 메모 바꾸기" (Task 54). 목록은 캐시하지 않고 화면을 열 때마다 읽는다.
@@ -31,10 +31,23 @@ type RuleEdit = { id: string; keyword: string; memo: string; category: SpendingC
 
 const TEXT_INPUT_CLASS = "h-11 w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]";
 
-async function readError(response: Response, fallback: string) {
-  const payload = (await response.json().catch(() => null)) as { error?: unknown } | null;
+const SAVED_BUT_LIST_STALE_MESSAGE = "저장했지만 목록을 새로 읽지 못했습니다. 화면을 닫았다가 다시 열어 주세요.";
 
-  return typeof payload?.error === "string" ? payload.error : fallback;
+/** 저장 응답 본문의 규칙. 2xx인데 본문을 못 읽었으면 null(저장은 된 것이다). */
+function readSavedRule(payload: ApiPayload): BankMemoRule | null {
+  const rule = payload.rule as Partial<BankMemoRule> | null | undefined;
+
+  return rule && typeof rule === "object" && typeof rule.id === "string" && typeof rule.keyword === "string" && typeof rule.memo === "string"
+    ? rule as BankMemoRule
+    : null;
+}
+
+/** 저장은 됐는데 응답 본문을 못 읽었을 때 서버 목록을 다시 읽는다. 못 읽으면 null. */
+async function reloadRules(): Promise<BankMemoRule[] | null> {
+  const result = await requestApi("/api/bank-memo-rules", { cache: "no-store" });
+  const payload = result.kind === "response" && result.ok ? result.payload as Partial<BankMemoRulesResponse> : null;
+
+  return Array.isArray(payload?.rules) ? payload.rules : null;
 }
 
 export function BankMemoRulesSection() {
@@ -168,25 +181,37 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
     setStatus(null);
 
     try {
-      const response = await fetch("/api/bank-memo-rules", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keyword, memo, category }),
-      });
+      const result = await requestApi("/api/bank-memo-rules", jsonRequest("POST", { keyword, memo, category }));
 
-      if (!response.ok) {
-        setStatus({ tone: "error", message: await readError(response, "규칙을 저장하지 못했습니다.") });
+      if (result.kind === "noResponse") {
+        setStatus({ tone: "error", message: "규칙을 저장하지 못했습니다. 연결을 확인해 주세요." });
         return;
       }
 
-      const payload = (await response.json()) as { rule: BankMemoRule };
-      setRules((current) => [...current, payload.rule]);
+      if (!result.ok) {
+        setStatus({ tone: "error", message: apiErrorMessage(result.payload, "규칙을 저장하지 못했습니다.") });
+        return;
+      }
+
+      // 2xx면 저장된 것이다. 본문을 못 읽었으면 실패로 표시하지 않고 목록을 다시 읽는다.
+      const savedRule = readSavedRule(result.payload);
+      const reloaded = savedRule ? null : await reloadRules();
+
+      if (savedRule) {
+        setRules((current) => [...current, savedRule]);
+      } else if (reloaded) {
+        setRules(reloaded);
+      }
+
       setKeyword("");
       setMemo("");
       setCategory("식비");
-      setShowSavedPopup(true);
-    } catch {
-      setStatus({ tone: "error", message: "규칙을 저장하지 못했습니다. 연결을 확인해 주세요." });
+
+      if (savedRule || reloaded) {
+        setShowSavedPopup(true);
+      } else {
+        setStatus({ tone: "error", message: SAVED_BUT_LIST_STALE_MESSAGE });
+      }
     } finally {
       setAdding(false);
     }
@@ -211,30 +236,45 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
     setStatus(null);
 
     try {
-      const response = await fetch(`/api/bank-memo-rules/${edit.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ keyword: edit.keyword, memo: edit.memo, category: edit.category }),
-      });
+      const result = await requestApi(
+        `/api/bank-memo-rules/${edit.id}`,
+        jsonRequest("PATCH", { keyword: edit.keyword, memo: edit.memo, category: edit.category }),
+      );
 
-      if (response.status === 404) {
+      if (result.kind === "noResponse") {
+        setStatus({ tone: "error", message: "규칙을 수정하지 못했습니다. 연결을 확인해 주세요." });
+        return;
+      }
+
+      if (result.status === 404) {
         setRules((current) => current.filter((item) => item.id !== edit.id));
         setEdit(null);
-        setStatus({ tone: "error", message: await readError(response, "이미 지웠거나 없는 규칙입니다.") });
+        setStatus({ tone: "error", message: apiErrorMessage(result.payload, "이미 지웠거나 없는 규칙입니다.") });
         return;
       }
 
-      if (!response.ok) {
-        setStatus({ tone: "error", message: await readError(response, "규칙을 수정하지 못했습니다.") });
+      if (!result.ok) {
+        setStatus({ tone: "error", message: apiErrorMessage(result.payload, "규칙을 수정하지 못했습니다.") });
         return;
       }
 
-      const payload = (await response.json()) as { rule: BankMemoRule };
-      setRules((current) => current.map((item) => (item.id === payload.rule.id ? payload.rule : item)));
+      // 2xx면 수정된 것이다. 본문을 못 읽었으면 실패로 표시하지 않고 목록을 다시 읽는다.
+      const savedRule = readSavedRule(result.payload);
+      const reloaded = savedRule ? null : await reloadRules();
+
+      if (savedRule) {
+        setRules((current) => current.map((item) => (item.id === savedRule.id ? savedRule : item)));
+      } else if (reloaded) {
+        setRules(reloaded);
+      }
+
       setEdit(null);
-      setShowSavedPopup(true);
-    } catch {
-      setStatus({ tone: "error", message: "규칙을 수정하지 못했습니다. 연결을 확인해 주세요." });
+
+      if (savedRule || reloaded) {
+        setShowSavedPopup(true);
+      } else {
+        setStatus({ tone: "error", message: SAVED_BUT_LIST_STALE_MESSAGE });
+      }
     } finally {
       setSavingEdit(false);
     }
@@ -245,17 +285,20 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
     setStatus(null);
 
     try {
-      const response = await fetch(`/api/bank-memo-rules/${rule.id}`, { method: "DELETE" });
+      const result = await requestApi(`/api/bank-memo-rules/${rule.id}`, { method: "DELETE" });
 
-      if (!response.ok && response.status !== 404) {
-        setStatus({ tone: "error", message: await readError(response, "규칙을 지우지 못했습니다.") });
+      if (result.kind === "noResponse") {
+        setStatus({ tone: "error", message: "규칙을 지우지 못했습니다. 연결을 확인해 주세요." });
+        return;
+      }
+
+      if (!result.ok && result.status !== 404) {
+        setStatus({ tone: "error", message: apiErrorMessage(result.payload, "규칙을 지우지 못했습니다.") });
         return;
       }
 
       setRules((current) => current.filter((item) => item.id !== rule.id));
       setStatus({ tone: "success", message: "규칙을 지웠습니다." });
-    } catch {
-      setStatus({ tone: "error", message: "규칙을 지우지 못했습니다. 연결을 확인해 주세요." });
     } finally {
       setDeletingId(null);
     }

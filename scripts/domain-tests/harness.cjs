@@ -467,6 +467,7 @@ function createLoginNextModule(file, imports, globals = {}) {
   const context = vm.createContext({ exports: {}, URL, ...globals, require: (name) => {
     if (name === "@/lib/auth/login-next") return requireProject("lib/auth/login-next.ts");
     if (name === "@/lib/auth/request-origin") return requireProject("lib/auth/request-origin.ts");
+    if (name === "@/lib/client/api-request") return compileApiRequestIn(context);
     if (name === "react/jsx-runtime") return require(name);
     if (name in imports) return imports[name];
     throw new Error(`Unexpected login next import: ${name}`);
