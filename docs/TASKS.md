@@ -192,3 +192,62 @@
   - 화면 모양·문구·서버 API는 그대로. 알림 무시·메모 규칙 추가/수정/삭제(쓰기)는 바꾸지 않았다.
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 110개(109 → 110, 새 1개 "Task 96": 위 5곳 각각 HTML 오류 본문·서버 문구·응답 없음·2xx 본문 없음, 알림 401·목록 유지, 메모 규칙 성공, 통화 변경 5가지, 조회 hook에 확인 없는 `.json()` 없음). 기존 문자열 검사 3곳(`fetch(` → `requestApi(`)을 고쳤고, 월 조회·전기 hook 테스트 harness가 `api-request`를 같은 vm context에서 불러오게 했다(실제 네트워크로 나가지 않게). 일회성 확인: 전기 hook의 2xx 본문 검사를 빼면 이 테스트가 실패하는 것을 확인하고 되돌렸다. PWA 문법, build, 인증 설정, Origin 47, intake 15, route 41.
 - 미실행: 운영에서 오류 응답을 일부러 만들어 보는 확인은 하지 않았다. iPhone Safari·설치형 PWA 실기기 미검증.
+
+### Task 97: 메모칸 지우기(x) 버튼 (2026-11-16)
+
+- 배경: 사용자 요청. 소비 입력·수정의 메모칸에 글자가 있으면 x 버튼으로 한 번에 지운다.
+- 범위: `components/ui/memo-field.tsx`(입력·수정 시트가 함께 쓰는 메모칸), `scripts/domain-smoke-test.cjs`. 서버 API·DB·의존성은 바꾸지 않는다.
+- 완료 기준: 메모가 있을 때만 x 버튼이 보이고, 누르면 메모가 비워지며 저장되지는 않는다(저장 버튼을 눌러야 반영). `npm run verify:isolated` exit 0.
+- 결과: 메모칸 오른쪽 위에 x 버튼(44px, `aria-label="메모 지우기"`)을 넣었다. 메모가 있을 때만 보이고, 누르면 메모를 비우고 메모칸에 포커스를 둔다. 저장·삭제 중에는 눌리지 않는다. 글자가 버튼 밑으로 들어가지 않게 메모칸 오른쪽 여백을 늘렸다. 버튼이 들어가면서 바깥 `<label>`을 `<div>` + `label htmlFor`로 바꿨다(라벨 연결은 유지). 입력 시트·수정 시트 둘 다 같은 컴포넌트라 함께 적용된다.
+- 검증: `npm run verify:isolated` exit 0. 도메인 111개(110 → 111, 새 1개 "Task 97": 빈 메모면 버튼 없음, 누르면 빈 값·포커스, 저장 중 비활성, 44px, 오른쪽 여백, 라벨 연결). build, 인증 설정, Origin 47, intake 15, route 41.
+- 미실행: 실제 브라우저 화면 확인은 하지 않았다(자동 테스트는 컴포넌트 구조·동작만 본다). iPhone Safari·설치형 PWA 실기기 미검증. 커밋·push는 승인 전.
+
+### Task 98: 달력 월 조회 1000행 방어 (2026-11-16)
+
+- 배경: 프로젝트 검토에서 나온 개선 1번. 달력 월 조회(`app/api/transactions/calendar/route.ts`)만 한 번에 읽어서, 한 달 거래가 1000건을 넘으면 오류 없이 잘려 합계가 틀릴 수 있었다.
+- 범위: 달력 route, `lib/transactions/transaction-lookup.ts`(새 파일), 테스트. 응답 모양·화면·DB는 바꾸지 않는다.
+- 완료 기준: 1000건이 넘는 달도 전부 읽고, 확인이 안 되면 일부 데이터 대신 오류를 낸다. `npm run verify:isolated` exit 0.
+- 결과: 달력이 분석과 같은 검증된 페이지 읽기(`readTransactionLookupRows`)를 쓴다. 건수가 페이지 사이에 바뀌거나, 페이지가 빠지거나, ID가 중복·누락이면 500 "달력 데이터를 불러오지 못했습니다."로 응답한다. 정렬은 `spent_date` → `created_at` → `id`. 월 범위 조건은 그대로다.
+- 검증: 새 테스트 2개("Task 98": 1000건 초과 달 전체 반환, 확인 실패 시 오류). 전체 검증은 Task 102 아래 "공통 검증" 참고.
+- 미실행: 실제 Supabase에서 1000건 초과 데이터로 확인하지 않았다(가짜 DB 테스트만).
+
+### Task 99: 거래 조회 코드 중복 제거 (2026-11-16)
+
+- 배경: 개선 2번. 같은 조회 컬럼 목록과 행 변환 함수(`mapTransactionRow`)가 달력·분석·검색 route에 복사돼 있었다.
+- 범위: `lib/transactions/transaction-lookup.ts`, 달력·분석·검색 route, 테스트.
+- 완료 기준: 세 route가 한 module의 컬럼 목록·변환·페이지 읽기를 쓰고 응답은 그대로다.
+- 결과: `TRANSACTION_LOOKUP_SELECT`, `TransactionLookupRow`, `toCalendarTransaction`, `readTransactionLookupRows`를 한 파일에 모았다. 변환 결과는 이전과 같다(테스트가 JSON 출력 일치를 확인). 분석의 서버 로그용 영어 오류 문구만 "Analytics row count…" → "Transaction row count…"로 바뀌었다(사용자 문구는 그대로).
+- 남긴 것(일부러 합치지 않음): Excel 다운로드(`export/route.ts`)는 컬럼(`exchange_rate_status` 추가)과 페이지 읽기 방식이 달라 그대로 뒀다. 저장·수정 응답용 `TRANSACTION_RECORD_SELECT`도 컬럼이 더 많아 그대로다.
+- 검증: 새 테스트 1개("Task 99").
+
+### Task 100: 메모 검색 `*` 사용 시 결과 누락 수정 (2026-11-16)
+
+- 배경: 개선 3번. `*`가 들어간 검색어는 DB에서 50건으로 자른 뒤 다시 걸러서, 실제 일치 건이 더 있어도 50건보다 적게 나올 수 있었다.
+- 범위: `app/api/transactions/search/route.ts`, 테스트.
+- 완료 기준: `*` 검색도 실제 일치 건을 최신순으로 최대 50건 돌려준다. `*` 없는 검색은 지금처럼 1회 조회다.
+- 결과: `*` 검색은 200행씩 읽으며 실제 일치 50건이 차거나 행이 끝날 때까지 다음 페이지를 읽는다. 상한은 10페이지(2,000행)이고, 상한에 닿으면 찾은 만큼 돌려준다. `*` 없는 검색은 50건 제한 1회 조회 그대로다. 두 경우 모두 마지막 정렬 키로 `id`(내림차순)를 추가해 같은 날짜·시각 거래의 순서를 고정했다(요청 밖 변경, 결과 건수는 같다).
+- 검증: 새 테스트 2개("Task 100").
+- 미실행: 실제 Supabase 확인 없음. `*` 검색에서 DB 후보가 2,000행을 넘으면 그 뒤의 일치 건은 나오지 않는다(수용한 상한).
+
+### Task 101: 의존성 패치 업데이트 (2026-11-16)
+
+- 배경: 개선 4번. 사용자 승인(2026-11-16 요청)으로 진행. 보안 문제는 아니다.
+- 범위: `package.json`, `package-lock.json`만.
+- 결과: `next` 16.4.5 → 16.4.6, `eslint-config-next` 16.4.5 → 16.4.6, `@supabase/supabase-js` 2.118.0 → 2.119.0, `lucide-react` 1.14.0 → 1.73.0, `tailwindcss`·`@tailwindcss/postcss` 4.3.0 → 4.3.5, `@types/react` 19.2.14 → 19.3.0, `@types/react-dom` 19.2.3 → 19.3.0, `@types/node` 20.19.40 → 20.19.43, `eslint` 9.39.4 → 9.39.5. `overrides`는 그대로다.
+- 올리지 않은 것: `react`·`react-dom` 19.3.1, `typescript` 7, `eslint` 10, `@types/node` 26(메이저·마이너 변경이라 별도 판단 필요).
+- 검증: `npm audit --omit=dev` 취약점 0건.
+
+### Task 102: 큰 파일 분리 — 달력·전기 화면, 도메인 테스트 (2026-11-16)
+
+- 배경: 개선 5번. `calendar-view.tsx` 809줄, `electric-view.tsx` 650줄, `scripts/domain-smoke-test.cjs` 약 5,360줄이라 수정할 때마다 읽는 비용이 컸다.
+- 범위: 두 화면 파일과 같은 폴더의 새 파일, 테스트 파일. 동작·문구·모양은 바꾸지 않는다(옮기기만).
+- 결과(화면): `calendar-view.tsx` 809 → 362줄, `electric-view.tsx` 650 → 338줄. state와 effect는 원래 파일에 그대로 두고, 옮긴 부분은 props로 받는다.
+  - 달력: `calendar-bank-notification-list.tsx`(분류 대기), `calendar-month-grid.tsx`(요일·날짜 칸), `calendar-day-detail.tsx`(선택한 날 목록), `use-calendar-day-gestures.ts`(터치·더블탭·길게 누르기), `calendar-format.ts`.
+  - 전기: `electric-rate-form.tsx`(단가), `electric-reading-form.tsx`(입력), `electric-month-summary.tsx`(월 요약), `electric-reading-history.tsx`(기록 목록), `electric-meter-format.ts`.
+  - 기존 화면 문자열 검사는 옮긴 파일을 함께 읽도록 대상만 바꿨다(검사 내용은 그대로, 지우거나 약하게 한 것 없음). 월 머리글은 Task 67 검사가 들여쓰기에 의존해 `calendar-view.tsx`에 남겼다.
+- 결과(테스트): `scripts/domain-smoke-test.cjs`는 5,361 → 26줄의 진입 파일로 남고(`package.json`·`verify-isolated.mjs`는 그대로), 내용은 `scripts/domain-tests/`의 `harness.cjs`(공통 준비·도구, 731줄)와 순서대로 나눈 8개 파일(`01-`~`08-`, 각 800줄 미만)로 옮겼다. 원래 파일이 주제별로 묶여 있지 않아 원래 순서대로 나눴다.
+  - 분리 전후 실행 로그가 같다(116개, 같은 이름·순서). 옛 파일의 빈 줄 아닌 4,932줄이 새 파일들에 모두 있다. 추가된 203줄은 파일 연결(`require`, `module.exports`, 파일별 `eslint-disable`)이다.
+- 공통 검증(Task 98~102를 모두 합친 메인 폴더에서): `npm run verify:isolated` exit 0, lint 경고 0. 도메인 116개(111 → 116, 새 5개: Task 98 2개·Task 99 1개·Task 100 2개). PWA 문법, build, 인증 설정, Origin 47, intake 15, route 41. `npm audit --omit=dev` 0건.
+- 미실행: 실제 브라우저 화면 확인을 하지 않았다(화면 분리는 코드 대조와 기존 자동 검사로만 확인). iPhone Safari·설치형 PWA 실기기 미검증. 운영 DB 확인 없음. 커밋·push는 승인 전.
+- 남긴 것: `CLAUDE.md` 6-1의 "`scripts/domain-smoke-test.cjs` 4800줄" 문구가 실제와 달라졌다(갱신 제안). `docs/TASKS.md`의 Task가 19개라 오래된 항목을 보관본으로 옮길 때가 됐다.
+
