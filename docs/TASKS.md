@@ -251,3 +251,28 @@
 - 미실행: 실제 브라우저 화면 확인을 하지 않았다(화면 분리는 코드 대조와 기존 자동 검사로만 확인). iPhone Safari·설치형 PWA 실기기 미검증. 운영 DB 확인 없음. 커밋·push는 승인 전.
 - 남긴 것: `CLAUDE.md` 6-1의 "`scripts/domain-smoke-test.cjs` 4800줄" 문구가 실제와 달라졌다(갱신 제안). `docs/TASKS.md`의 Task가 19개라 오래된 항목을 보관본으로 옮길 때가 됐다.
 
+
+### Task 103: 전체 코드 검토 후 효율 리팩토링 (2026-11-16)
+
+- 배경: 사용자 요청("전체 코드를 검토해 더 효율적인 프로그램이 되도록 리팩토링"). 서버·화면 A(달력·입력·PWA)·화면 B(설정·전기·분석)를 읽기 전용 서브에이전트 3개가 검토했고, 그중 응답 형식·금액·화면 모양을 바꾸지 않는 것만 반영했다.
+- 범위: `app/api/electric-readings/**`, `app/api/settings/route.ts`, `app/api/transactions/import/preview/route.ts`, `lib/electric/electric-record-store.ts`, `lib/db-excel/import-request.ts`, `lib/calendar/transactions.ts`, `components/calendar/calendar-view.tsx`·`calendar-month-grid.tsx`, `components/forms/use-exchange-calculator.ts`, `components/settings/app-settings-provider.tsx`, 죽은 코드, 테스트.
+- 완료 기준: 동작·응답·금액은 그대로이고 `npm run verify:isolated`가 통과한다.
+- 결과(서버 — DB 왕복 줄이기):
+  - 전기 탭 응답(`respondWithElectricMonth`): 기록 조회와 단가 설정 조회를 동시에 보낸다(순차 2회 → 동시).
+  - 전기 저장(POST): 단가 설정 조회와 환율 조회를 동시에 보내고, 응답을 만들 때 이미 읽은 설정을 다시 읽지 않는다(설정 조회 2회 → 1회).
+  - 전기 삭제: 조회 후 삭제 2회 왕복 → 삭제하면서 일자를 받는 1회. 전기 수정은 8개 열 대신 `reading_date`만 읽는다. DB 오류 시 삭제 500 문구가 "조회 중"에서 "삭제 중"으로 바뀐다.
+  - 설정 PATCH(전기 단가): 환율 조회와 현재 통화 조회를 동시에 보낸다. 단가 형식 검사는 복사본 대신 `isPositiveCurrencyAmount`를 쓴다. 저장할 항목이 없는 요청은 환율을 조회하지 않고 바로 400이다(전에는 환율 조회 실패 시 503이 먼저 날 수 있었다).
+  - Excel 미리보기: 파일 해석과 교체 대상 건수 조회를 동시에 진행한다.
+  - Excel 업로드에 multipart가 아닌 본문이 오면 500 대신 400("요청 형식을 확인해 주세요.")으로 응답한다(4장 규칙 위반 수정, 요청 밖의 작은 수정).
+- 결과(화면 — 다시 계산·다시 그리기 줄이기):
+  - 설정 provider: 새로 받은 환율표가 이전과 값이 같으면 이전 객체를 유지한다. 환율에 의존하는 달력·분석 집계가 다시 계산되지 않는다. 통화 목록(약 160개 이름)은 통화 코드 구성이 바뀔 때만 다시 만든다.
+  - 달력: 날짜별 합계를 `buildDailyTotals`로 한 번 계산해(useMemo) 격자에 넘긴다. 전에는 렌더마다 42칸이 각자 두 번씩 환산했다. `groupTransactionsByDate`는 배열 복사 대신 push를 쓴다(순서 동일).
+  - 계산 탭 hook: 환율을 effect로 state에 복사하던 것을 파생값으로 바꿨다(3장 규칙). 사용자가 넣은 값만 state이고 연결 금액·기본 환율 칸은 `useMemo` 파생값이다. ref 3개·effect 1개가 없어지고 환율 갱신 때 렌더가 1회 준다. 통화가 바뀌면 전처럼 입력을 모두 비운다.
+  - 개발 전용 환율표(`local-qa-rate-snapshot`)는 필요할 때만 불러와 운영 번들에서 뺐다(검토 에이전트 실측 약 2KB).
+- 결과(죽은 코드 삭제, 사용처 0건 확인): `lib/supabase/client.ts`(브라우저용 Supabase client, 8-3과도 어긋남), `lib/analytics/date.ts`, `getCurrentVndKrwRate`, `sumStoredKrw`, `formatUsdToKrwRate`, `SUPPORTED_CURRENCIES`, `LOCAL_QA_RATE_SNAPSHOT_DATE`, `calculations.ts`의 `isIsoDate` 재수출, `use-monthly-transactions.ts`의 `invalidateMonthlyTransactionsCache` 재수출, `getColorBasisAmount`.
+- 테스트: Task 88 검사를 새 동작에 맞게 고쳤다 — "기록 오류 뒤 설정을 읽지 않는다" 단언은 동시 조회와 맞지 않아 지웠고(응답 500·문구 검사는 유지), 삭제 호출 순서를 1회 삭제로 바꿨으며, 없는 기록 삭제 404·이미 읽은 설정 재사용·`buildDailyTotals` 검사를 추가했다. route 테스트에 multipart 아닌 Excel 업로드 400 검사 2개를 추가했다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 116, PWA 문법, build, 인증 설정, Origin 49(47 → 49), intake 15, route 41.
+- 미실행: 실제 응답 시간·렌더 시간 측정 없음(효과는 왕복 횟수 기준이고 시간은 추정). 실제 브라우저 화면 확인 없음. iPhone Safari·설치형 PWA 실기기 미검증. 운영 DB 확인 없음. 커밋·push는 승인 전.
+- 반영하지 않은 후보(판단 필요):
+  - 효율: 비활성 탭 4개 지연 로드(오프라인 PWA 캐시 영향), 환율 로그 저장을 응답 뒤로 미루기(폴백 환율 최신성 영향), 전기 저장 때 저장된 단가 환율이 있으면 환율 조회 생략(503 → 성공으로 상태코드 변화), 아이콘 PNG 정적 생성, Excel 다운로드 페이지 읽기 중복 제거, 입력·수정 시트 틀 공용화.
+  - 버그: 1 미만 소수 금액(예: 0.5 USD)을 Excel로 다시 올릴 수 없음(`parsePositiveCurrencyAmountCell`), 통화 선택·설정 탭이 입력이 없는데도 당겨서 새로고침 확인창을 띄울 수 있음(`data-pull-refresh-draft`), 알림 무시·로그인 실패 시 영어 브라우저 오류 문구 노출, 메모 규칙 저장이 2xx 본문을 못 읽으면 실패로 표시, 전기 기록이 없을 때 "이번 달"을 서버 UTC로 정함(매월 1일 00~07시 베트남 시각), 입력 폼이 통화 변경을 effect로 늦게 반영, pwa-provider의 localStorage 접근에 예외 처리 없음.
