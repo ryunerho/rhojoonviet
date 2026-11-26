@@ -11,6 +11,8 @@ const TABLES = [
   "exchange_rate_logs",
   "bank_notifications",
   "bank_memo_rules",
+  "account_balance",
+  "account_deposits",
 ];
 const env = await readLocalEnv(path.resolve(".env.local"));
 const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL;
@@ -102,6 +104,21 @@ for (const rpcCase of rpcCases) {
 
   console.log(`${rpcCase.name}: anonymous=denied:${anonymousResult.error.code} service_role=validation_error:${serviceResult.error.code ?? "unknown"}`);
 }
+
+// 계좌 잔고 함수 (Task 106). set_account_balance는 쓰기라 anon 거부만 확인하고 service role로는 부르지 않는다.
+for (const [name, args] of [["get_account_balance", {}], ["set_account_balance", { p_amount_vnd: null }]]) {
+  const anonymousResult = await anon.rpc(name, args);
+  if (!anonymousResult.error || !["42501", "PGRST202"].includes(anonymousResult.error.code)) {
+    throw new Error(`${name}: anonymous execute was not denied`);
+  }
+  console.log(`${name}: anonymous=denied:${anonymousResult.error.code}`);
+}
+
+const balanceResult = await serviceRole.rpc("get_account_balance");
+if (balanceResult.error || !Array.isArray(balanceResult.data)) {
+  throw new Error(`get_account_balance: service role read failed (${balanceResult.error?.code ?? "unknown"})`);
+}
+console.log(`get_account_balance: service_role=ok rows=${balanceResult.data.length}`);
 
 console.log("supabase access smoke test passed");
 

@@ -748,3 +748,34 @@ test("Task 67: a rejected offline item does not block the items after it", async
   assert.match(banner, /window\.confirm\([\s\S]*?\)\) \{\s*void discardRejectedTransaction\(entry\.item\.clientTransactionId\);/, "items are removed only after confirmation");
   assert.match(banner, /\{entry\.reason\}/, "the server's reason is shown");
 });
+
+test("account balance amounts accept VND integers only (Task 106)", () => {
+  const { parseAccountBalanceAmount, formatAccountBalance, toAccountBalanceString } = requireProject("lib/account-balance/amount.ts");
+  assert.equal(parseAccountBalanceAmount("3,500,000", "balance"), "3500000");
+  assert.equal(parseAccountBalanceAmount("  0012 ", "balance"), "12");
+  assert.equal(parseAccountBalanceAmount("0", "balance"), "0", "a zero balance can be set");
+  assert.equal(parseAccountBalanceAmount("0", "deposit"), null, "a zero deposit is rejected");
+  assert.equal(parseAccountBalanceAmount("000", "deposit"), null);
+  assert.equal(parseAccountBalanceAmount("-1000", "balance"), null);
+  assert.equal(parseAccountBalanceAmount("1000.5", "deposit"), null);
+  assert.equal(parseAccountBalanceAmount("", "balance"), null);
+  assert.equal(parseAccountBalanceAmount("1e5", "balance"), null);
+  assert.equal(parseAccountBalanceAmount(1000, "balance"), null, "numbers are rejected to avoid float loss");
+  assert.equal(parseAccountBalanceAmount("1".repeat(19), "balance"), null);
+  assert.equal(formatAccountBalance("3500000"), "3,500,000 동");
+  assert.equal(formatAccountBalance("-250000"), "-250,000 동", "spending above the balance shows a negative value");
+  assert.equal(toAccountBalanceString("3500000"), "3500000");
+  assert.equal(toAccountBalanceString("-1200.0"), "-1200");
+  assert.equal(toAccountBalanceString(500), "500");
+  assert.equal(toAccountBalanceString(null), null);
+  assert.equal(toAccountBalanceString("abc"), null);
+});
+
+test("Excel import rows are excluded from the account balance (Task 106)", () => {
+  const migration = fs.readFileSync(path.join(rootDir, "supabase/migrations/20261126000000_account_balance.sql"), "utf8");
+  assert.match(migration, /exchange_rate_status, memo, excluded_from_balance/);
+  assert.match(migration, /incoming\.exchange_rate_status, incoming\.memo, true/);
+  assert.match(migration, /t\.category <> '기타'/);
+  assert.match(migration, /not t\.excluded_from_balance/);
+  assert.match(migration, /revoke all privileges on table public\.account_deposits from public, anon, authenticated/);
+});

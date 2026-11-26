@@ -363,6 +363,53 @@ const routeCases = [
     status: 400,
     error: "통화 설정 형식을 확인해 주세요.",
   },
+  {
+    name: "GET /api/account-balance needs storage",
+    method: "GET",
+    path: "/api/account-balance",
+    status: 503,
+    error: "Supabase 환경변수가 설정되지 않았습니다.",
+  },
+  {
+    name: "PUT /api/account-balance rejects malformed JSON",
+    method: "PUT",
+    path: "/api/account-balance",
+    raw: "{broken",
+    status: 400,
+    error: "잔고 형식을 확인해 주세요.",
+  },
+  {
+    name: "PUT /api/account-balance rejects a negative balance",
+    method: "PUT",
+    path: "/api/account-balance",
+    json: { amountVnd: "-1000" },
+    status: 400,
+    error: "잔고는 0 이상의 정수(동)로 입력해 주세요.",
+  },
+  {
+    name: "PUT /api/account-balance reaches storage for a valid balance",
+    method: "PUT",
+    path: "/api/account-balance",
+    json: { amountVnd: "3,500,000" },
+    status: 503,
+    error: "Supabase 환경변수가 설정되지 않았습니다.",
+  },
+  {
+    name: "POST /api/account-balance rejects a zero deposit",
+    method: "POST",
+    path: "/api/account-balance",
+    json: { amountVnd: "0" },
+    status: 400,
+    error: "입금액은 1 이상의 정수(동)로 입력해 주세요.",
+  },
+  {
+    name: "POST /api/account-balance rejects a non-object body",
+    method: "POST",
+    path: "/api/account-balance",
+    json: [],
+    status: 400,
+    error: "입금 형식을 확인해 주세요.",
+  },
 ];
 
 try {
@@ -465,6 +512,11 @@ async function assertRouteCase(routeCase) {
 }
 
 async function assertAuthenticationBoundary() {
+  const balanceResponse = await fetch(`${baseUrl}/api/account-balance`, { redirect: "manual" });
+  if (balanceResponse.status !== 401) {
+    throw new Error(`unauthenticated account balance request was not rejected: ${balanceResponse.status}`);
+  }
+
   const response = await fetch(`${baseUrl}/api/transactions/calendar?month=2026-08`, {
     redirect: "manual",
   });

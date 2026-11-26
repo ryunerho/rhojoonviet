@@ -3,6 +3,7 @@
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { AccountBalanceCard } from "@/components/forms/account-balance-card";
 import { CalculatorAmountInput } from "@/components/forms/calculator-amount-input";
 import { useExchangeCalculator } from "@/components/forms/use-exchange-calculator";
 import { CurrencySelectionSection } from "@/components/settings/currency-selection-section";
@@ -82,6 +83,8 @@ export function ExchangeCalculator() {
 
   return (
     <div className="w-full min-w-0 space-y-5" data-pull-refresh-draft={hasRefreshDraft}>
+      <AccountBalanceCard />
+
       <fieldset className="space-y-4">
         <legend className="text-sm font-semibold text-slate-900">환율 계산</legend>
 
