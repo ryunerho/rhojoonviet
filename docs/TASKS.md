@@ -303,6 +303,7 @@
 - 테스트: 새 형식 해석 검사 1개 추가(실제 알림, 줄바꿈 분리, `시간` 표기, 시각 항목 이름 없음·가맹점 뒤 쉼표, 해석 불가 5종).
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 123(122 → 123), PWA 문법, build, 인증 설정, Origin 49, intake 15, route 41.
 - 미실행: 실제 단축어 접수 확인 없음(배포 후 다음 카드 결제 알림으로 확인). 이미 "해석 불가"로 접수된 11-26 알림은 다시 해석하지 않는다(운영 DB 변경 없음, 앱에서 직접 처리). 새 형식의 카드 승인취소 알림 샘플은 없다(앞부분 `Debit승인취소`만 보므로 형식이 바뀌어도 제외될 것으로 예상). 커밋·push는 승인 전.
+- 배포(2026-11-26 추가): `42c033f`·`c933b89` push 후 Vercel이 커밋 작성자 메일 문제로 `Deployment was blocked` → 운영 미반영이었다. Task 106의 빈 커밋 `b1fd3d4`로 함께 배포됐다(Task 106 기록 참고).
 
 ### Task 106: 계산 탭 계좌 잔고 (2026-11-26)
 
@@ -314,4 +315,5 @@
 - 검증: `npm run verify:isolated` exit 0. 도메인 125(123 → 125), PWA 문법, build, 인증 설정, Origin 49, intake 15, route 47(41 → 47).
 - 운영 DB: 사용자 승인 후 `db push`로 `20261126000000` 적용(대기 migration은 이것 하나). `supabase-access-smoke-test`에 새 테이블 2개·함수 2개 검사 추가 → 통과(anon 42501 거부, service role 조회 정상, 기준 잔고 0행). `db advisors --linked` 문제 없음.
 - 미실행: 실제 차감 동작(SQL 함수)은 자동 테스트로 확인하지 못했다(첫 잔고 입력 후 실사용으로 확인). 실제 브라우저 화면 확인 없음, iPhone 실기기 미검증.
-- 참고: 이번 세션은 macOS(`/Users/ryan/projects/rhojoon`)에서 실행했다. CLAUDE.md의 WSL 작업 위치 설명과 다르다. `advisors`는 `--linked`가 있어야 운영 DB를 본다.
+- 배포: 앱 `27286ec`·docs `ceebe29` push 후 CI는 성공했으나 Vercel production이 `Deployment was blocked`. 원인은 Task 105부터 Mac에서 만든 커밋의 작성자 메일이 `ryan@Ryanui-MacBookPro.local`(git 미설정 기본값)이라 Vercel 계정과 연결되지 않은 것. Task 105(`42c033f`·`c933b89`)도 같은 이유로 운영에 반영되지 않았었다. 저장소 `git config user.email`을 GitHub 계정 메일로 설정하고 빈 커밋 `b1fd3d4`를 push → CI 성공, Vercel Production 배포 성공(Task 105·106 함께 반영). 운영 smoke: `/login` 200, 비인증 `/` 307, `/api/transactions` 401, `/api/account-balance` 401, manifest 200, `/sw.js` 200. 배포가 막혀 있던 동안(19:20 Ready 이전) 접수된 새 형식 카드 알림(19:02, Google One 2,777,778 VND)은 옛 규칙으로 "해석 불가"가 됐다. 현재 코드로는 `card_approval`·2777778·`Google One`으로 해석됨을 로컬에서 확인했다.
+- 환경: 이 세션부터 macOS(`/Users/ryan/projects/rhojoon`)에서 작업한다. Vercel CLI 67.0.0을 npm 전역으로 설치했다. CLAUDE.md 작업 위치·함정 항목을 갱신했다.

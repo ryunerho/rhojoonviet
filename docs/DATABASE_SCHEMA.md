@@ -262,6 +262,7 @@ supabase/migrations/20260811002000_add_usd_exchange_rate_cache.sql
 supabase/migrations/20260811003000_atomic_electric_readings.sql
 supabase/migrations/20260811004000_keep_legacy_import_compatible.sql
 supabase/migrations/20261014000000_multi_currency_settings.sql
+supabase/migrations/20261126000000_account_balance.sql
 ```
 
 ## 11. 현재 다중 통화·설정 확장 (2026-10-14)
@@ -271,3 +272,14 @@ supabase/migrations/20261014000000_multi_currency_settings.sql
 `exchange_rate_logs.rates_to_krw`는 API가 제공한 통화별 KRW 환율 스냅샷을 JSONB로 저장한다. `app_settings`는 단일 행으로 `selected_currency`, `electricity_rate_amount numeric(22,4)`, `electricity_rate_currency`, `electricity_rate_to_krw`를 저장한다. 이 테이블은 RLS를 켜고 클라이언트 권한을 회수하며 서버 service role만 접근한다.
 
 전기 기록은 `rate_amount_per_unit numeric(22,4)`, `rate_currency`, `rate_to_krw`에 저장 시점 단가·통화·환율을 보존한다. 기존 행의 새 스냅샷 열은 null로 남고, 계산 시 기존 VND 단가와 환율을 사용한다. `upsert_electric_reading_multi_currency`는 수치 순서 검증과 기록 저장을 한 트랜잭션에서 수행한다. Excel 교체 함수는 선택 통화와 기간 범위만 원자적으로 바꾼다.
+
+## 12. 계좌 잔고 (2026-11-26, Task 106)
+
+`20261126000000_account_balance.sql`. 규칙은 `DECISIONS.md` D-030.
+
+- `account_balance`: 단일 행(`id boolean = true`). `base_amount_vnd numeric(22,0) >= 0`, `base_set_at timestamptz`(금액수정 시각, DB `now()`), `updated_at`.
+- `account_deposits`: 입금 1건당 1행. `amount_vnd numeric(22,0) > 0`, `created_at`.
+- `transactions.excluded_from_balance boolean default false`: Excel 업로드(`replace_transactions`)로 넣은 행은 `true`.
+- `get_account_balance()`: `base + 기준 시각 뒤 입금 합 − 기준 시각 뒤 created_at 거래 중 category <> '기타' and not excluded_from_balance의 amount_vnd 합`. 기준 행이 없으면 0행.
+- `set_account_balance(p_amount_vnd)`: 기준 잔고 upsert, 기준 시각 = `now()`.
+- 두 테이블 RLS on, `public`·`anon`·`authenticated` 권한 회수, 함수 2개도 service role만 실행.

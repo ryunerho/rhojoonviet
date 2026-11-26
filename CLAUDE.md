@@ -3,7 +3,7 @@
 베트남 생활비를 기록·분석하는 개인용 모바일 우선 가계부 (단일 사용자).
 Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · Vercel(`sin1`).
 운영: https://rhojoonviet.vercel.app
-작업 위치: WSL `/home/ryunerho/projects/rhojoon`. 백업: `~/backups`(= `/home/ryunerho/backups`). 도구(Node·npm·gh·Vercel CLI)는 모두 WSL 설치본을 쓴다.
+작업 위치: macOS `/Users/ryan/projects/rhojoon`. 백업: `~/backups`. 도구(Node·npm·gh·Vercel CLI)는 이 Mac 설치본을 쓴다(Vercel CLI는 npm 전역 `~/.npm-global/bin/vercel`).
 
 ## 0. 이 파일의 지위
 
@@ -30,7 +30,7 @@ Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · V
 
 사용자가 `/ship`을 입력하면 그 실행의 커밋·`main` push·자동 배포 확인에 대한 명시 승인으로 본다(DB·의존성·비밀값 변경은 포함하지 않는다).
 
-승인 없이 해도 되는 것: 코드 읽기, 로컬 수정(미커밋), `npm run verify:isolated`, 읽기 전용 조회(`gh run list`, `vercel ls`/`inspect`, `supabase migration list`/`db advisors`, 운영 URL에 GET 요청).
+승인 없이 해도 되는 것: 코드 읽기, 로컬 수정(미커밋), `npm run verify:isolated`, 읽기 전용 조회(`gh run list`, `vercel ls`/`inspect`, `supabase migration list`/`db advisors --linked`, 운영 URL에 GET 요청).
 
 금지:
 - 같은 SHA를 `vercel --prod`로 중복 배포
@@ -81,7 +81,9 @@ Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · V
 - localStorage에 가계부 캐시가 남는다(`rhojoonviet.cache.v1:`). 캐시를 늘리면 `components/auth/logout-button.tsx`의 삭제 경로도 함께 고친다.
 - `next build`는 `.next`를 지운다. dev 서버와 동시에 돌리지 않는다.
 - iPhone Safari / 설치형 PWA / VoiceOver는 **실기기 미검증**이다. "검증 완료"라고 쓰지 않는다.
-- Supabase CLI는 PATH에 없다 → `npx --yes supabase@2.113.0 ...`(WSL에 로그인돼 있음). 로그인이 풀리면 사용자가 **별도 WSL 터미널**에서 `npx --yes supabase@2.113.0 login`을 실행해야 한다(`!` 실행은 TTY가 없어 실패).
+- Supabase CLI는 PATH에 없다 → `npx --yes supabase@2.113.0 ...`(로그인·`link` 완료). 로그인이 풀리면 사용자가 **별도 터미널**에서 `npx --yes supabase@2.113.0 login`을 실행해야 한다(`!` 실행은 TTY가 없어 실패). `db advisors`는 `--linked`를 붙여야 운영 DB를 본다(없으면 로컬 Docker DB에 접속하다 실패).
+- **커밋 작성자 메일은 `ryunerho@gmail.com`이어야 한다.** Vercel은 계정과 연결되지 않은 작성자의 커밋을 `Deployment was blocked`로 막는다(CI는 성공해도 운영 미반영). 커밋 전 `git config user.email`을 확인한다. 배포가 막혔으면 기존 커밋을 force push로 고치지 말고, 올바른 작성자로 빈 커밋을 push해 다시 배포한다.
+- 배포 확인은 `gh run list`가 아니라 Vercel 배포 상태로 한다. `gh run list --commit`은 전체 SHA가 필요하다(짧은 SHA면 빈 결과).
 
 ## 6-1. 토큰 절약 (대화 전체가 매 호출마다 다시 읽힌다)
 
