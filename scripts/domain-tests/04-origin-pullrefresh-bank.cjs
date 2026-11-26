@@ -168,6 +168,31 @@ test("bank notification fills amount, date and memo for SOL VN card approvals an
   card("Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/50,000/A/B, C,출금가능금액 1,000(VND)", "50000", "A/B, C");
 });
 
+// 2026-11-26부터 카드 승인 알림이 "금액 …", "가게 …" 항목 형식으로 온다 (Task 105).
+test("bank notification reads the labeled SOL VN card approval format", () => {
+  const { parseBankNotification } = requireProject("lib/bank-notification/parse.ts");
+  const at = "2026-11-26T15:33:30+07:00";
+  const card = (text, amountVnd, memo) =>
+    assert.deepEqual(parseBankNotification(text, at), { status: "accepted", kind: "card_approval", amountVnd, spentOn: "2026-11-26", memo, ruleText: memo }, text);
+
+  // 실제 알림(시각 항목 이름이 "tlrks"로 온다)
+  card("Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 22,000 가게 .op*sample ride 출금가능금액 3,400,000(VND)", "22000", ".op*sample ride");
+  // 줄마다 끊겨 오는 경우, 시각 항목 이름이 고쳐지거나 없는 경우, 가게 이름 뒤 쉼표
+  card("Debit정상승인 SAMPLE USER님(**01)\ntlrks 26-11-2026 15:33\n금액 22,000\n가게 .op*sample ride\n출금가능금액 3,400,000(VND)", "22000", ".op*sample ride");
+  card("Debit정상승인 SAMPLE USER님(**01) 시간 26-11-2026 15:33 금액 1,154,800 가게 SAMPLE FOOD MARKET 출금가능금액 1,000(VND)", "1154800", "SAMPLE FOOD MARKET");
+  card("Debit정상승인 SAMPLE USER님(**02) 26-11-2026 09:04 금액 6,000 가게 METRO LINE,출금가능금액 1,000(VND)", "6000", "METRO LINE");
+
+  for (const text of [
+    "Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 0 가게 SHOP 출금가능금액 1,000(VND)",
+    "Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 15,48,00 가게 SHOP 출금가능금액 1,000(VND)",
+    "Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 22,000 가게 출금가능금액 1,000(VND)",
+    "Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 22,000 가게 SHOP 출금가능금액 1,000(USD)",
+    "Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 22,000 SHOP 출금가능금액 1,000(VND)",
+  ]) {
+    assert.deepEqual(parseBankNotification(text, at), { status: "unparsed" }, text);
+  }
+});
+
 test("bank notification ignores cancellations and deposits and never guesses unknown amounts", () => {
   const { parseBankNotification } = requireProject("lib/bank-notification/parse.ts");
   const at = "2026-11-03T13:20:00+07:00";
