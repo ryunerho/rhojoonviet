@@ -303,3 +303,15 @@
 - 테스트: 새 형식 해석 검사 1개 추가(실제 알림, 줄바꿈 분리, `시간` 표기, 시각 항목 이름 없음·가맹점 뒤 쉼표, 해석 불가 5종).
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 123(122 → 123), PWA 문법, build, 인증 설정, Origin 49, intake 15, route 41.
 - 미실행: 실제 단축어 접수 확인 없음(배포 후 다음 카드 결제 알림으로 확인). 이미 "해석 불가"로 접수된 11-26 알림은 다시 해석하지 않는다(운영 DB 변경 없음, 앱에서 직접 처리). 새 형식의 카드 승인취소 알림 샘플은 없다(앞부분 `Debit승인취소`만 보므로 형식이 바뀌어도 제외될 것으로 예상). 커밋·push는 승인 전.
+
+### Task 106: 계산 탭 계좌 잔고 (2026-11-26)
+
+- 배경: 사용자 요청. 계산 탭 환율 계산 위에 `계좌 잔고: 3,500,000 동`과 [금액수정]·[입금]을 보이고, 달력에 입력한 지출('기타' 제외)만큼 자동 차감한다.
+- 범위: migration `20261126000000_account_balance.sql`(`account_balance`·`account_deposits` 테이블, `transactions.excluded_from_balance`, `get_account_balance()`·`set_account_balance()`, `replace_transactions`에 업로드 표시 추가), `app/api/account-balance/route.ts`(GET/PUT/POST), `lib/account-balance/amount.ts`, `components/forms/account-balance-card.tsx`·`use-account-balance.ts`, `exchange-calculator.tsx`(카드 1줄), 테스트, `DECISIONS.md` D-030.
+- 완료 기준: 잔고 조회·수정·입금이 되고, 기준 시각 뒤 입력된 '기타'·Excel 업로드가 아닌 거래만 차감되며 `npm run verify:isolated`가 통과한다.
+- 결과: 규칙은 D-030. 잔고는 저장하지 않고 SQL 함수에서 합산(1000행 제한 무관). 기준 시각은 DB `now()`. 새 테이블은 RLS on, anon·authenticated 권한 회수. `/api/settings`는 건드리지 않았다. 계산 탭을 열 때마다 잔고를 새로 읽는다(캐시 없음 → 로그아웃 경로 변경 불필요). 미설정이면 "미설정"과 [입금] 비활성. 잔고가 음수가 되면 그대로 음수로 보인다.
+- 테스트: 도메인 2개(금액 파싱·표시, migration의 기타·업로드 제외·권한 회수), route 6개(GET 503, 깨진 JSON·음수·0 입금·배열 400, 유효 PUT 503) + 비인증 401.
+- 검증: `npm run verify:isolated` exit 0. 도메인 125(123 → 125), PWA 문법, build, 인증 설정, Origin 49, intake 15, route 47(41 → 47).
+- 운영 DB: 사용자 승인 후 `db push`로 `20261126000000` 적용(대기 migration은 이것 하나). `supabase-access-smoke-test`에 새 테이블 2개·함수 2개 검사 추가 → 통과(anon 42501 거부, service role 조회 정상, 기준 잔고 0행). `db advisors --linked` 문제 없음.
+- 미실행: 실제 차감 동작(SQL 함수)은 자동 테스트로 확인하지 못했다(첫 잔고 입력 후 실사용으로 확인). 실제 브라우저 화면 확인 없음, iPhone 실기기 미검증.
+- 참고: 이번 세션은 macOS(`/Users/ryan/projects/rhojoon`)에서 실행했다. CLAUDE.md의 WSL 작업 위치 설명과 다르다. `advisors`는 `--linked`가 있어야 운영 DB를 본다.
