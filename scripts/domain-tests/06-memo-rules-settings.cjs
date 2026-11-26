@@ -791,6 +791,13 @@ test("balance edit uses exactly one of balance / + / − fields (Task 107)", () 
   const card = fs.readFileSync(path.join(rootDir, "components/forms/account-balance-card.tsx"), "utf8");
   assert.doesNotMatch(card, /동/, "the balance card shows VND instead of 동");
   assert.match(card, /direction|submitAction/);
+  // Task 108: [입금] 버튼을 없애고 [수정] 하나로 잔고 / 더할 금액 / 뺄 금액을 고친다.
+  assert.doesNotMatch(card, />\s*입금\s*</, "the separate deposit button is gone");
+  assert.doesNotMatch(card, /금액수정/);
+  assert.match(card, />\s*수정\s*</);
+  assert.match(card, /label="더할 금액"/);
+  assert.match(card, /label="뺄 금액"/);
+  assert.match(card, /<div className="grid grid-cols-2 gap-2">\s*<BalanceAmountField\s+label="더할 금액"/, "더할 금액 and 뺄 금액 sit side by side");
 });
 
 test("Excel import rows are excluded from the account balance (Task 106)", () => {

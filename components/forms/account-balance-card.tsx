@@ -9,10 +9,13 @@ import { parseAccountBalanceAmount, resolveBalanceEdit } from "@/lib/account-bal
 import { formatIntegerAmount } from "@/lib/fx/money";
 import { preserveFormattedNumberCaret } from "@/lib/input/caret";
 
-/** 계산 탭 맨 위 계좌 잔고 (Task 106). 달력에 입력한 지출('기타' 제외)만큼 서버가 차감해 보여 준다. */
+/**
+ * 계산 탭 맨 위 계좌 잔고 (Task 106). 달력에 입력한 지출('기타' 제외)만큼 서버가 차감해 보여 준다.
+ * [수정] 한 버튼으로 잔고 / 더할 금액 / 뺄 금액을 고친다(Task 108: 따로 있던 [입금]은 '더할 금액'과 겹쳐 없앴다).
+ */
 export function AccountBalanceCard() {
   const { state, submit } = useAccountBalance();
-  const [dialog, setDialog] = useState<"edit" | "deposit" | null>(null);
+  const [open, setOpen] = useState(false);
 
   const balanceText = state.status === "loading"
     ? "불러오는 중"
@@ -23,8 +26,8 @@ export function AccountBalanceCard() {
   const configured = ready && state.configured;
 
   return (
-    <section aria-label="계좌 잔고" className="space-y-3 rounded-md border border-slate-200 bg-white p-3">
-      <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm font-semibold text-slate-900">
+    <section aria-label="계좌 잔고" className="flex items-center gap-3 rounded-md border border-slate-200 bg-white p-3">
+      <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-sm font-semibold text-slate-900">
         <span className="shrink-0">계좌 잔고:</span>
         <span
           className={`min-w-0 break-all text-lg tabular-nums ${state.status === "error" ? "text-red-700" : "text-slate-950"}`}
@@ -33,20 +36,14 @@ export function AccountBalanceCard() {
           {balanceText}
         </span>
       </p>
-      <div className="grid grid-cols-2 gap-2">
-        <ActionButton size="md" variant="outline" disabled={!ready} onClick={() => setDialog("edit")}>
-          금액수정
-        </ActionButton>
-        <ActionButton size="md" disabled={!configured} onClick={() => setDialog("deposit")}>
-          입금
-        </ActionButton>
-      </div>
-      {dialog && (
+      <ActionButton size="md" variant="outline" disabled={!ready} fullWidth={false} onClick={() => setOpen(true)} className="shrink-0 px-4">
+        수정
+      </ActionButton>
+      {open && (
         <AccountBalanceDialog
-          action={dialog}
           configured={configured}
-          initialValue={dialog === "edit" && configured ? state.balanceVnd ?? "" : ""}
-          onClose={() => setDialog(null)}
+          initialValue={configured ? state.balanceVnd ?? "" : ""}
+          onClose={() => setOpen(false)}
           onSubmit={submit}
         />
       )}
@@ -55,14 +52,13 @@ export function AccountBalanceCard() {
 }
 
 type AccountBalanceDialogProps = {
-  action: "edit" | "deposit";
   configured: boolean;
   initialValue: string;
   onClose: () => void;
   onSubmit: (action: AccountBalanceAction, amountVnd: string) => Promise<string | null>;
 };
 
-function AccountBalanceDialog({ action, configured, initialValue, onClose, onSubmit }: AccountBalanceDialogProps) {
+function AccountBalanceDialog({ configured, initialValue, onClose, onSubmit }: AccountBalanceDialogProps) {
   const titleId = useId();
   // 음수 잔고는 수정 입력값으로 쓰지 않는다(0 이상만 저장).
   const [initialBalance] = useState(() => (initialValue.startsWith("-") ? "" : formatIntegerAmount(initialValue)));
@@ -72,17 +68,14 @@ function AccountBalanceDialog({ action, configured, initialValue, onClose, onSub
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { dialogRef, initialFocusRef } = useModalDialogFocus<HTMLInputElement>({ onClose, closeDisabled: saving });
-  const title = action === "edit" ? "잔고 수정" : "입금";
-  // 금액수정: 잔고 / + / − 중 입력한 한 칸으로 저장한다(Task 107).
+  // 잔고 / 더할 금액 / 뺄 금액 중 입력한 한 칸으로 저장한다(Task 107).
   const edit = resolveBalanceEdit({ balance: value, initialBalance, plus, minus, configured });
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
-    const submitAction: AccountBalanceAction = action === "deposit"
-      ? "deposit"
-      : edit.mode === "add" ? "deposit" : edit.mode === "subtract" ? "withdraw" : "edit";
-    const raw = action === "deposit" ? value : edit.mode === "add" ? plus : edit.mode === "subtract" ? minus : value;
+    const submitAction: AccountBalanceAction = edit.mode === "add" ? "deposit" : edit.mode === "subtract" ? "withdraw" : "edit";
+    const raw = edit.mode === "add" ? plus : edit.mode === "subtract" ? minus : value;
     const amount = parseAccountBalanceAmount(raw, submitAction === "edit" ? "balance" : "deposit");
     if (amount === null) {
       setError(submitAction === "edit" ? "0 이상의 금액을 입력해 주세요." : "1 VND 이상 입력해 주세요.");
@@ -112,31 +105,32 @@ function AccountBalanceDialog({ action, configured, initialValue, onClose, onSub
         aria-labelledby={titleId}
         className="max-h-[90%] w-full overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl"
       >
-        <h2 id={titleId} className="text-center text-lg font-semibold text-slate-950">{title}</h2>
-        <form onSubmit={(event) => void handleSubmit(event)} className="mt-4 space-y-3">
+        <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3">
           <BalanceAmountField
-            label={action === "edit" ? "현재 계좌 잔고 (VND)" : "입금액 (VND)"}
+            label="계좌 잔고"
+            labelId={titleId}
+            labelClassName="block text-center text-lg font-semibold text-slate-950"
             value={value}
-            disabled={saving || (action === "edit" && edit.balanceDisabled)}
+            disabled={saving || edit.balanceDisabled}
             inputRef={initialFocusRef}
             onChange={change(setValue)}
           />
-          {action === "edit" && (
-            <div className="space-y-3">
-              <BalanceAmountField
-                label="+ 더할 금액 (VND)"
-                value={plus}
-                disabled={saving || edit.plusDisabled}
-                onChange={change(setPlus)}
-              />
-              <BalanceAmountField
-                label="− 뺄 금액 (VND)"
-                value={minus}
-                disabled={saving || edit.minusDisabled}
-                onChange={change(setMinus)}
-              />
-            </div>
-          )}
+          <div className="grid grid-cols-2 gap-2">
+            <BalanceAmountField
+              label="더할 금액"
+              compact
+              value={plus}
+              disabled={saving || edit.plusDisabled}
+              onChange={change(setPlus)}
+            />
+            <BalanceAmountField
+              label="뺄 금액"
+              compact
+              value={minus}
+              disabled={saving || edit.minusDisabled}
+              onChange={change(setMinus)}
+            />
+          </div>
           <p role="alert" className={error ? "text-sm text-red-700" : "sr-only"}>{error ?? ""}</p>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -159,21 +153,25 @@ function AccountBalanceDialog({ action, configured, initialValue, onClose, onSub
 
 type BalanceAmountFieldProps = {
   label: string;
+  labelId?: string;
+  labelClassName?: string;
+  /** 두 칸을 나란히 둘 때: 좁은 폭에서도 큰 금액이 들어가게 글자·여백을 줄인다. */
+  compact?: boolean;
   value: string;
   disabled: boolean;
   inputRef?: Ref<HTMLInputElement>;
   onChange: (next: string) => void;
 };
 
-function BalanceAmountField({ label, value, disabled, inputRef, onChange }: BalanceAmountFieldProps) {
+function BalanceAmountField({ label, labelId, labelClassName, compact = false, value, disabled, inputRef, onChange }: BalanceAmountFieldProps) {
   const inputId = useId();
   return (
     <div className="min-w-0 space-y-1">
-      <label htmlFor={inputId} className="block text-xs text-slate-500">{label}</label>
+      <label id={labelId} htmlFor={inputId} className={labelClassName ?? "block text-xs text-slate-500"}>{label}</label>
       <div
-        className={`flex items-center gap-2 rounded-md border px-3 focus-within:border-[var(--accent)] ${
-          disabled ? "border-slate-200 bg-slate-100" : "border-slate-300"
-        }`}
+        className={`flex items-center rounded-md border focus-within:border-[var(--accent)] ${
+          compact ? "gap-1 px-2" : "gap-2 px-3"
+        } ${disabled ? "border-slate-200 bg-slate-100" : "border-slate-300"}`}
       >
         <input
           ref={inputRef}
@@ -187,9 +185,11 @@ function BalanceAmountField({ label, value, disabled, inputRef, onChange }: Bala
             preserveFormattedNumberCaret(event.currentTarget);
             onChange(formatIntegerAmount(event.currentTarget.value));
           }}
-          className="h-12 min-w-0 flex-1 bg-transparent text-right text-lg tabular-nums outline-none disabled:text-slate-400"
+          className={`h-12 w-full min-w-0 flex-1 bg-transparent text-right tabular-nums outline-none disabled:text-slate-400 ${
+            compact ? "text-base" : "text-lg"
+          }`}
         />
-        <span className="shrink-0 text-sm text-slate-500">VND</span>
+        <span className={`shrink-0 text-slate-500 ${compact ? "text-xs" : "text-sm"}`}>VND</span>
       </div>
     </div>
   );
