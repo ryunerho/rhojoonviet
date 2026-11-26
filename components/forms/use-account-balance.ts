@@ -9,7 +9,7 @@ export type AccountBalanceState =
   | { status: "error"; message: string }
   | { status: "ready"; configured: boolean; formatted: string | null; balanceVnd: string | null };
 
-export type AccountBalanceAction = "edit" | "deposit";
+export type AccountBalanceAction = "edit" | "deposit" | "withdraw";
 
 const ENDPOINT = "/api/account-balance";
 
@@ -40,7 +40,12 @@ export function useAccountBalance() {
 
   /** 저장 성공이면 null, 실패면 화면에 보여 줄 문구. */
   const submit = useCallback(async (action: AccountBalanceAction, amountVnd: string): Promise<string | null> => {
-    const result = await requestApi(ENDPOINT, jsonRequest(action === "edit" ? "PUT" : "POST", { amountVnd }));
+    const result = await requestApi(
+      ENDPOINT,
+      action === "edit"
+        ? jsonRequest("PUT", { amountVnd })
+        : jsonRequest("POST", { amountVnd, direction: action }),
+    );
     if (result.kind === "noResponse") return "서버에 연결하지 못했습니다. 다시 시도해 주세요.";
     if (!result.ok) return apiErrorMessage(result.payload, "저장하지 못했습니다. 다시 시도해 주세요.");
     setState(toReadyState(result.payload));

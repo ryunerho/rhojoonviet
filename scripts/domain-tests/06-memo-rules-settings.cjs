@@ -762,13 +762,35 @@ test("account balance amounts accept VND integers only (Task 106)", () => {
   assert.equal(parseAccountBalanceAmount("1e5", "balance"), null);
   assert.equal(parseAccountBalanceAmount(1000, "balance"), null, "numbers are rejected to avoid float loss");
   assert.equal(parseAccountBalanceAmount("1".repeat(19), "balance"), null);
-  assert.equal(formatAccountBalance("3500000"), "3,500,000 동");
-  assert.equal(formatAccountBalance("-250000"), "-250,000 동", "spending above the balance shows a negative value");
+  assert.equal(formatAccountBalance("3500000"), "3,500,000 VND");
+  assert.equal(formatAccountBalance("-250000"), "-250,000 VND", "spending above the balance shows a negative value");
   assert.equal(toAccountBalanceString("3500000"), "3500000");
   assert.equal(toAccountBalanceString("-1200.0"), "-1200");
   assert.equal(toAccountBalanceString(500), "500");
   assert.equal(toAccountBalanceString(null), null);
   assert.equal(toAccountBalanceString("abc"), null);
+});
+
+test("balance edit uses exactly one of balance / + / − fields (Task 107)", () => {
+  const { resolveBalanceEdit, subtractAccountBalance } = requireProject("lib/account-balance/amount.ts");
+  const base = { balance: "2,475,101", initialBalance: "2,475,101", plus: "", minus: "", configured: true };
+  assert.deepEqual(resolveBalanceEdit(base), { mode: "set", balanceDisabled: false, plusDisabled: false, minusDisabled: false });
+  assert.deepEqual(resolveBalanceEdit({ ...base, plus: "100,000" }), { mode: "add", balanceDisabled: true, plusDisabled: false, minusDisabled: true });
+  assert.deepEqual(resolveBalanceEdit({ ...base, minus: "50,000" }), { mode: "subtract", balanceDisabled: true, plusDisabled: true, minusDisabled: false });
+  assert.deepEqual(resolveBalanceEdit({ ...base, balance: "3,000,000" }), { mode: "set", balanceDisabled: false, plusDisabled: true, minusDisabled: true });
+  assert.deepEqual(resolveBalanceEdit({ ...base, plus: "1", minus: "" }).mode, "add");
+  const unset = resolveBalanceEdit({ balance: "", initialBalance: "", plus: "", minus: "", configured: false });
+  assert.equal(unset.plusDisabled, true, "+ needs an existing balance");
+  assert.equal(unset.minusDisabled, true, "− needs an existing balance");
+  assert.equal(subtractAccountBalance("2475101", "475101"), "2000000");
+  assert.equal(subtractAccountBalance("1000", "1000"), "0");
+  assert.equal(subtractAccountBalance("1000", "1001"), null, "the base balance cannot go negative");
+  assert.equal(subtractAccountBalance("-500", "1"), null);
+  assert.equal(subtractAccountBalance("999999999999999999", "1"), "999999999999999998", "BigInt keeps large values exact");
+
+  const card = fs.readFileSync(path.join(rootDir, "components/forms/account-balance-card.tsx"), "utf8");
+  assert.doesNotMatch(card, /동/, "the balance card shows VND instead of 동");
+  assert.match(card, /direction|submitAction/);
 });
 
 test("Excel import rows are excluded from the account balance (Task 106)", () => {
