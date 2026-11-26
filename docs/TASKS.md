@@ -317,3 +317,14 @@
 - 미실행: 실제 차감 동작(SQL 함수)은 자동 테스트로 확인하지 못했다(첫 잔고 입력 후 실사용으로 확인). 실제 브라우저 화면 확인 없음, iPhone 실기기 미검증.
 - 배포: 앱 `27286ec`·docs `ceebe29` push 후 CI는 성공했으나 Vercel production이 `Deployment was blocked`. 원인은 Task 105부터 Mac에서 만든 커밋의 작성자 메일이 `ryan@Ryanui-MacBookPro.local`(git 미설정 기본값)이라 Vercel 계정과 연결되지 않은 것. Task 105(`42c033f`·`c933b89`)도 같은 이유로 운영에 반영되지 않았었다. 저장소 `git config user.email`을 GitHub 계정 메일로 설정하고 빈 커밋 `b1fd3d4`를 push → CI 성공, Vercel Production 배포 성공(Task 105·106 함께 반영). 운영 smoke: `/login` 200, 비인증 `/` 307, `/api/transactions` 401, `/api/account-balance` 401, manifest 200, `/sw.js` 200. 배포가 막혀 있던 동안(19:20 Ready 이전) 접수된 새 형식 카드 알림(19:02, Google One 2,777,778 VND)은 옛 규칙으로 "해석 불가"가 됐다. 현재 코드로는 `card_approval`·2777778·`Google One`으로 해석됨을 로컬에서 확인했다.
 - 환경: 이 세션부터 macOS(`/Users/ryan/projects/rhojoon`)에서 작업한다. Vercel CLI 67.0.0을 npm 전역으로 설치했다. CLAUDE.md 작업 위치·함정 항목을 갱신했다.
+
+### Task 107: 계좌 잔고 [+]/[−] 칸과 VND 표기 (2026-11-26)
+
+- 배경: 사용자 요청. [금액수정] 창에서 잔고 아래 [+]·[−] 칸으로 더하거나 뺄 수 있게 하고, 한 칸에 입력하면 나머지 두 칸은 입력 불가. 잔고 영역의 "동"을 "VND"로 표기.
+- 사용자 결정: 표기만 "VND"로 바꾸고 환산하지 않는다(D-030 단위 규칙 유지). [−]는 DB 변경 없이 서버가 현재 잔고 − 금액을 새 기준 잔고로 저장.
+- 범위: `lib/account-balance/amount.ts`(`resolveBalanceEdit`, `subtractAccountBalance`, 표기 VND), `app/api/account-balance/route.ts`(POST `direction: "withdraw"`), `components/forms/account-balance-card.tsx`·`use-account-balance.ts`, 테스트, D-030 문구.
+- 완료 기준: 세 칸 중 한 칸만 입력 가능, [+]는 입금, [−]는 차감, 잔고 칸은 새 잔고로 저장. 화면·오류 문구에 "동" 대신 "VND". `npm run verify:isolated` 통과.
+- 결과: 잔고 칸은 처음 값에서 바뀌면 "입력함"으로 보고 [+]·[−]를 막는다. 잔고 미설정이면 [+]·[−]는 입력 불가. [−] 결과가 음수면 "현재 잔고보다 큰 금액은 뺄 수 없습니다." 좁은 폭에서 큰 금액이 잘리지 않게 세 칸은 세로로 쌓았다. [입금] 버튼·창은 그대로 두고 단위만 VND.
+- 테스트: 도메인 1개(세 칸 입력 가능 규칙, 차감 BigInt·음수 거부, 카드에 "동" 없음) + 기존 표기 기대값 VND로 변경. route 3개(0 출금 400, 알 수 없는 direction 400, 유효 출금 503).
+- 검증: `npm run verify:isolated` exit 0. 도메인 125 → 126, route 47 → 50.
+- 남은 위험: [−]는 "읽기 → 새 기준 잔고 저장" 두 단계라 그 사이(수십 ms)에 다른 기기에서 입력된 거래는 차감에서 빠질 수 있다(단일 사용자라 수용). 실제 브라우저 화면 확인 없음, iPhone 실기기 미검증.
