@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
-import { setTimeout as delay } from "node:timers/promises";
+import { appendLog, createServerState, stopServer, waitForServer } from "./lib/smoke-server.mjs";
 
 const host = "127.0.0.1";
 const port = Number(process.env.ROUTE_SMOKE_TEST_PORT ?? 3210);
 const baseUrl = `http://${host}:${port}`;
-const serverLogs = [];
+const serverState = createServerState();
 const testPassword = "route-smoke-password";
-let serverExit = null;
 let sessionCookie = "";
 // 형식만 맞는 가짜 ID. 테스트 서버에는 DB 연결이 없으므로 실제 행에 닿지 않는다.
 const SMOKE_UUID = "2e5c5470-a194-4a70-98cf-9a38d253c2c3";
@@ -32,10 +31,10 @@ const server = spawn(
   },
 );
 
-server.stdout.on("data", (chunk) => appendLog(chunk));
-server.stderr.on("data", (chunk) => appendLog(chunk));
+server.stdout.on("data", (chunk) => appendLog(serverState, chunk));
+server.stderr.on("data", (chunk) => appendLog(serverState, chunk));
 server.on("exit", (code, signal) => {
-  serverExit = { code, signal };
+  serverState.exit = { code, signal };
 });
 
 const routeCases = [
@@ -437,7 +436,7 @@ const routeCases = [
 ];
 
 try {
-  await waitForServer();
+  await waitForServer(serverState, { baseUrl, startupLabel: "route tests" });
   await assertAuthenticationBoundary();
   sessionCookie = await login();
   await assertOriginBoundary();
@@ -450,41 +449,7 @@ try {
 
   console.log(`route smoke tests passed: ${routeCases.length}`);
 } finally {
-  await stopServer();
-}
-
-function appendLog(chunk) {
-  serverLogs.push(chunk.toString());
-
-  if (serverLogs.length > 60) {
-    serverLogs.shift();
-  }
-}
-
-async function waitForServer() {
-  const deadline = Date.now() + 30000;
-
-  while (Date.now() < deadline) {
-    if (serverExit) {
-      throw new Error(formatFailure("Next server exited before route tests started."));
-    }
-
-    try {
-      const response = await fetch(`${baseUrl}/login`, {
-        redirect: "manual",
-      });
-
-      if (response.status === 200) {
-        return;
-      }
-    } catch {
-      // The server can take a moment to bind its local port.
-    }
-
-    await delay(300);
-  }
-
-  throw new Error(formatFailure(`Next server did not become ready at ${baseUrl}.`));
+  await stopServer(serverState, server);
 }
 
 async function assertRouteCase(routeCase) {
@@ -585,19 +550,6 @@ async function login() {
 
   console.log("ok - valid app password creates a session");
   return setCookie.split(";", 1)[0];
-}
-
-async function stopServer() {
-  if (serverExit) {
-    return;
-  }
-
-  server.kill("SIGTERM");
-  await delay(1000);
-
-  if (!serverExit) {
-    server.kill("SIGKILL");
-  }
 }
 
 async function assertOriginBoundary() {
@@ -735,15 +687,4 @@ async function assertBankNotificationQueueRequiresSession() {
 
 function assertStatus(response, expected, name) {
   if (response.status !== expected) throw new Error(`${name}: expected ${expected}, received ${response.status}`);
-}
-
-function formatFailure(message) {
-  const exitMessage = serverExit
-    ? `\nserver exit: code=${serverExit.code ?? "null"} signal=${serverExit.signal ?? "null"}`
-    : "";
-  const logMessage = serverLogs.length > 0
-    ? `\nserver logs:\n${serverLogs.join("")}`
-    : "";
-
-  return `${message}${exitMessage}${logMessage}`;
 }

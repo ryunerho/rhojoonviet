@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, type LucideIcon } from "lucide-react";
+import { Check, Trash2, type LucideIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 type TransactionSaveCompletePopupProps = {
@@ -13,6 +13,15 @@ type TransactionSaveCompletePopupProps = {
   tone?: "default" | "danger";
   onClose: () => void;
 };
+
+export type SaveCompleteAction = "saved" | "updated" | "deleted";
+
+// 저장·수정·삭제 완료 팝업의 제목·아이콘·색. 설명 문구는 화면마다 달라서 받아서 넣는다.
+export function saveCompletePopupProps<A extends SaveCompleteAction>(action: A, descriptions: Record<A, string>) {
+  const description = descriptions[action];
+  if (action === "deleted") return { title: "삭제 완료", description, icon: Trash2, tone: "danger" as const };
+  return { title: action === "updated" ? "수정 완료" : "저장 완료", description };
+}
 
 export function TransactionSaveCompletePopup({
   title = "저장 완료",

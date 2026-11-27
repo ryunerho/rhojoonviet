@@ -2,11 +2,7 @@
 
 const {
   assert,
-  fs,
-  path,
-  ts,
   vm,
-  rootDir,
   test,
   requireProject,
   createLogoutHarness,
@@ -17,6 +13,7 @@ const {
   monthlyTransaction,
   renderAnalyticsForQuery,
   createLoginNextModule,
+  runTranspiledInContext,
 } = require("./harness.cjs");
 
 test("logout UI success clears shell and ledger caches before navigation and preserves outbox", async () => {
@@ -443,9 +440,7 @@ test("monthly hidden retry restores fresh data without leaving refreshing pendin
 test("exchange provider merges only in-flight reads and recovers after success and rejection", async () => {
   const pending = [];
   const context = vm.createContext({ exports: {}, fetch: () => new Promise((resolve, reject) => pending.push({ resolve, reject })) });
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "lib/fx/api-provider.ts"), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "api-provider.ts",
-  }).outputText, context);
+  runTranspiledInContext("lib/fx/api-provider.ts", context);
   const provider = context.exports.apiExchangeRateProvider;
   const first = provider.getExchangeRates(), shared = provider.getVndKrwRate();
   assert.equal(pending.length, 1);
@@ -477,9 +472,7 @@ test("calculator uses the selected currency for linked inputs and gain/loss", ()
     if (request.includes("app-settings-provider")) return { useAppSettings: () => ({ selectedCurrency: "PHP", ratesToKrw: { PHP: "25.3", USD: "1420.5", KRW: "1" }, rateStatus: "정상", loadingSettings: false }) };
     return requireProject(request.slice(2));
   } });
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/forms/use-exchange-calculator.ts"), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-exchange-calculator.ts",
-  }).outputText, context);
+  runTranspiledInContext("components/forms/use-exchange-calculator.ts", context);
   const render = () => { index = 0; const value = context.exports.useExchangeCalculator(); effects.splice(0).forEach((effect) => effect()); return value; };
   let value = render();
   value.handleCurrentRateChange("7.2");

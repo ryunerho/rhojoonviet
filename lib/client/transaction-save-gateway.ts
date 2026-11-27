@@ -13,7 +13,7 @@ import type { SpendingCategory, TransactionDraft } from "@/types/transactions";
 export const TRANSACTION_SAVE_FAILED_MESSAGE = "저장에 실패했습니다.";
 export const TRANSACTION_EDIT_FAILED_MESSAGE = "수정에 실패했습니다.";
 export const TRANSACTION_DELETE_FAILED_MESSAGE = "삭제에 실패했습니다.";
-export const NOTIFICATION_UNAVAILABLE_FALLBACK_MESSAGE = "이미 처리된 알림입니다.";
+const NOTIFICATION_UNAVAILABLE_FALLBACK_MESSAGE = "이미 처리된 알림입니다.";
 
 export type TransactionWriteResult =
   /** 서버가 2xx로 답했다. 본문을 읽지 못해도 저장된 것으로 본다(다시 저장하면 중복된다). */

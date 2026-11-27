@@ -4,7 +4,6 @@ const {
   assert,
   fs,
   path,
-  ts,
   vm,
   rootDir,
   test,
@@ -14,6 +13,7 @@ const {
   renderAnalyticsForQuery,
   createQuickRegisterHarness,
   quickNotification,
+  runTranspiledInContext,
 } = require("./harness.cjs");
 
 test("Task 68: the electric tab saves with the provider's fresh rate and refreshes today on resume", () => {
@@ -23,7 +23,7 @@ test("Task 68: the electric tab saves with the provider's fresh rate and refresh
   assert.match(view, /const canSave = Boolean\(readingDate && meterValue && hasVndRate && /);
   // 저장 직전 환율로 저장하는지는 controller hook 동작 테스트(Task 92)가 확인한다.
   assert.match(view, /useElectricMutations\(\{\s*electricQuery,\s*ratesForSaving,/);
-  assert.match(view, /const \[todayValue, setTodayValue\] = useState\(today\);/);
+  assert.match(view, /const \[todayValue, setTodayValue\] = useState\(\(\) => getTodayDateValue\(\)\);/);
   assert.match(view, /setReadingDate\(\(current\) => current === todayValue \? nextToday : current\);/, "only an untouched default date moves to the new today");
   assert.match(view, /hiddenFor >= RESUME_RELOAD_AFTER_MS\) \{\s*void reloadReadings\(\);/);
   assert.match(view, /readingDate !== todayValue\)\}/);
@@ -118,26 +118,41 @@ test("Task 72: day totals and analytics averages show both currencies, and delet
   assert.match(calendar, /` \/ \$\{formatFullAmount\(selectedSecondaryTotal, secondaryCurrency\)\}`/);
   assert.match(calendar, /onDeleted: async \(\) => \{[\s\S]*?setSaveCompleteAction\("deleted"\);\s*await query\.reload\(\);/, "popup first, then reload");
   assert.doesNotMatch(calendar, /setEditMessage\("삭제 완료"\)/);
-  assert.match(calendar, /saveCompleteAction === "deleted" \? "삭제 완료"/);
-  assert.match(calendar, /saveCompleteAction === "deleted" \? \{ icon: Trash2, tone: "danger" as const \} : \{\}/);
+  // 제목·아이콘·색은 팝업 파일의 saveCompletePopupProps 한 곳에서 정한다.
+  assert.match(calendar, /\{\.\.\.saveCompletePopupProps\(saveCompleteAction, \{\s*saved: "소비 내역이 기록되었습니다\.",\s*updated: "소비 내역이 수정되었습니다\.",\s*deleted: "소비 내역이 삭제되었습니다\.",\s*\}\)\}/);
+  assert.doesNotMatch(calendar, /saveCompleteAction === "deleted" \?/);
 
   const popup = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-save-complete-popup.tsx"), "utf8");
   assert.match(popup, /icon: Icon = Check,/, "save and update keep the check icon");
   assert.match(popup, /<Icon aria-hidden="true"/);
+  assert.match(popup, /if \(action === "deleted"\) return \{ title: "삭제 완료", description, icon: Trash2, tone: "danger" as const \};/);
+  assert.match(popup, /return \{ title: action === "updated" \? "수정 완료" : "저장 완료", description \};/);
+  // 실제로 실행해 세 경우의 팝업 값을 확인한다.
+  const context = vm.createContext({ exports: {}, require: (request) => {
+    if (request === "lucide-react") return { Check: "Check", Trash2: "Trash2" };
+    if (request === "react") return { useEffect: () => {}, useRef: () => ({ current: null }) };
+    if (request === "react/jsx-runtime") return require(request);
+    throw new Error(`Unexpected popup import: ${request}`);
+  } });
+  runTranspiledInContext("components/transactions/transaction-save-complete-popup.tsx", context, { jsx: true });
+  const descriptions = { saved: "기록", updated: "수정", deleted: "삭제" };
+  assert.deepEqual({ ...context.exports.saveCompletePopupProps("saved", descriptions) }, { title: "저장 완료", description: "기록" });
+  assert.deepEqual({ ...context.exports.saveCompletePopupProps("updated", descriptions) }, { title: "수정 완료", description: "수정" });
+  assert.deepEqual({ ...context.exports.saveCompletePopupProps("deleted", descriptions) }, { title: "삭제 완료", description: "삭제", icon: "Trash2", tone: "danger" });
 });
 
 test("Task 72: analytics and electric deletes also confirm with the delete popup", () => {
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
   assert.match(analytics, /onDeleted: async \(\) => \{[\s\S]*?setCompleteAction\("deleted"\);\s*await query\.reload\(\);/);
   assert.doesNotMatch(analytics, /setEditMessage\("삭제 완료"\)/);
-  assert.match(analytics, /\{completeAction === "deleted" && \(\s*<TransactionSaveCompletePopup\s*title="삭제 완료"[\s\S]*?icon=\{Trash2\}\s*tone="danger"\s*onClose=\{\(\) => setCompleteAction\(null\)\}/);
+  // 수정·삭제 완료 팝업은 같은 helper로 제목·휴지통 아이콘·붉은 색을 정하고, 종류가 바뀌면 새로 연다(key).
+  assert.match(analytics, /\{completeAction && \(\s*<TransactionSaveCompletePopup[\s\S]*?key=\{completeAction\}\s*\{\.\.\.saveCompletePopupProps\(completeAction, \{\s*updated: "소비 내역이 수정되었습니다\.",\s*deleted: "소비 내역이 삭제되었습니다\.",\s*\}\)\}\s*onClose=\{\(\) => setCompleteAction\(null\)\}/);
 
   const electric = ["components/electric/electric-view.tsx", "components/electric/electric-rate-form.tsx", "components/electric/electric-reading-form.tsx", "components/electric/electric-month-summary.tsx", "components/electric/electric-reading-history.tsx", "components/electric/electric-meter-format.ts"].map((file) => fs.readFileSync(path.join(rootDir, file), "utf8")).join("\n");
   // 삭제 성공 → "deleted" 완료 팝업(위쪽 문구 아님)은 controller hook 동작 테스트(Task 92)가 확인한다.
   assert.doesNotMatch(electric, /message: "삭제 완료"/);
-  assert.match(electric, /saveCompleteAction === "deleted" \? "삭제 완료"/);
-  assert.match(electric, /"계량기 기록이 삭제되었습니다\."/);
-  assert.match(electric, /saveCompleteAction === "deleted" \? \{ icon: Trash2, tone: "danger" as const \} : \{\}/);
+  assert.match(electric, /\{\.\.\.saveCompletePopupProps\(saveCompleteAction, \{\s*saved: "계량기 수치가 기록되었습니다\.",\s*updated: "계량기 수치가 수정되었습니다\.",\s*deleted: "계량기 기록이 삭제되었습니다\.",\s*\}\)\}/);
+  assert.doesNotMatch(electric, /saveCompleteAction === "deleted" \?/);
 });
 
 test("Task 73: red delete icon, no delete warning copy, month and category totals in two currencies, full daily averages", () => {
@@ -148,7 +163,17 @@ test("Task 73: red delete icon, no delete warning copy, month and category total
   const dialog = fs.readFileSync(path.join(rootDir, "components/ui/confirm-dialog.tsx"), "utf8");
   assert.match(dialog, /description\?: string;/);
   assert.match(dialog, /\{description && <p id=\{descriptionId\}/);
-  assert.match(dialog, /aria-describedby=\{description \? descriptionId : detailsId\}/);
+  // 오버레이·카드 겉모양은 ModalCard가 그리고, 설명이 없으면 대상 목록을 설명으로 읽는다.
+  assert.match(dialog, /<ModalCard\s+dialogRef=\{dialogRef\}\s+role="alertdialog"\s+labelledBy=\{titleId\}\s+describedBy=\{description \? descriptionId : detailsId\}\s+ringClassName="ring-1 ring-red-100"/);
+  const modalCard = fs.readFileSync(path.join(rootDir, "components/ui/modal-card.tsx"), "utf8");
+  assert.match(modalCard, /<div data-app-overlay className="absolute inset-0 z-50 grid place-items-center bg-slate-950\/35 px-6">/);
+  assert.match(modalCard, /role=\{role\}\s+aria-modal="true"\s+aria-labelledby=\{labelledBy\}\s+aria-describedby=\{describedBy\}/);
+  assert.match(modalCard, /className=\{`max-h-\[90%\] w-full overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl\$\{ringClassName \? ` \$\{ringClassName\}` : ""\}`\}/);
+  for (const file of ["components/ui/confirm-dialog.tsx", "components/ui/notice-dialog.tsx", "components/electric/electric-replacement-dialog.tsx", "components/forms/account-balance-card.tsx"]) {
+    const source = fs.readFileSync(path.join(rootDir, file), "utf8");
+    assert.match(source, /<ModalCard\b/, file);
+    assert.doesNotMatch(source, /data-app-overlay/, file);
+  }
   const editSheet = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-edit-sheet.tsx"), "utf8");
   const electric = ["components/electric/electric-view.tsx", "components/electric/electric-rate-form.tsx", "components/electric/electric-reading-form.tsx", "components/electric/electric-month-summary.tsx", "components/electric/electric-reading-history.tsx", "components/electric/electric-meter-format.ts"].map((file) => fs.readFileSync(path.join(rootDir, file), "utf8")).join("\n");
   assert.doesNotMatch(editSheet, /삭제하면 되돌릴 수 없습니다/);
@@ -209,7 +234,11 @@ test("Task 75: analytics edits confirm with the update popup, daily average keep
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
   assert.match(analytics, /onSaved: async \(\{ next \}\) => \{\s*\/\/[^\n]*\n\s*setCompleteAction\("updated"\);/, "popup first, then reload or month move");
   assert.doesNotMatch(analytics, /setEditMessage\("수정 완료"\)/);
-  assert.match(analytics, /\{completeAction === "updated" && \(\s*<TransactionSaveCompletePopup\s*title="수정 완료"\s*description="소비 내역이 수정되었습니다\."\s*onClose=\{\(\) => setCompleteAction\(null\)\}/, "same copy and check icon as the calendar");
+  // 달력과 같은 helper·같은 문구를 쓴다. "updated"는 helper가 아이콘을 주지 않아 체크 아이콘이 된다(위 Task 72 실행 확인).
+  const calendarView = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-view.tsx"), "utf8");
+  for (const source of [analytics, calendarView]) {
+    assert.match(source, /\{\.\.\.saveCompletePopupProps\((completeAction|saveCompleteAction), \{[^}]*updated: "소비 내역이 수정되었습니다\.",/, "same copy and check icon as the calendar");
+  }
   assert.doesNotMatch(analytics, /showDeletedPopup|sumComparisonTotal|getAnalyticsComparisonPeriod|period\./);
 
   const comparison = fs.readFileSync(path.join(rootDir, "lib/analytics/comparison.ts"), "utf8");
@@ -326,9 +355,7 @@ test("Task 79: the calculator clear button empties linked amounts and unlocks ev
     if (request.includes("app-settings-provider")) return { useAppSettings: () => ({ selectedCurrency: "PHP", ratesToKrw: { PHP: "25.3", USD: "1420.5", KRW: "1" }, rateStatus: "정상", loadingSettings: false }) };
     return requireProject(request.slice(2));
   } });
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/forms/use-exchange-calculator.ts"), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-exchange-calculator.ts",
-  }).outputText, context);
+  runTranspiledInContext("components/forms/use-exchange-calculator.ts", context);
   const render = () => { index = 0; const value = context.exports.useExchangeCalculator(); effects.splice(0).forEach((effect) => effect()); return value; };
   let value = render();
   value.handleUsdChange("10");
@@ -423,9 +450,7 @@ test("Task 80: the electric tab browses other months and hints the latest meter 
       return requireProject(request.slice(2));
     },
   });
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/electric/use-electric-readings.ts"), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-electric-readings.ts",
-  }).outputText, context);
+  runTranspiledInContext("components/electric/use-electric-readings.ts", context);
   const render = () => {
     index = 0;
     const value = context.exports.useElectricReadings();

@@ -4,7 +4,6 @@ const {
   assert,
   fs,
   path,
-  ts,
   vm,
   rootDir,
   test,
@@ -24,6 +23,7 @@ const {
   patchTransaction,
   createQuickRegisterHarness,
   quickNotification,
+  runTranspiledInContext,
 } = require("./harness.cjs");
 
 test("proxy checks mutation origins before public paths and development auth bypass", async () => {
@@ -402,9 +402,7 @@ function createTransactionEditHarness({ fetchResponse }) {
       return requireProject(request.slice(2));
     },
   });
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/transactions/use-transaction-edit.ts"), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-transaction-edit.ts",
-  }).outputText, context);
+  runTranspiledInContext("components/transactions/use-transaction-edit.ts", context);
   const messages = [];
   const options = { onMessage: (message) => messages.push(message), onSaved: () => messages.push("saved"), onDeleted: () => messages.push("deleted") };
   return {
@@ -503,9 +501,7 @@ function createSpendingFormHarness({ fetchResponse, online = true, outboxSupport
       return requireProject(request.slice(2));
     },
   });
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/forms/use-spending-form.ts"), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-spending-form.ts",
-  }).outputText, context);
+  runTranspiledInContext("components/forms/use-spending-form.ts", context);
   const options = {
     initialSpentDate: "2026-11-06",
     ...(bankNotificationId ? { bankNotificationId, fixedInputCurrency: "VND" } : {}),

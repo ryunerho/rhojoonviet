@@ -6,7 +6,7 @@ import { MEMO_MAX_LENGTH } from "@/types/transactions";
 // ruleText는 Customize(메모 바꾸기) 규칙을 찾을 문구다. 카드는 가맹점, 계좌 출금은 금액 뒤 문구 (Task 77).
 // 카드 승인은 옛 "날짜/시각/금액/가맹점," 형식과 새 "금액 … 가게 …" 형식을 모두 받는다 (Task 105).
 
-export const BANK_NOTIFICATION_TIME_ZONE = "Asia/Ho_Chi_Minh";
+const BANK_NOTIFICATION_TIME_ZONE = "Asia/Ho_Chi_Minh";
 
 export type BankNotificationKind = "card_approval" | "account_withdrawal";
 export type BankNotificationIgnoredKind = "card_cancellation" | "account_deposit";

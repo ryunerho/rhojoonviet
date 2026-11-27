@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { apiErrorMessage, requestApi } from "@/lib/client/api-request";
+import { okPayloadOrThrow, requestApi } from "@/lib/client/api-request";
 import {
   getCachedResponse,
   isCachedResponseFresh,
@@ -13,10 +13,10 @@ import type { ElectricReadingsResponse } from "@/types/electric";
 const LOAD_ERROR_MESSAGE = "전기 데이터를 불러오지 못했습니다.";
 
 // 달을 정하지 않으면 서버가 최근 기록이 있는 달을 돌려준다. 계량기 칸의 최근 수치도 이 응답에서 읽는다.
-export const ELECTRIC_LATEST_KEY = "/api/electric-readings";
+const ELECTRIC_LATEST_KEY = "/api/electric-readings";
 const CACHE_MAX_AGE_MS = 30_000;
 
-export function getElectricMonthKey(month: string) {
+function getElectricMonthKey(month: string) {
   return `${ELECTRIC_LATEST_KEY}?month=${month}`;
 }
 
@@ -59,10 +59,7 @@ function useElectricQuery(key: string | null) {
       // 응답이 없거나 본문을 못 읽어도 브라우저 영어 오류 대신 화면 문구를 쓴다(Task 96).
       const result = await requestApi(key, { cache: "no-store", signal });
 
-      if (result.kind === "noResponse") throw new Error(LOAD_ERROR_MESSAGE);
-      if (!result.ok) throw new Error(apiErrorMessage(result.payload, LOAD_ERROR_MESSAGE));
-
-      const payload = result.payload as Partial<ElectricReadingsResponse>;
+      const payload = okPayloadOrThrow(result, LOAD_ERROR_MESSAGE) as Partial<ElectricReadingsResponse>;
       // 2xx라도 기록 목록이 없으면 읽지 못한 것으로 본다.
       if (!Array.isArray(payload.readings)) throw new Error(LOAD_ERROR_MESSAGE);
 

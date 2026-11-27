@@ -1,4 +1,12 @@
-import { badRequest, internalServerError, jsonCreated, jsonError, jsonOk, serviceUnavailable } from "@/lib/api/errors";
+import {
+  badRequest,
+  internalServerError,
+  invalidRequestFormat,
+  jsonCreated,
+  jsonError,
+  jsonNoStore,
+  serviceUnavailable,
+} from "@/lib/api/errors";
 import {
   MEMO_RULES_MAX_COUNT,
   mapBankMemoRuleRow,
@@ -16,7 +24,7 @@ export async function GET() {
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return jsonOk<BankMemoRulesResponse>({ rules: [], supabaseConfigured: false }, { headers: { "Cache-Control": "no-store" } });
+    return jsonNoStore<BankMemoRulesResponse>({ rules: [], supabaseConfigured: false });
   }
 
   const { data, error } = await supabase
@@ -31,17 +39,17 @@ export async function GET() {
     return internalServerError("메모 바꾸기 규칙을 불러오지 못했습니다.", error);
   }
 
-  return jsonOk<BankMemoRulesResponse>(
-    { rules: ((data ?? []) as BankMemoRuleRow[]).map(mapBankMemoRuleRow), supabaseConfigured: true },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return jsonNoStore<BankMemoRulesResponse>({
+    rules: ((data ?? []) as BankMemoRuleRow[]).map(mapBankMemoRuleRow),
+    supabaseConfigured: true,
+  });
 }
 
 export async function POST(request: Request) {
   const body = await readJsonObject<{ keyword: unknown; memo: unknown; category?: unknown }>(request);
 
   if (!body) {
-    return badRequest("요청 형식을 확인해 주세요.");
+    return invalidRequestFormat();
   }
 
   const input = validateMemoRuleInput(body.keyword, body.memo, body.category);
@@ -52,9 +60,7 @@ export async function POST(request: Request) {
 
   const supabase = getSupabaseAdminClient();
 
-  if (!supabase) {
-    return serviceUnavailable();
-  }
+  if (!supabase) return serviceUnavailable();
 
   const { count, error: countError } = await supabase
     .from("bank_memo_rules")

@@ -12,6 +12,7 @@ import {
   EXCEL_PREVIEW_FAILED_MESSAGE,
   previewTransactionsExcel,
 } from "@/lib/client/db-excel-gateway";
+import { getCurrentMonthValue, getTodayDateValue } from "@/lib/calendar/date";
 import { invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import type { DbExcelPreviewResponse, DbExcelScope } from "@/types/db-excel";
@@ -28,23 +29,6 @@ const MAX_UPLOAD_FILE_SIZE_BYTES = 2 * 1024 * 1024;
 const FILE_TOO_LARGE_MESSAGE = "Excel 파일 크기는 최대 2MB까지 업로드할 수 있습니다.";
 const FILE_REQUIRED_MESSAGE = "업로드할 Excel 파일을 선택해 주세요.";
 
-export const today = () => {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-};
-
-export const firstDayOfMonth = () => {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-
-  return `${year}-${month}-01`;
-};
-
 type UseTransactionsExcelOptions = {
   selectedCurrency: CurrencyCode;
   /** 반영이 끝났다(건수를 못 읽은 경우 포함). 화면이 검색 결과를 다시 읽는다. */
@@ -54,8 +38,8 @@ type UseTransactionsExcelOptions = {
 export function useTransactionsExcel({ selectedCurrency, onCommitted }: UseTransactionsExcelOptions) {
   const [currencyForView, setCurrencyForView] = useState(selectedCurrency);
   const [scope, setScope] = useState<DbExcelScope>("all");
-  const [from, setFrom] = useState(firstDayOfMonth);
-  const [to, setTo] = useState(today);
+  const [from, setFrom] = useState(() => `${getCurrentMonthValue()}-01`);
+  const [to, setTo] = useState(() => getTodayDateValue());
   // 화면을 연 시점의 기본 기간. 자정을 넘겨도 "기간을 바꿨다"로 보지 않도록 현재 날짜가 아니라 이 값과 비교한다.
   const [initialRange] = useState(() => ({ from, to }));
   const rangeChanged = from !== initialRange.from || to !== initialRange.to;

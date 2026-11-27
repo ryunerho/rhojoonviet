@@ -104,15 +104,7 @@ export function getMonthRange(month: string) {
   };
 }
 
-export function isMonthValue(value: string) {
-  if (!/^\d{4}-\d{2}$/.test(value)) {
-    return false;
-  }
-
-  const [year, month] = value.split("-").map(Number);
-
-  return year >= 1900 && month >= 1 && month <= 12;
-}
+export { isMonthValue } from "@/lib/calendar/date";
 
 export function normalizeMeterValue(value: string) {
   const trimmed = value.trim().replace(/,/g, "");
@@ -130,7 +122,7 @@ export function normalizeMeterValue(value: string) {
   return formatUsage(centi);
 }
 
-export function parseMeterToCenti(value: string) {
+function parseMeterToCenti(value: string) {
   const [integerPart, fractionPart = ""] = value.trim().replace(/,/g, "").split(".");
   const normalizedInteger = integerPart.replace(/[^\d]/g, "") || "0";
   const normalizedFraction = fractionPart.replace(/[^\d]/g, "").slice(0, 2).padEnd(2, "0");

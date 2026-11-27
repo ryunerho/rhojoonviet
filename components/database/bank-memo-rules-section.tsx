@@ -1,22 +1,22 @@
 "use client";
 
-import { AlertCircle, ChevronRight, ListChecks, LoaderCircle, Pencil, Plus, Trash2, X } from "lucide-react";
+import { AlertCircle, ChevronRight, ListChecks, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { ActionButton } from "@/components/ui/action-button";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { CategoryChips } from "@/components/ui/category-chips";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StatusMessage, type StatusMessageTone } from "@/components/ui/status-message";
 import { keepFocusedFieldVisible, useKeepFocusedFieldVisible } from "@/components/ui/use-keep-focused-field-visible";
-import { useKeyboardViewport } from "@/components/ui/use-keyboard-viewport";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
 import {
   MEMO_RULE_KEYWORD_MAX_LENGTH,
   type BankMemoRule,
   type BankMemoRulesResponse,
 } from "@/lib/bank-notification/memo-rules";
-import { apiErrorMessage, jsonRequest, requestApi, type ApiPayload } from "@/lib/client/api-request";
+import { apiErrorMessage, jsonRequest, okPayloadOrThrow, requestApi, type ApiPayload } from "@/lib/client/api-request";
 import { MEMO_MAX_LENGTH, type SpendingCategory } from "@/types/transactions";
 
 // 설정 탭 "알림 메모 바꾸기" (Task 54). 목록은 캐시하지 않고 화면을 열 때마다 읽는다.
@@ -42,12 +42,19 @@ function readSavedRule(payload: ApiPayload): BankMemoRule | null {
     : null;
 }
 
-/** 저장은 됐는데 응답 본문을 못 읽었을 때 서버 목록을 다시 읽는다. 못 읽으면 null. */
-async function reloadRules(): Promise<BankMemoRule[] | null> {
-  const result = await requestApi("/api/bank-memo-rules", { cache: "no-store" });
-  const payload = result.kind === "response" && result.ok ? result.payload as Partial<BankMemoRulesResponse> : null;
+const LOAD_ERROR_MESSAGE = "메모 바꾸기 규칙을 불러오지 못했습니다.";
 
-  return Array.isArray(payload?.rules) ? payload.rules : null;
+/** 서버 규칙 목록을 읽는다. 응답이 없거나 실패·목록 없음이면 화면에 보일 문구로 예외를 던진다. */
+async function fetchRules(): Promise<BankMemoRule[]> {
+  const result = await requestApi("/api/bank-memo-rules", { cache: "no-store" });
+  const payload = okPayloadOrThrow(result, LOAD_ERROR_MESSAGE) as Partial<BankMemoRulesResponse>;
+  if (!Array.isArray(payload.rules)) throw new Error(LOAD_ERROR_MESSAGE);
+  return payload.rules;
+}
+
+/** 저장은 됐는데 응답 본문을 못 읽었을 때 서버 목록을 다시 읽는다. 못 읽으면 null. */
+function reloadRules(): Promise<BankMemoRule[] | null> {
+  return fetchRules().catch(() => null);
 }
 
 export function BankMemoRulesSection() {
@@ -60,16 +67,13 @@ export function BankMemoRulesSection() {
     let active = true;
 
     // 응답이 없거나 본문을 못 읽어도 브라우저 영어 오류 대신 화면 문구를 쓴다(Task 96).
-    void requestApi("/api/bank-memo-rules", { cache: "no-store" }).then((result) => {
+    void fetchRules().then((loaded) => {
       if (!active) return;
-      const fallback = "메모 바꾸기 규칙을 불러오지 못했습니다.";
-      const payload = result.kind === "response" ? result.payload as Partial<BankMemoRulesResponse> : null;
-
-      if (result.kind === "response" && result.ok && Array.isArray(payload?.rules)) {
-        setRules(payload.rules);
-      } else {
-        setLoadError(result.kind === "response" && !result.ok ? apiErrorMessage(result.payload, fallback) : fallback);
-      }
+      setRules(loaded);
+      setLoading(false);
+    }, (error: Error) => {
+      if (!active) return;
+      setLoadError(error.message);
       setLoading(false);
     });
 
@@ -167,7 +171,6 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
 
   const { dialogRef, initialFocusRef } = useModalDialogFocus({ closeDisabled: busy, onClose: requestClose });
   useKeepFocusedFieldVisible(scrollBodyRef);
-  const { keyboardOpen, overlayStyle } = useKeyboardViewport();
 
   async function handleAdd(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -305,34 +308,63 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
   }
 
   return (
-    <div data-app-overlay style={overlayStyle} className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${fieldId}-title`}
-        data-pull-refresh-draft={Boolean(addDirty || editDirty || confirmingDelete || confirmingDiscard)}
-        data-pull-refresh-busy={busy}
-        className={[
-          "flex min-h-0 w-full flex-col overflow-hidden rounded-t-2xl bg-white p-4 shadow-2xl",
-          // 키보드가 열려 있으면 화면 아래 안전 영역이 키보드 뒤라 여백이 필요 없다.
-          keyboardOpen ? "max-h-[calc(100%-1rem)] pb-3" : "max-h-[calc(100%-2rem)] pb-[calc(1rem+env(safe-area-inset-bottom))]",
-        ].join(" ")}
-      >
-        <div className="mb-4 flex shrink-0 items-center justify-between">
-          <h2 id={`${fieldId}-title`} className="text-xl font-semibold text-slate-950">Customize</h2>
-          <button
-            ref={initialFocusRef}
-            type="button"
-            aria-label="닫기"
-            disabled={busy}
-            onClick={requestClose}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-600 disabled:opacity-50"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
+    <BottomSheet
+      dialogRef={dialogRef}
+      closeButtonRef={initialFocusRef}
+      titleId={`${fieldId}-title`}
+      title="Customize"
+      draft={Boolean(addDirty || editDirty || confirmingDelete || confirmingDiscard)}
+      busy={busy}
+      closeDisabled={busy}
+      onClose={requestClose}
+      overlay={(
+        <>
+          {confirmingDelete && (
+            <ConfirmDialog
+              title="이 규칙을 삭제할까요?"
+              description="삭제해도 이미 들어온 알림과 저장된 거래는 바뀌지 않습니다."
+              details={[
+                ["포함 문구", confirmingDelete.keyword],
+                ["바꿀 메모", confirmingDelete.memo],
+                ...(confirmingDelete.category ? [["카테고리", confirmingDelete.category] as [string, string]] : []),
+              ]}
+              confirmLabel="삭제"
+              onCancel={() => setConfirmingDelete(null)}
+              onConfirm={() => {
+                const rule = confirmingDelete;
+                setConfirmingDelete(null);
+                void handleDelete(rule);
+              }}
+            />
+          )}
 
+          {showSavedPopup && (
+            <TransactionSaveCompletePopup
+              title="저장 완료"
+              description={null}
+              onClose={() => setShowSavedPopup(false)}
+            />
+          )}
+
+          {confirmingDiscard && (
+            <ConfirmDialog
+              title="입력한 내용을 버릴까요?"
+              description="저장하지 않은 입력은 사라집니다. 이미 저장한 규칙은 그대로입니다."
+              details={[
+                ...(addDirty ? [["추가 중인 규칙", `${keyword.trim() || "—"} → ${memo.trim() || "—"}`] as [string, string]] : []),
+                ...(editDirty && edit ? [["수정 중인 규칙", editingRule?.keyword ?? edit.keyword] as [string, string]] : []),
+              ]}
+              confirmLabel="버리기"
+              onCancel={() => setConfirmingDiscard(false)}
+              onConfirm={() => {
+                setConfirmingDiscard(false);
+                onClose();
+              }}
+            />
+          )}
+        </>
+      )}
+    >
         <div
           ref={scrollBodyRef}
           onFocusCapture={(event) => keepFocusedFieldVisible(event.currentTarget, event.target)}
@@ -464,51 +496,6 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
             </ul>
           )}
         </div>
-      </div>
-
-      {confirmingDelete && (
-        <ConfirmDialog
-          title="이 규칙을 삭제할까요?"
-          description="삭제해도 이미 들어온 알림과 저장된 거래는 바뀌지 않습니다."
-          details={[
-            ["포함 문구", confirmingDelete.keyword],
-            ["바꿀 메모", confirmingDelete.memo],
-            ...(confirmingDelete.category ? [["카테고리", confirmingDelete.category] as [string, string]] : []),
-          ]}
-          confirmLabel="삭제"
-          onCancel={() => setConfirmingDelete(null)}
-          onConfirm={() => {
-            const rule = confirmingDelete;
-            setConfirmingDelete(null);
-            void handleDelete(rule);
-          }}
-        />
-      )}
-
-      {showSavedPopup && (
-        <TransactionSaveCompletePopup
-          title="저장 완료"
-          description={null}
-          onClose={() => setShowSavedPopup(false)}
-        />
-      )}
-
-      {confirmingDiscard && (
-        <ConfirmDialog
-          title="입력한 내용을 버릴까요?"
-          description="저장하지 않은 입력은 사라집니다. 이미 저장한 규칙은 그대로입니다."
-          details={[
-            ...(addDirty ? [["추가 중인 규칙", `${keyword.trim() || "—"} → ${memo.trim() || "—"}`] as [string, string]] : []),
-            ...(editDirty && edit ? [["수정 중인 규칙", editingRule?.keyword ?? edit.keyword] as [string, string]] : []),
-          ]}
-          confirmLabel="버리기"
-          onCancel={() => setConfirmingDiscard(false)}
-          onConfirm={() => {
-            setConfirmingDiscard(false);
-            onClose();
-          }}
-        />
-      )}
-    </div>
+    </BottomSheet>
   );
 }

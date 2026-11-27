@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { TRANSACTIONS_SYNCED_EVENT } from "@/components/pwa/pwa-provider";
-import { apiErrorMessage, requestApi } from "@/lib/client/api-request";
+import { okPayloadOrThrow, requestApi } from "@/lib/client/api-request";
 import { readPersistedEntry, writePersistedEntry } from "@/lib/client/persistent-cache";
 import {
   getCachedResponse,
@@ -101,11 +101,7 @@ export function useMonthlyTransactions({ errorMessage, url, requestTimeoutMs, re
         if (controller.signal.aborted || result.kind === "noResponse") throw new Error(errorMessage);
         failureKind = result.status === 401 ? "unauthorized" : result.status === 503 ? "unavailable" : "request";
 
-        if (!result.ok) {
-          throw new Error(apiErrorMessage(result.payload, errorMessage));
-        }
-
-        const payload = result.payload as Partial<MonthlyTransactionsResponse>;
+        const payload = okPayloadOrThrow(result, errorMessage) as Partial<MonthlyTransactionsResponse>;
         if (!Array.isArray(payload.transactions)) throw new Error(errorMessage);
         const data = payload as MonthlyTransactionsResponse;
 

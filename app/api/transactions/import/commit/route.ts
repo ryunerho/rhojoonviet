@@ -1,8 +1,8 @@
 import { badRequest, internalServerError, jsonOk, serviceUnavailable } from "@/lib/api/errors";
+import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { parseTransactionImportRequest } from "@/lib/db-excel/import-request";
 import { hashImportFile, validateImportPreviewToken } from "@/lib/db-excel/preview-token";
 import { parseTransactionsWorkbook } from "@/lib/db-excel/transactions";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type { DbExcelCommitResponse } from "@/types/db-excel";
 
 type ReplaceTransactionsResult = {
@@ -57,9 +57,7 @@ export async function POST(request: Request) {
 
   const supabase = getSupabaseAdminClient();
 
-  if (!supabase) {
-    return serviceUnavailable();
-  }
+  if (!supabase) return serviceUnavailable();
 
   const { data, error } = await supabase.rpc("replace_transactions", {
     p_scope: parsed.scope,

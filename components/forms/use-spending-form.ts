@@ -12,6 +12,7 @@ import {
   formatCurrencyInput,
   formatIntegerAmount,
 } from "@/lib/fx/money";
+import { getTodayDateValue } from "@/lib/calendar/date";
 import { buildTransactionRecordAmounts } from "@/lib/transactions/transaction-record";
 import type { SpendingCategory, TransactionDraft } from "@/types/transactions";
 
@@ -37,11 +38,6 @@ type UseSpendingFormOptions = {
   showSavedPopupOnSuccess?: boolean;
 };
 
-const today = () => {
-  const date = new Date();
-  return `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, "0")}-${`${date.getDate()}`.padStart(2, "0")}`;
-};
-
 function convertToKrwOrEmpty(amount: string, currency: string, currencyToKrw: string) {
   try {
     return convertCurrencyToKrw(amount, currency, currencyToKrw);
@@ -51,7 +47,7 @@ function convertToKrwOrEmpty(amount: string, currency: string, currencyToKrw: st
 }
 
 export function useSpendingForm({
-  initialSpentDate = today(),
+  initialSpentDate = getTodayDateValue(),
   initialAmount = "",
   initialMemo = "",
   initialCategory = "식비",

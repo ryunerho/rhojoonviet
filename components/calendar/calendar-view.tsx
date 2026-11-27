@@ -1,6 +1,5 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { CalendarBankNotificationList } from "@/components/calendar/calendar-bank-notification-list";
@@ -11,14 +10,15 @@ import { CalendarQuickAddSheet } from "@/components/calendar/calendar-quick-add-
 import { useBankNotificationQuickRegister } from "@/components/calendar/use-bank-notification-quick-register";
 import { useBankNotifications } from "@/components/calendar/use-bank-notifications";
 import { useCalendarDayGestures } from "@/components/calendar/use-calendar-day-gestures";
-import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
+import { saveCompletePopupProps, TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { useMonthlyTransactions } from "@/components/transactions/use-monthly-transactions";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
+import { MonthNav } from "@/components/ui/month-nav";
 import { StatusMessage } from "@/components/ui/status-message";
-import { addMonths, buildCalendarDays, getCurrentMonthValue, getMonthLabel, getTodayDateValue, isMonthValue } from "@/lib/calendar/date";
+import { buildCalendarDays, getCurrentMonthValue, getMonthLabel, getTodayDateValue } from "@/lib/calendar/date";
 import {
   buildDailyColorAverageBasis,
   buildDailyTotals,
@@ -207,44 +207,7 @@ export function CalendarView() {
   return (
     <div className="space-y-4" data-pull-refresh-draft={Boolean(quickAddDate || bankNotificationDraft || transactionEdit.editingTransaction)} data-pull-refresh-busy={transactionEdit.saving || transactionEdit.deleting || quickRegister.registeringId !== null}>
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
-        <div className="mb-4 flex items-center justify-between">
-          <button
-            type="button"
-            aria-label="이전 월"
-            onClick={() => {
-              setSelectedDate(null);
-              setMonth((current) => addMonths(current, -1));
-            }}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15"
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <label className="min-w-0 flex-1 px-3 text-center">
-            <span className="sr-only">달력 조회 월</span>
-            <input
-              type="month"
-              value={month}
-              onChange={(event) => {
-                // 날짜 선택 창의 "지우기" 등으로 칸이 비면 값이 ""가 된다. 그때는 보던 달을 그대로 둔다.
-                if (!isMonthValue(event.target.value)) return;
-                setSelectedDate(null);
-                setMonth(event.target.value);
-              }}
-              className="h-11 w-full max-w-40 min-w-0 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-[11px] font-semibold leading-none text-white outline-none"
-            />
-          </label>
-          <button
-            type="button"
-            aria-label="다음 월"
-            onClick={() => {
-              setSelectedDate(null);
-              setMonth((current) => addMonths(current, 1));
-            }}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15"
-          >
-            <ChevronRight className="h-5 w-5" />
-          </button>
-        </div>
+        <MonthNav month={month} setMonth={setMonth} label="달력 조회 월" onBeforeChange={() => setSelectedDate(null)} />
 
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -337,13 +300,11 @@ export function CalendarView() {
 
       {saveCompleteAction && (
         <TransactionSaveCompletePopup
-          title={saveCompleteAction === "deleted" ? "삭제 완료" : saveCompleteAction === "updated" ? "수정 완료" : "저장 완료"}
-          description={saveCompleteAction === "deleted"
-            ? "소비 내역이 삭제되었습니다."
-            : saveCompleteAction === "updated"
-              ? "소비 내역이 수정되었습니다."
-              : "소비 내역이 기록되었습니다."}
-          {...(saveCompleteAction === "deleted" ? { icon: Trash2, tone: "danger" as const } : {})}
+          {...saveCompletePopupProps(saveCompleteAction, {
+            saved: "소비 내역이 기록되었습니다.",
+            updated: "소비 내역이 수정되었습니다.",
+            deleted: "소비 내역이 삭제되었습니다.",
+          })}
           onClose={() => setSaveCompleteAction(null)}
         />
       )}

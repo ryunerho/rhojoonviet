@@ -38,7 +38,7 @@ export function validateOfflineTransactionDraft(body: Partial<OfflineTransaction
   return null;
 }
 
-export function isClientTransactionId(value: string) {
+function isClientTransactionId(value: string) {
   return isUuid(value);
 }
 

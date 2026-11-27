@@ -1,17 +1,16 @@
 "use client";
 
-import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
 
 import { useSpendingForm } from "@/components/forms/use-spending-form";
 import { ActionButton } from "@/components/ui/action-button";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { CategoryChips } from "@/components/ui/category-chips";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { MemoField } from "@/components/ui/memo-field";
 import { StatusMessage } from "@/components/ui/status-message";
 import { useDateFieldSkip } from "@/components/ui/use-date-field-skip";
 import { keepFocusedFieldVisible, useKeepFocusedFieldVisible } from "@/components/ui/use-keep-focused-field-visible";
-import { useKeyboardViewport } from "@/components/ui/use-keyboard-viewport";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
 import { BANK_NOTIFICATION_KIND_LABELS, type PendingBankNotification } from "@/lib/bank-notification/pending";
 import { formatDateLabel } from "@/lib/calendar/date";
@@ -97,7 +96,6 @@ export function CalendarQuickAddSheet({
   // iPhone 키보드의 ∨·∧로 이동할 때 날짜 칸은 건너뛴다(금액 ↔ 메모). 날짜 칸을 직접 누르면 그대로 열린다.
   const dateFieldSkip = useDateFieldSkip(initialFocusRef, memoRef);
   useKeepFocusedFieldVisible(scrollBodyRef);
-  const { keyboardOpen, overlayStyle } = useKeyboardViewport();
 
   useEffect(() => {
     const timer = window.setTimeout(() => setInteractionReady(true), 180);
@@ -126,41 +124,36 @@ export function CalendarQuickAddSheet({
   }
 
   return (
-    <div data-app-overlay style={overlayStyle} className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        data-pull-refresh-busy={saving}
-        aria-modal="true"
-        aria-labelledby="calendar-quick-add-title"
-        className={[
-          "flex min-h-0 w-full flex-col overflow-hidden rounded-t-2xl bg-white p-4 shadow-2xl",
-          // 키보드가 열려 있으면 화면 아래 안전 영역이 키보드 뒤라 여백이 필요 없다.
-          keyboardOpen ? "max-h-[calc(100%-1rem)] pb-3" : "max-h-[calc(100%-2rem)] pb-[calc(1rem+env(safe-area-inset-bottom))]",
-        ].join(" ")}
-        // 시트를 연 손가락의 뒤늦은 클릭이 시트 안에 닿지 않게 처음 잠깐은 클릭을 무시한다.
-        // pointer-events:none은 쓰지 않는다. 그 사이에 금액 칸 포커스가 들어가면 iPhone 키보드의 ∨(다음 칸) 버튼이 꺼진다.
-        onMouseDownCapture={blockEarlyInteraction}
-        onClickCapture={blockEarlyInteraction}
-      >
-        <div className="mb-4 flex shrink-0 items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-[var(--accent-strong)]">{bankNotification ? "알림 등록" : "소비 입력"}</p>
-            <h2 id="calendar-quick-add-title" className="text-xl font-semibold text-slate-950">
-              {formatDateLabel(initialDate)}
-            </h2>
-          </div>
-          <button
-            type="button"
-            aria-label="닫기"
-            disabled={saving}
-            onClick={onClose}
-            className="grid h-11 w-11 place-items-center rounded-md bg-slate-100 text-slate-600 disabled:opacity-50"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
+    <BottomSheet
+      dialogRef={dialogRef}
+      titleId="calendar-quick-add-title"
+      eyebrow={bankNotification ? "알림 등록" : "소비 입력"}
+      title={formatDateLabel(initialDate)}
+      busy={saving}
+      closeDisabled={saving}
+      onClose={onClose}
+      // 시트를 연 손가락의 뒤늦은 클릭이 시트 안에 닿지 않게 처음 잠깐은 클릭을 무시한다.
+      // pointer-events:none은 쓰지 않는다. 그 사이에 금액 칸 포커스가 들어가면 iPhone 키보드의 ∨(다음 칸) 버튼이 꺼진다.
+      onMouseDownCapture={blockEarlyInteraction}
+      onClickCapture={blockEarlyInteraction}
+      overlay={bankNotification && confirmingDismiss && (
+        <ConfirmDialog
+          title="이 알림을 무시할까요?"
+          description="소비 내역으로 등록하지 않고 분류 대기에서 지웁니다. 되돌릴 수 없습니다."
+          details={[
+            ["날짜", formatDateLabel(bankNotification.spentDate)],
+            ["금액", bankNotification.amountVnd ? formatCurrencyAmount(bankNotification.amountVnd, "VND") : "알 수 없음"],
+            ...(bankNotification.memo ? [["메모", bankNotification.memo] as [string, string]] : []),
+          ]}
+          confirmLabel="무시"
+          onCancel={() => setConfirmingDismiss(false)}
+          onConfirm={() => {
+            setConfirmingDismiss(false);
+            void handleDismiss();
+          }}
+        />
+      )}
+    >
         <form className="flex min-h-0 flex-col" onSubmit={handleSubmit}>
         {/* 키보드가 열려 시트가 줄어들면 이 영역만 스크롤하고, 저장/취소 줄은 아래에 남는다. */}
         <div
@@ -271,25 +264,6 @@ export function CalendarQuickAddSheet({
           </div>
         </div>
         </form>
-      </div>
-
-      {bankNotification && confirmingDismiss && (
-        <ConfirmDialog
-          title="이 알림을 무시할까요?"
-          description="소비 내역으로 등록하지 않고 분류 대기에서 지웁니다. 되돌릴 수 없습니다."
-          details={[
-            ["날짜", formatDateLabel(bankNotification.spentDate)],
-            ["금액", bankNotification.amountVnd ? formatCurrencyAmount(bankNotification.amountVnd, "VND") : "알 수 없음"],
-            ...(bankNotification.memo ? [["메모", bankNotification.memo] as [string, string]] : []),
-          ]}
-          confirmLabel="무시"
-          onCancel={() => setConfirmingDismiss(false)}
-          onConfirm={() => {
-            setConfirmingDismiss(false);
-            void handleDismiss();
-          }}
-        />
-      )}
-    </div>
+    </BottomSheet>
   );
 }

@@ -479,13 +479,14 @@ test("calendar aggregates currencies with four decimal minor units", () => {
 
 test("calendar and analytics use the same saved input amount when currencies match", () => {
   const { sumTransactions } = requireProject("lib/calendar/transactions.ts");
-  const { getTransactionAmount, sumCurrencyAmounts } = requireProject("lib/analytics/summary.ts");
+  const { getTransactionAmount } = requireProject("lib/analytics/summary.ts");
+  const { sumDisplayCurrencyAmounts } = requireProject("lib/transactions/display-amount.ts");
   const transactions = [
     transaction({ id: "vnd-rounds-down", spentDate: "2026-05-08", amountVnd: "101", amountKrw: "1", inputCurrency: "VND", inputAmount: "101" }),
     transaction({ id: "vnd-rounds-up", spentDate: "2026-05-09", amountVnd: "205", amountKrw: "1", inputCurrency: "VND", inputAmount: "205" }),
   ];
   const ratesToKrw = { VND: "0.006" };
-  const analyticsTotal = sumCurrencyAmounts(transactions.map((item) => getTransactionAmount(item, "VND", ratesToKrw)));
+  const analyticsTotal = sumDisplayCurrencyAmounts(transactions.map((item) => getTransactionAmount(item, "VND", ratesToKrw)));
 
   assert.equal(analyticsTotal, "306");
   assert.equal(sumTransactions(transactions, "VND", ratesToKrw), analyticsTotal);

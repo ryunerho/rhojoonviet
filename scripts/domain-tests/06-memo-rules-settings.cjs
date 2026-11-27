@@ -221,7 +221,9 @@ test("settings tab shows memo rules from an uncached request without touching /a
   assert.match(view, /<BankMemoRulesSection \/>/);
   assert.match(section, /requestApi\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/);
   assert.doesNotMatch(section, /localStorage|persistent-cache|response-cache|\/api\/settings/);
-  assert.match(section, /data-pull-refresh-draft=\{Boolean\(addDirty \|\| editDirty \|\| confirmingDelete \|\| confirmingDiscard\)\}/);
+  // 시트 겉모양(BottomSheet)이 draft 값을 data-pull-refresh-draft로 그린다.
+  assert.match(section, /draft=\{Boolean\(addDirty \|\| editDirty \|\| confirmingDelete \|\| confirmingDiscard\)\}/);
+  assert.match(fs.readFileSync(path.join(rootDir, "components/ui/bottom-sheet.tsx"), "utf8"), /data-pull-refresh-draft=\{draft\}/);
   // 규칙마다 카테고리를 고른다. 기본 선택은 입력 시트 기본값과 같은 식비.
   assert.match(section, /useState<SpendingCategory>\("식비"\)/);
   assert.match(section, /<CategoryChips value=\{category\}/);
@@ -286,7 +288,9 @@ test("memo rule PATCH validates input, keeps the rule order and maps duplicates 
 
 test("settings rule rows edit in place from a pencil button next to the trash button", () => {
   const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
-  assert.match(section, /import \{ AlertCircle, ChevronRight, ListChecks, LoaderCircle, Pencil, Plus, Trash2, X \} from "lucide-react"/);
+  // 닫기 X 아이콘은 공통 시트 겉모양(BottomSheet)이 가져온다.
+  assert.match(section, /import \{ AlertCircle, ChevronRight, ListChecks, LoaderCircle, Pencil, Plus, Trash2 \} from "lucide-react"/);
+  assert.match(fs.readFileSync(path.join(rootDir, "components/ui/bottom-sheet.tsx"), "utf8"), /import \{ X \} from "lucide-react";/);
   // 수정 버튼이 휴지통 버튼 바로 앞(옆)에 있다.
   assert.match(section, /aria-label=\{`\$\{rule\.keyword\} 규칙 수정`\}[\s\S]*?<Pencil[\s\S]*?<\/button>\s*<button[\s\S]*?aria-label=\{`\$\{rule\.keyword\} 규칙 삭제`\}[\s\S]*?<Trash2/);
   assert.match(section, /requestApi\(\s*`\/api\/bank-memo-rules\/\$\{edit\.id\}`,\s*jsonRequest\("PATCH"/);
@@ -294,14 +298,17 @@ test("settings rule rows edit in place from a pencil button next to the trash bu
   assert.match(section, /<CategoryChips value=\{edit\.category\}/);
   assert.match(section, /수정 저장/);
   assert.match(section, /const busy = adding \|\| rowBusy;/);
-  assert.match(section, /data-pull-refresh-busy=\{busy\}/);
+  assert.match(section, /<BottomSheet[\s\S]*?busy=\{busy\}/);
+  assert.match(fs.readFileSync(path.join(rootDir, "components/ui/bottom-sheet.tsx"), "utf8"), /data-pull-refresh-busy=\{busy\}/);
 });
 
 test("settings rules confirm before deleting, show a save-complete popup after adding or editing, and are titled Customize", () => {
   const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
   assert.match(section, /<span className="font-semibold text-slate-950">Customize<\/span>/);
   assert.doesNotMatch(section, />customize</);
-  assert.match(section, /<h2 id=\{`\$\{fieldId\}-title`\} className="text-xl font-semibold text-slate-950">Customize<\/h2>/);
+  // 시트 제목은 BottomSheet가 <h2 id={titleId}>로 그린다(위 작은 글씨 없음).
+  assert.match(section, /titleId=\{`\$\{fieldId\}-title`\}\s*title="Customize"/);
+  assert.match(fs.readFileSync(path.join(rootDir, "components/ui/bottom-sheet.tsx"), "utf8"), /const heading = <h2 id=\{titleId\} className="text-xl font-semibold text-slate-950">\{title\}<\/h2>;/);
   assert.doesNotMatch(section, />알림 메모 바꾸기</);
   // 휴지통은 바로 지우지 않고 확인 대화상자를 연다. 삭제는 대화상자의 확인에서만 한다.
   assert.match(section, /onClick=\{\(\) => setConfirmingDelete\(rule\)\}/);
@@ -330,7 +337,11 @@ test("settings tab shows customize as one row with the rule count and edits rule
   const parent = section.slice(section.indexOf("export function BankMemoRulesSection"), section.indexOf("function BankMemoRulesSheet"));
   const sheet = section.slice(section.indexOf("function BankMemoRulesSheet"));
   // 설정 탭에는 한 줄 버튼만: 제목, 규칙 개수(불러오는 중·불러오지 못함), 누르면 시트.
-  assert.match(parent, /requestApi\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/);
+  // 처음 조회와 저장 뒤 다시 읽기는 같은 fetchRules 하나로 서버 목록을 읽는다.
+  assert.match(parent, /void fetchRules\(\)\.then\(/);
+  assert.equal(section.match(/requestApi\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\)/g)?.length, 1, "one GET path");
+  assert.match(section, /async function fetchRules\(\): Promise<BankMemoRule\[\]> \{\s*const result = await requestApi\("\/api\/bank-memo-rules", \{ cache: "no-store" \}\);/);
+  assert.match(section, /function reloadRules\(\): Promise<BankMemoRule\[\] \| null> \{\s*return fetchRules\(\)\.catch\(\(\) => null\);\s*\}/);
   // 규칙 개수는 목록 아이콘 배지로 보이고, 화면 낭독기는 "규칙 N개"로 읽는다(Task 63).
   assert.match(parent, /\{loading \? \([\s\S]*?<LoaderCircle aria-hidden="true"[\s\S]*?불러오는 중[\s\S]*?\) : loadError \? \([\s\S]*?<AlertCircle aria-hidden="true"[\s\S]*?불러오지 못함[\s\S]*?\) : \([\s\S]*?rounded-full bg-\[var\(--accent-soft\)\][\s\S]*?<ListChecks aria-hidden="true"[\s\S]*?<span className="sr-only">규칙 <\/span>\s*\{rules\.length\}개/);
   assert.match(parent, /<ChevronRight aria-hidden="true" className="h-5 w-5 text-slate-400" \/>/);
@@ -339,25 +350,48 @@ test("settings tab shows customize as one row with the rule count and edits rule
   assert.match(parent, /\{open && \(\s*<BankMemoRulesSheet/);
   assert.doesNotMatch(parent, /<form|<CategoryChips|<ConfirmDialog|<TransactionSaveCompletePopup/);
   // 시트는 소비 수정 시트와 같은 방식(포커스 가두기, 키보드 영역 맞춤, 시트 안 스크롤)이다.
-  assert.match(sheet, /<div data-app-overlay style=\{overlayStyle\} className="absolute inset-0 z-40 flex items-end bg-slate-950\/35">/);
-  assert.match(sheet, /role="dialog"\s+aria-modal="true"/);
+  // 오버레이·대화상자·키보드 영역 맞춤은 공통 시트 겉모양(BottomSheet)이 맡는다.
+  const bottomSheet = fs.readFileSync(path.join(rootDir, "components/ui/bottom-sheet.tsx"), "utf8");
+  assert.match(sheet, /<BottomSheet\s+dialogRef=\{dialogRef\}\s+closeButtonRef=\{initialFocusRef\}/);
+  assert.match(bottomSheet, /<div data-app-overlay style=\{overlayStyle\} className="absolute inset-0 z-40 flex items-end bg-slate-950\/35">/);
+  assert.match(bottomSheet, /role="dialog"\s+aria-modal="true"\s+aria-labelledby=\{titleId\}/);
   assert.match(sheet, /useModalDialogFocus\(\{ closeDisabled: busy, onClose: requestClose \}\)/);
   assert.match(sheet, /useKeepFocusedFieldVisible\(scrollBodyRef\)/);
-  assert.match(sheet, /const \{ keyboardOpen, overlayStyle \} = useKeyboardViewport\(\);/);
+  assert.match(bottomSheet, /const \{ keyboardOpen, overlayStyle \} = useKeyboardViewport\(\);/);
+  assert.match(bottomSheet, /keyboardOpen \? "max-h-\[calc\(100%-1rem\)\] pb-3" : "max-h-\[calc\(100%-2rem\)\] pb-\[calc\(1rem\+env\(safe-area-inset-bottom\)\)\]"/);
+  assert.match(bottomSheet, /aria-label="닫기"[\s\S]*?className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-600 disabled:opacity-50"/);
+  // 세 입력 시트가 모두 같은 겉모양을 쓰고, 화면에서 키보드 영역을 따로 계산하지 않는다.
+  const quickAdd = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-quick-add-sheet.tsx"), "utf8");
+  const editSheet = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-edit-sheet.tsx"), "utf8");
+  for (const source of [sheet, quickAdd, editSheet]) {
+    assert.match(source, /<BottomSheet\b/);
+    assert.doesNotMatch(source, /useKeyboardViewport|data-app-overlay/);
+  }
+  // 입력 시트는 금액 칸, 수정 시트는 닫기 버튼에 처음 포커스를 둔다. 입력 시트는 뒤늦은 클릭을 막는다.
+  assert.match(quickAdd, /<input\s+ref=\{initialFocusRef\}\s+data-quick-add-amount/);
+  assert.doesNotMatch(quickAdd, /closeButtonRef/);
+  assert.match(quickAdd, /onMouseDownCapture=\{blockEarlyInteraction\}\s+onClickCapture=\{blockEarlyInteraction\}/);
+  assert.match(editSheet, /closeButtonRef=\{initialFocusRef\}/);
+  assert.match(bottomSheet, /onMouseDownCapture=\{onMouseDownCapture\}\s+onClickCapture=\{onClickCapture\}/);
   assert.match(sheet, /<form className="space-y-2" onSubmit=\{handleAdd\}>/);
   assert.match(sheet, /<ul className="space-y-2" aria-label="메모 바꾸기 규칙">/);
   // 닫기: 저장·삭제 중에는 닫지 않고, 저장하지 않은 입력이 있으면 버릴지 확인한다.
   assert.match(sheet, /function requestClose\(\) \{\s*if \(busy\) return;\s*if \(addDirty \|\| editDirty\) \{\s*setConfirmingDiscard\(true\);\s*return;\s*\}\s*onClose\(\);\s*\}/);
-  assert.match(sheet, /aria-label="닫기"[\s\S]*?disabled=\{busy\}[\s\S]*?onClick=\{requestClose\}/);
+  assert.match(sheet, /closeDisabled=\{busy\}\s+onClose=\{requestClose\}/);
+  assert.match(bottomSheet, /aria-label="닫기"\s+disabled=\{closeDisabled\}\s+onClick=\{onClose\}/);
   assert.match(sheet, /const addDirty = Boolean\(keyword\.trim\(\) \|\| memo\.trim\(\)\);/);
   assert.match(sheet, /edit\.category !== \(editingRule\.category \?\? "식비"\)/);
   assert.match(sheet, /<ConfirmDialog[\s\S]*?title="입력한 내용을 버릴까요\?"[\s\S]*?confirmLabel="버리기"[\s\S]*?onConfirm=\{\(\) => \{\s*setConfirmingDiscard\(false\);\s*onClose\(\);/);
   // 삭제 확인·저장 완료·버림 확인은 시트 대화상자 밖(오버레이 안)에 떠서 시트 위에 보인다.
-  const dialogEnd = sheet.indexOf("      </div>\n\n      {confirmingDelete && (");
-  assert.ok(dialogEnd > 0, "dialogs render after the sheet dialog closes");
+  // 세 창은 BottomSheet의 overlay로 넘기고, BottomSheet는 overlay를 대화상자를 닫은 뒤 오버레이 안에 그린다.
+  const overlayStart = sheet.indexOf("      overlay={(\n        <>\n");
+  const overlayEnd = sheet.indexOf("        </>\n      )}\n    >\n");
+  assert.ok(overlayStart > 0 && overlayEnd > overlayStart, "dialogs are passed as the sheet overlay");
   for (const marker of ["{confirmingDelete && (", "{showSavedPopup && (", "{confirmingDiscard && ("]) {
-    assert.ok(sheet.indexOf(marker) > dialogEnd, marker);
+    const at = sheet.indexOf(marker);
+    assert.ok(at > overlayStart && at < overlayEnd, marker);
   }
+  assert.match(bottomSheet, /\{children\}\n      <\/div>\n\n      \{overlay\}\n    <\/div>/);
 });
 
 test("every date input can shrink on iPhone so side-by-side date fields do not overlap", () => {
@@ -597,13 +631,22 @@ test("Task 84: the rate keeper refreshes on open, reuses rates under 60s for sav
 });
 
 test("Task 67: emptied month inputs keep the current month", () => {
-  for (const file of ["components/calendar/calendar-view.tsx", "components/analytics/analytics-view.tsx"]) {
-    const source = fs.readFileSync(path.join(rootDir, file), "utf8");
-    const monthInput = source.match(/type="month"[\s\S]*?onChange=\{\(event\) => \{([\s\S]*?)\n              \}\}/);
-    assert.ok(monthInput, `${file} month input`);
-    assert.match(monthInput[1], /isMonthValue\(event\.target\.value\)/, `${file} checks the value`);
-    assert.ok(monthInput[1].indexOf("isMonthValue") < monthInput[1].indexOf("setMonth("), `${file} checks before setting`);
-  }
+  // 달력·분석은 같은 월 이동 줄(MonthNav)을 쓰고, 월 입력 칸은 값이 올바를 때만 달을 바꾼다.
+  const nav = fs.readFileSync(path.join(rootDir, "components/ui/month-nav.tsx"), "utf8");
+  const monthInput = nav.match(/type="month"[\s\S]*?onChange=\{\(event\) => \{([\s\S]*?)\n          \}\}/);
+  assert.ok(monthInput, "month-nav month input");
+  assert.match(monthInput[1], /if \(!isMonthValue\(event\.target\.value\)\) return;/, "month-nav checks the value");
+  assert.ok(monthInput[1].indexOf("isMonthValue") < monthInput[1].indexOf("onBeforeChange?.()"), "month-nav checks before side effects");
+  assert.ok(monthInput[1].indexOf("isMonthValue") < monthInput[1].indexOf("setMonth("), "month-nav checks before setting");
+  assert.match(nav, /aria-label="이전 월"[\s\S]*?onBeforeChange\?\.\(\);\s*setMonth\(\(current\) => addMonths\(current, -1\)\);/);
+  assert.match(nav, /aria-label="다음 월"[\s\S]*?onBeforeChange\?\.\(\);\s*setMonth\(\(current\) => addMonths\(current, 1\)\);/);
+  assert.match(nav, /<span className="sr-only">\{label\}<\/span>/);
+  const calendarView = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-view.tsx"), "utf8");
+  const analyticsView = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
+  // 달력은 달이 바뀌면 선택한 날짜를 지운다.
+  assert.match(calendarView, /<MonthNav month=\{month\} setMonth=\{setMonth\} label="달력 조회 월" onBeforeChange=\{\(\) => setSelectedDate\(null\)\} \/>/);
+  assert.match(analyticsView, /<MonthNav month=\{month\} setMonth=\{setMonth\} label="분석 조회 월" \/>/);
+  for (const source of [calendarView, analyticsView]) assert.doesNotMatch(source, /type="month"/);
   const { isMonthValue } = requireProject("lib/calendar/date.ts");
   assert.equal(isMonthValue(""), false);
   assert.equal(isMonthValue("2026-11"), true);

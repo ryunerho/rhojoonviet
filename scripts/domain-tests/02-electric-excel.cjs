@@ -4,7 +4,6 @@ const {
   assert,
   fs,
   path,
-  ts,
   vm,
   rootDir,
   test,
@@ -12,6 +11,7 @@ const {
   toArrayBuffer,
   electricRow,
   invokeElectricSave,
+  runTranspiledInContext,
 } = require("./harness.cjs");
 
 test("category chips keep the focused field so the iPhone keyboard stays open", () => {
@@ -21,9 +21,7 @@ test("category chips keep the focused field so the iPhone keyboard stays open", 
     throw new Error(`Unexpected category chips import: ${name}`);
   } });
   const file = "components/ui/category-chips.tsx";
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, file), "utf8"), {
-    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: file,
-  }).outputText, context);
+  runTranspiledInContext(file, context, { jsx: true });
   const chosen = [];
   const tree = context.exports.CategoryChips({ value: "식비", onChange: (category) => chosen.push(category) });
   const buttons = tree.props.children[1].props.children;

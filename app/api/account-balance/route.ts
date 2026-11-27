@@ -2,7 +2,7 @@
 // GET: 현재 잔고 / PUT: 금액수정(기준 잔고·기준 시각 다시 정함)
 // POST: 입금 1건 추가, direction "withdraw"면 현재 잔고에서 뺀 값을 새 기준 잔고로 정한다(Task 107)
 import { formatAccountBalance, parseAccountBalanceAmount, subtractAccountBalance, toAccountBalanceString } from "@/lib/account-balance/amount";
-import { badRequest, internalServerError, jsonOk, serviceUnavailable } from "@/lib/api/errors";
+import { badRequest, internalServerError, jsonNoStore, serviceUnavailable } from "@/lib/api/errors";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { readJsonObject } from "@/lib/validation/input";
 
@@ -28,7 +28,7 @@ async function readBalance(supabase: SupabaseAdmin): Promise<BalanceResult> {
 
 function balanceResponse(result: BalanceResult) {
   if (!result.ok) return internalServerError("계좌 잔고를 불러오지 못했습니다.", result.error);
-  return jsonOk(result.body, { headers: { "Cache-Control": "no-store" } });
+  return jsonNoStore(result.body);
 }
 
 export async function GET() {

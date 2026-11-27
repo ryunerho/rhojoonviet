@@ -1,13 +1,21 @@
-import { badRequest, internalServerError, jsonOk, notFound, serviceUnavailable } from "@/lib/api/errors";
+import {
+  badRequest,
+  internalServerError,
+  invalidIdResponse,
+  invalidRequestFormat,
+  jsonOk,
+  notFound,
+  serviceUnavailable,
+} from "@/lib/api/errors";
+import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import {
   TRANSACTION_RECORD_SELECT,
   resolveStoredInputToKrw,
   validateTransactionAmountFields,
 } from "@/lib/transactions/transaction-record";
-import { isIsoDate, isUuid, readJsonObject, validateMemo } from "@/lib/validation/input";
+import { isIsoDate, readJsonObject, validateMemo } from "@/lib/validation/input";
 import { SPENDING_CATEGORIES } from "@/types/transactions";
 
 type RouteContext = {
@@ -31,14 +39,14 @@ type UpdateTransactionBody = {
 export async function PATCH(request: Request, context: RouteContext) {
   const { id } = await context.params;
 
-  if (!isUuid(id)) {
-    return badRequest(INVALID_ID_MESSAGE);
-  }
+  const invalidId = invalidIdResponse(id, INVALID_ID_MESSAGE);
+
+  if (invalidId) return invalidId;
 
   const body = await readJsonObject<UpdateTransactionBody>(request);
 
   if (!body) {
-    return badRequest("요청 형식을 확인해 주세요.");
+    return invalidRequestFormat();
   }
 
   const validationError = validateUpdateBody(body);
@@ -49,9 +57,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   const supabase = getSupabaseAdminClient();
 
-  if (!supabase) {
-    return serviceUnavailable();
-  }
+  if (!supabase) return serviceUnavailable();
 
   const { data: currentTransaction, error: currentError } = await supabase
     .from("transactions")
@@ -127,14 +133,11 @@ export async function PATCH(request: Request, context: RouteContext) {
 export async function DELETE(_request: Request, context: RouteContext) {
   const { id } = await context.params;
 
-  if (!isUuid(id)) {
-    return badRequest(INVALID_ID_MESSAGE);
-  }
-  const supabase = getSupabaseAdminClient();
+  const invalidId = invalidIdResponse(id, INVALID_ID_MESSAGE);
 
-  if (!supabase) {
-    return serviceUnavailable();
-  }
+  if (invalidId) return invalidId;
+  const supabase = getSupabaseAdminClient();
+  if (!supabase) return serviceUnavailable();
 
   const { data, error } = await supabase
     .from("transactions")

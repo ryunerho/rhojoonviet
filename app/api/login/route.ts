@@ -1,4 +1,4 @@
-import { badRequest, jsonError, jsonOk, unauthorized } from "@/lib/api/errors";
+import { invalidRequestFormat, jsonError, jsonOk, unauthorized } from "@/lib/api/errors";
 import {
   createSessionToken,
   getSessionMaxAgeSeconds,
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   if (!body) {
     recordLoginFailure(clientKey);
     await waitForMinimumResponseTime(startedAt);
-    return badRequest("요청 형식을 확인해 주세요.");
+    return invalidRequestFormat();
   }
 
   if (typeof body.password !== "string" || !passwordsMatch(body.password, accessPassword)) {

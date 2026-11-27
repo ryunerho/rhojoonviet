@@ -1,17 +1,16 @@
 "use client";
 
-import { X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import type { EditTransactionState } from "@/components/transactions/transaction-edit-types";
 import { ActionButton } from "@/components/ui/action-button";
+import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { CategoryChips } from "@/components/ui/category-chips";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { MemoField } from "@/components/ui/memo-field";
 import { useDateFieldSkip } from "@/components/ui/use-date-field-skip";
 import { keepFocusedFieldVisible, useKeepFocusedFieldVisible } from "@/components/ui/use-keep-focused-field-visible";
-import { useKeyboardViewport } from "@/components/ui/use-keyboard-viewport";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
 import { formatDateLabel } from "@/lib/calendar/date";
 import { formatCurrencyInput, formatIntegerAmount } from "@/lib/fx/money";
@@ -84,7 +83,6 @@ export function TransactionEditSheet({
   // iPhone 키보드의 ∨·∧로 이동할 때 날짜 칸은 건너뛴다(금액 ↔ 메모). 날짜 칸을 직접 누르면 그대로 열린다.
   const dateFieldSkip = useDateFieldSkip(amountRef, memoRef);
   useKeepFocusedFieldVisible(scrollBodyRef);
-  const { keyboardOpen, overlayStyle } = useKeyboardViewport();
 
   function handleInputChange(value: string) {
     const nextAmount = sanitizeCurrencyAmount(value, transaction.inputCurrency);
@@ -103,36 +101,33 @@ export function TransactionEditSheet({
     || !form.spentDate;
 
   return (
-    <div data-app-overlay style={overlayStyle} className="absolute inset-0 z-40 flex items-end bg-slate-950/35">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        data-pull-refresh-busy={saving || deleting}
-        aria-modal="true"
-        aria-labelledby="transaction-edit-title"
-        className={[
-          "flex min-h-0 w-full flex-col overflow-hidden rounded-t-2xl bg-white p-4 shadow-2xl",
-          // 키보드가 열려 있으면 화면 아래 안전 영역이 키보드 뒤라 여백이 필요 없다.
-          keyboardOpen ? "max-h-[calc(100%-1rem)] pb-3" : "max-h-[calc(100%-2rem)] pb-[calc(1rem+env(safe-area-inset-bottom))]",
-        ].join(" ")}
-      >
-        <div className="mb-4 flex shrink-0 items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-[var(--accent-strong)]">소비 수정</p>
-            <h2 id="transaction-edit-title" className="text-xl font-semibold text-slate-950">{formatDateLabel(transaction.spentDate)}</h2>
-          </div>
-          <button
-            ref={initialFocusRef}
-            type="button"
-            aria-label="닫기"
-            disabled={saving || deleting}
-            onClick={onClose}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-600 disabled:opacity-50"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
+    <BottomSheet
+      dialogRef={dialogRef}
+      closeButtonRef={initialFocusRef}
+      titleId="transaction-edit-title"
+      eyebrow="소비 수정"
+      title={formatDateLabel(transaction.spentDate)}
+      busy={saving || deleting}
+      closeDisabled={saving || deleting}
+      onClose={onClose}
+      overlay={confirmingDelete && (
+        <ConfirmDialog
+          title="이 소비 내역을 삭제할까요?"
+          details={[
+            ["날짜", formatDateLabel(transaction.spentDate)],
+            ["카테고리", transaction.category],
+            ["금액", formatCurrencyAmount(initialInputAmount, transaction.inputCurrency)],
+            ...(transaction.memo ? [["메모", transaction.memo] as [string, string]] : []),
+          ]}
+          confirmLabel="삭제"
+          onCancel={() => setConfirmingDelete(false)}
+          onConfirm={() => {
+            setConfirmingDelete(false);
+            onDelete();
+          }}
+        />
+      )}
+    >
         <form
           className="flex min-h-0 flex-col"
           onSubmit={(event) => {
@@ -224,25 +219,6 @@ export function TransactionEditSheet({
           </ActionButton>
         </div>
         </form>
-      </div>
-
-      {confirmingDelete && (
-        <ConfirmDialog
-          title="이 소비 내역을 삭제할까요?"
-          details={[
-            ["날짜", formatDateLabel(transaction.spentDate)],
-            ["카테고리", transaction.category],
-            ["금액", formatCurrencyAmount(initialInputAmount, transaction.inputCurrency)],
-            ...(transaction.memo ? [["메모", transaction.memo] as [string, string]] : []),
-          ]}
-          confirmLabel="삭제"
-          onCancel={() => setConfirmingDelete(false)}
-          onConfirm={() => {
-            setConfirmingDelete(false);
-            onDelete();
-          }}
-        />
-      )}
-    </div>
+    </BottomSheet>
   );
 }

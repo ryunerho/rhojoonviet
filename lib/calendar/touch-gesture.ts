@@ -1,5 +1,5 @@
-export const CALENDAR_DOUBLE_TAP_WINDOW_MS = 350;
-export const CALENDAR_TOUCH_MOVE_TOLERANCE_PX = 10;
+const CALENDAR_DOUBLE_TAP_WINDOW_MS = 350;
+const CALENDAR_TOUCH_MOVE_TOLERANCE_PX = 10;
 
 export type CalendarTouchTap = {
   date: string;

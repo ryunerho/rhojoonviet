@@ -1,28 +1,28 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
-import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
+import { saveCompletePopupProps, TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { useMonthlyTransactions, type MonthlyTransactionsErrorKind } from "@/components/transactions/use-monthly-transactions";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
+import { MonthNav } from "@/components/ui/month-nav";
 import { StatusMessage } from "@/components/ui/status-message";
 import {
   filterTransactionsByCategory,
   getTransactionAmount,
   summarizeByCategory,
-  sumCurrencyAmounts,
 } from "@/lib/analytics/summary";
+import { sumDisplayCurrencyAmounts } from "@/lib/transactions/display-amount";
 import {
   formatAnalyticsAverageLine,
   getAnalyticsElapsedDays,
   getDailyAverage,
 } from "@/lib/analytics/comparison";
 import { sumTransactions } from "@/lib/calendar/transactions";
-import { addMonths, formatDateLabel, getCurrentMonthValue, getMonthLabel, getTodayDateValue, isMonthValue } from "@/lib/calendar/date";
+import { formatDateLabel, getCurrentMonthValue, getMonthLabel, getTodayDateValue, toDateValue } from "@/lib/calendar/date";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
 import type { CategorySummary } from "@/types/analytics";
@@ -83,7 +83,7 @@ export function AnalyticsView() {
     () => summarizeByCategory(transactions, currency, ratesToKrw),
     [currency, ratesToKrw, transactions],
   );
-  const totalAmount = sumCurrencyAmounts(summaries.map((summary) => summary.amount));
+  const totalAmount = sumDisplayCurrencyAmounts(summaries.map((summary) => summary.amount));
   // 이번 달은 오늘까지만 지났으므로 일평균은 오늘까지의 날 수로 낸다.
   // 월세 같은 주거비는 한 번에 크게 나가 하루 소비를 왜곡하므로 일평균에서 뺀다(총 소비에는 포함).
   const elapsedDays = getAnalyticsElapsedDays(month, getTodayDateValue());
@@ -123,36 +123,7 @@ export function AnalyticsView() {
   return (
     <div className="space-y-4" aria-busy={pending} data-pull-refresh-draft={Boolean(transactionEdit.editingTransaction)} data-pull-refresh-busy={transactionEdit.saving || transactionEdit.deleting}>
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
-        <div className="mb-4 flex items-center justify-between">
-          <button
-            type="button"
-            aria-label="이전 월"
-            onClick={() => setMonth((current) => addMonths(current, -1))}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15"
-          >
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <label className="min-w-0 flex-1 px-3 text-center">
-            <span className="sr-only">분석 조회 월</span>
-            <input
-              type="month"
-              value={month}
-              onChange={(event) => {
-                // 날짜 선택 창의 "지우기" 등으로 칸이 비면 값이 ""가 된다. 그때는 보던 달을 그대로 둔다.
-                if (isMonthValue(event.target.value)) setMonth(event.target.value);
-              }}
-              className="h-11 w-full max-w-40 min-w-0 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-[11px] font-semibold leading-none text-white outline-none"
-            />
-          </label>
-          <button
-            type="button"
-            aria-label="다음 월"
-            onClick={() => setMonth((current) => addMonths(current, 1))}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15"
-          >
-            <ChevronRight className="h-5 w-5" />
-          </button>
-        </div>
+        <MonthNav month={month} setMonth={setMonth} label="분석 조회 월" />
 
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -291,20 +262,14 @@ export function AnalyticsView() {
         />
       )}
 
-      {completeAction === "updated" && (
+      {completeAction && (
         <TransactionSaveCompletePopup
-          title="수정 완료"
-          description="소비 내역이 수정되었습니다."
-          onClose={() => setCompleteAction(null)}
-        />
-      )}
-
-      {completeAction === "deleted" && (
-        <TransactionSaveCompletePopup
-          title="삭제 완료"
-          description="소비 내역이 삭제되었습니다."
-          icon={Trash2}
-          tone="danger"
+          // 수정 완료와 삭제 완료는 서로 다른 팝업이다. 바로 바뀌면 새로 열려 닫기 버튼에 다시 포커스를 둔다.
+          key={completeAction}
+          {...saveCompletePopupProps(completeAction, {
+            updated: "소비 내역이 수정되었습니다.",
+            deleted: "소비 내역이 삭제되었습니다.",
+          })}
           onClose={() => setCompleteAction(null)}
         />
       )}
@@ -407,15 +372,7 @@ function getAnalyticsMonthRange(month: string) {
   const end = new Date(year, monthNumber, 0);
 
   return {
-    from: formatDateValue(start),
-    to: formatDateValue(end),
+    from: toDateValue(start),
+    to: toDateValue(end),
   };
-}
-
-function formatDateValue(date: Date) {
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
 }

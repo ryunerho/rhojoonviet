@@ -4,7 +4,6 @@ const {
   assert,
   fs,
   path,
-  ts,
   vm,
   rootDir,
   test,
@@ -17,6 +16,7 @@ const {
   NETWORK_FAILURE,
   jsonResponse,
   htmlResponse,
+  runTranspiledInContext,
 } = require("./harness.cjs");
 
 test("Task 91: calendar and analytics totals use one display amount module", () => {
@@ -42,7 +42,7 @@ test("Task 91: calendar and analytics totals use one display amount module", () 
 
   // 달력·분석 결과가 같은 module을 거친다: 같은 거래의 달력 합계 = 분석 합계 = 분류별 합의 합.
   const { sumTransactions, sumColorBasisAmounts, buildDailyColorAverageBasis, buildDailyTotals, groupTransactionsByDate } = requireProject("lib/calendar/transactions.ts");
-  const { summarizeByCategory, sumCurrencyAmounts } = requireProject("lib/analytics/summary.ts");
+  const { summarizeByCategory } = requireProject("lib/analytics/summary.ts");
   const { getDailyAverage } = requireProject("lib/analytics/comparison.ts");
   const row = (id, spentDate, category, inputAmount) => ({
     id, spentDate, category, amountVnd: "0", amountKrw: "0", inputCurrency: "USD", inputAmount, inputToKrw: "1400", vndToKrw: "0.055", memo: null,
@@ -51,7 +51,7 @@ test("Task 91: calendar and analytics totals use one display amount module", () 
   assert.equal(sumTransactions(rows, "USD"), "510.55");
   const summaries = summarizeByCategory(rows, "USD");
   assert.deepEqual(summaries.map(({ category, amount }) => [category, amount]), [["주거", "500"], ["식비", "10.45"], ["생활", "0.1"]]);
-  assert.equal(sumCurrencyAmounts(summaries.map((summary) => summary.amount)), sumTransactions(rows, "USD"));
+  assert.equal(sumDisplayCurrencyAmounts(summaries.map((summary) => summary.amount)), sumTransactions(rows, "USD"));
   assert.equal(sumColorBasisAmounts(rows.slice(0, 2), "USD"), "10.35");
   assert.deepEqual({ ...buildDailyColorAverageBasis(groupTransactionsByDate(rows), "USD") }, { total: "10.55", dateCount: 2 }, "주거 is excluded");
   // 달력 칸 합계는 날짜별로 한 번에 계산한다: 날짜 안의 순서 유지, 색 기준 합계는 주거·기타 제외.
@@ -103,9 +103,7 @@ function createElectricMutationsHarness({ fetchResponse, savingRates }) {
       return requireProject(request.slice(2));
     },
   });
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/electric/use-electric-mutations.ts"), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-electric-mutations.ts",
-  }).outputText, context);
+  runTranspiledInContext("components/electric/use-electric-mutations.ts", context);
   const options = {
     electricQuery: query,
     ratesForSaving: async () => (savingRates === undefined ? { ratesToKrw: { VND: "0.0057" }, status: "정상", stale: false } : savingRates),
@@ -279,9 +277,7 @@ function createDatabaseHookHarness(file, exportName, { fetchResponse, options })
       return requireProject(request.slice(2));
     },
   });
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, file), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: path.basename(file),
-  }).outputText, context);
+  runTranspiledInContext(file, context);
   const render = (overrides = {}) => { index = 0; Object.assign(options, overrides); return context.exports[exportName](options); };
   return { cache, dom, render, requests };
 }

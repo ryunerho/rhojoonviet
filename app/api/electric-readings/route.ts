@@ -1,6 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { badRequest, internalServerError, jsonError, jsonOk, serviceUnavailable } from "@/lib/api/errors";
+import {
+  badRequest,
+  internalServerError,
+  invalidRequestFormat,
+  jsonError,
+  jsonOk,
+  serviceUnavailable,
+} from "@/lib/api/errors";
 import {
   buildElectricReadingsResponse,
   electricRateVndPerUnit,
@@ -36,7 +43,7 @@ export async function POST(request: Request) {
   const body = await readJsonObject<SaveElectricReadingRequest>(request);
 
   if (!body) {
-    return badRequest("요청 형식을 확인해 주세요.");
+    return invalidRequestFormat();
   }
 
   const validationError = validateBody(body);
@@ -50,10 +57,7 @@ export async function POST(request: Request) {
   const vndToKrw = (body.vndToKrw as string).trim();
   const month = getMonthFromDate(readingDate);
   const supabase = getSupabaseAdminClient();
-
-  if (!supabase) {
-    return serviceUnavailable();
-  }
+  if (!supabase) return serviceUnavailable();
 
   const { data: existingReading, error: existingError } = await supabase
     .from("electric_meter_readings")

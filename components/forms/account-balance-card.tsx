@@ -4,6 +4,7 @@ import { useId, useState, type FormEvent, type Ref } from "react";
 
 import { useAccountBalance, type AccountBalanceAction } from "@/components/forms/use-account-balance";
 import { ActionButton } from "@/components/ui/action-button";
+import { ModalCard } from "@/components/ui/modal-card";
 import { useModalDialogFocus } from "@/components/ui/use-modal-dialog-focus";
 import { parseAccountBalanceAmount, resolveBalanceEdit } from "@/lib/account-balance/amount";
 import { formatIntegerAmount } from "@/lib/fx/money";
@@ -97,57 +98,49 @@ function AccountBalanceDialog({ configured, initialValue, onClose, onSubmit }: A
   }
 
   return (
-    <div data-app-overlay className="absolute inset-0 z-50 grid place-items-center bg-slate-950/35 px-6">
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="max-h-[90%] w-full overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl"
-      >
-        <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3">
+    <ModalCard dialogRef={dialogRef} role="dialog" labelledBy={titleId}>
+      <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3">
+        <BalanceAmountField
+          label="계좌 잔고"
+          labelId={titleId}
+          labelClassName="block text-center text-lg font-semibold text-slate-950"
+          value={value}
+          disabled={saving || edit.balanceDisabled}
+          inputRef={initialFocusRef}
+          onChange={change(setValue)}
+        />
+        <div className="grid grid-cols-2 gap-2">
           <BalanceAmountField
-            label="계좌 잔고"
-            labelId={titleId}
-            labelClassName="block text-center text-lg font-semibold text-slate-950"
-            value={value}
-            disabled={saving || edit.balanceDisabled}
-            inputRef={initialFocusRef}
-            onChange={change(setValue)}
+            label="더할 금액"
+            compact
+            value={plus}
+            disabled={saving || edit.plusDisabled}
+            onChange={change(setPlus)}
           />
-          <div className="grid grid-cols-2 gap-2">
-            <BalanceAmountField
-              label="더할 금액"
-              compact
-              value={plus}
-              disabled={saving || edit.plusDisabled}
-              onChange={change(setPlus)}
-            />
-            <BalanceAmountField
-              label="뺄 금액"
-              compact
-              value={minus}
-              disabled={saving || edit.minusDisabled}
-              onChange={change(setMinus)}
-            />
-          </div>
-          <p role="alert" className={error ? "text-sm text-red-700" : "sr-only"}>{error ?? ""}</p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="h-11 rounded-md bg-slate-100 px-3 text-sm font-semibold text-slate-700 disabled:text-slate-400"
-            >
-              취소
-            </button>
-            <ActionButton type="submit" size="md" disabled={saving}>
-              {saving ? "저장 중" : "저장"}
-            </ActionButton>
-          </div>
-        </form>
-      </div>
-    </div>
+          <BalanceAmountField
+            label="뺄 금액"
+            compact
+            value={minus}
+            disabled={saving || edit.minusDisabled}
+            onChange={change(setMinus)}
+          />
+        </div>
+        <p role="alert" className={error ? "text-sm text-red-700" : "sr-only"}>{error ?? ""}</p>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={saving}
+            className="h-11 rounded-md bg-slate-100 px-3 text-sm font-semibold text-slate-700 disabled:text-slate-400"
+          >
+            취소
+          </button>
+          <ActionButton type="submit" size="md" disabled={saving}>
+            {saving ? "저장 중" : "저장"}
+          </ActionButton>
+        </div>
+      </form>
+    </ModalCard>
   );
 }
 

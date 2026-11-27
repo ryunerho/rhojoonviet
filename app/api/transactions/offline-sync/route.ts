@@ -1,12 +1,13 @@
 import {
   badRequest,
   internalServerError,
+  invalidRequestFormat,
   jsonCreated,
   jsonOk,
   serviceUnavailable,
 } from "@/lib/api/errors";
-import { getCurrentExchangeRates } from "@/lib/fx/server-exchange-rate";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { getCurrentExchangeRates } from "@/lib/fx/server-exchange-rate";
 import { readJsonObject } from "@/lib/validation/input";
 import {
   convertOfflineTransactionDraft,
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
   const body = await readJsonObject<OfflineTransactionDraft>(request);
 
   if (!body) {
-    return badRequest("요청 형식을 확인해 주세요.");
+    return invalidRequestFormat();
   }
 
   const validationError = validateOfflineTransactionDraft(body);
@@ -33,10 +34,7 @@ export async function POST(request: Request) {
 
   const draft = body as OfflineTransactionDraft;
   const supabase = getSupabaseAdminClient();
-
-  if (!supabase) {
-    return serviceUnavailable();
-  }
+  if (!supabase) return serviceUnavailable();
 
   const existing = await supabase
     .from("transactions")

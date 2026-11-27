@@ -29,6 +29,13 @@ export function apiErrorMessage(payload: ApiPayload, fallback: string) {
   return typeof payload.error === "string" && payload.error ? payload.error : fallback;
 }
 
+/** 조회 결과를 성공 본문으로 받는다. 응답이 없으면 화면 문구, 실패 응답이면 서버 문구(없으면 화면 문구)로 예외를 던진다. */
+export function okPayloadOrThrow(result: ApiResponse, fallback: string): ApiPayload {
+  if (result.kind === "noResponse") throw new Error(fallback);
+  if (!result.ok) throw new Error(apiErrorMessage(result.payload, fallback));
+  return result.payload;
+}
+
 /** 응답 본문을 JSON 객체로 읽는다. 읽을 수 없으면 빈 객체(예외 없음). */
 export async function readApiPayload(response: Response): Promise<ApiPayload> {
   try {

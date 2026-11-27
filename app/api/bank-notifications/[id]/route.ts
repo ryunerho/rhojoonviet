@@ -1,10 +1,18 @@
-import { badRequest, internalServerError, jsonError, jsonOk, serviceUnavailable } from "@/lib/api/errors";
+import {
+  badRequest,
+  internalServerError,
+  invalidIdResponse,
+  invalidRequestFormat,
+  jsonError,
+  jsonOk,
+  serviceUnavailable,
+} from "@/lib/api/errors";
+import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import {
   BANK_NOTIFICATION_NOT_PENDING,
   BANK_NOTIFICATION_NOT_PENDING_MESSAGE,
 } from "@/lib/bank-notification/pending";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
-import { isUuid, readJsonObject } from "@/lib/validation/input";
+import { readJsonObject } from "@/lib/validation/input";
 
 // 분류 대기 알림 "무시" (Task 49). 대기 상태일 때만 dismissed로 바꾼다.
 // 등록(registered)은 거래 저장 트리거만 한다. 이 경로로는 바꾸지 않는다.
@@ -16,14 +24,14 @@ type RouteContext = {
 export async function PATCH(request: Request, context: RouteContext) {
   const { id } = await context.params;
 
-  if (!isUuid(id)) {
-    return badRequest("알림 식별자를 확인해 주세요.");
-  }
+  const invalidId = invalidIdResponse(id, "알림 식별자를 확인해 주세요.");
+
+  if (invalidId) return invalidId;
 
   const body = await readJsonObject<{ status?: unknown }>(request);
 
   if (!body) {
-    return badRequest("요청 형식을 확인해 주세요.");
+    return invalidRequestFormat();
   }
 
   if (body.status !== "dismissed") {
@@ -32,9 +40,7 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   const supabase = getSupabaseAdminClient();
 
-  if (!supabase) {
-    return serviceUnavailable();
-  }
+  if (!supabase) return serviceUnavailable();
 
   const { data, error } = await supabase
     .from("bank_notifications")

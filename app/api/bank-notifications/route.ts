@@ -1,4 +1,4 @@
-import { internalServerError, jsonOk } from "@/lib/api/errors";
+import { internalServerError, jsonNoStore } from "@/lib/api/errors";
 import {
   mapBankNotificationRow,
   type BankNotificationRow,
@@ -14,10 +14,7 @@ export async function GET() {
   const supabase = getSupabaseAdminClient();
 
   if (!supabase) {
-    return jsonOk<PendingBankNotificationsResponse>(
-      { notifications: [], supabaseConfigured: false },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    return jsonNoStore<PendingBankNotificationsResponse>({ notifications: [], supabaseConfigured: false });
   }
 
   const { data, error } = await supabase
@@ -33,11 +30,8 @@ export async function GET() {
     return internalServerError("분류 대기 알림을 불러오지 못했습니다.", error);
   }
 
-  return jsonOk<PendingBankNotificationsResponse>(
-    {
-      notifications: ((data ?? []) as BankNotificationRow[]).map(mapBankNotificationRow),
-      supabaseConfigured: true,
-    },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return jsonNoStore<PendingBankNotificationsResponse>({
+    notifications: ((data ?? []) as BankNotificationRow[]).map(mapBankNotificationRow),
+    supabaseConfigured: true,
+  });
 }

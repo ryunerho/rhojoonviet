@@ -9,8 +9,8 @@ import type { DbExcelCommitResponse, DbExcelPreviewResponse } from "@/types/db-e
 export const EXCEL_DOWNLOAD_FAILED_MESSAGE = "Excel 다운로드에 실패했습니다.";
 export const EXCEL_PREVIEW_FAILED_MESSAGE = "업로드 미리보기에 실패했습니다.";
 export const EXCEL_COMMIT_FAILED_MESSAGE = "Excel 업로드 반영에 실패했습니다.";
-export const EXCEL_COMMIT_UNKNOWN_MESSAGE = "Excel 반영 결과를 확인하지 못했습니다. 달력에서 반영 여부를 확인해 주세요.";
-export const SEARCH_FAILED_MESSAGE = "검색에 실패했습니다.";
+const EXCEL_COMMIT_UNKNOWN_MESSAGE = "Excel 반영 결과를 확인하지 못했습니다. 달력에서 반영 여부를 확인해 주세요.";
+const SEARCH_FAILED_MESSAGE = "검색에 실패했습니다.";
 
 export type RequestFailure =
   | { kind: "rejected"; message: string }

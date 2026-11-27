@@ -344,9 +344,7 @@ function createFakeStorage() {
 function compileApiRequestIn(context) {
   const saved = context.exports;
   context.exports = {};
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "lib/client/api-request.ts"), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "api-request.ts",
-  }).outputText, context);
+  runTranspiledInContext("lib/client/api-request.ts", context);
   const loaded = context.exports;
   context.exports = saved;
   return loaded;
@@ -436,20 +434,18 @@ function renderAnalyticsForQuery(query, editingTransaction = null) {
   const context = vm.createContext({ exports: {}, require: (request) => {
     if (request === "react") return { useState: (initial) => [typeof initial === "function" ? initial() : initial, () => {}], useMemo: (fn) => fn(), useEffect: () => {} };
     if (request === "react/jsx-runtime") return require(request);
-    if (request === "lucide-react") return { ChevronLeft: "svg", ChevronRight: "svg", Trash2: "svg" };
-    if (request.includes("transaction-save-complete-popup")) return { TransactionSaveCompletePopup: "Popup" };
+    if (request.includes("transaction-save-complete-popup")) return { TransactionSaveCompletePopup: "Popup", saveCompletePopupProps: (action, descriptions) => ({ action, description: descriptions[action] }) };
     if (request.includes("use-monthly-transactions")) return { useMonthlyTransactions: () => query };
     if (request.includes("app-settings-provider")) return { useAppSettings: () => ({ selectedCurrency: "VND", selectedCurrencyVersion: 0, ratesToKrw: { VND: "0.0056", KRW: "1" } }) };
     if (request.includes("use-transaction-edit")) return { useTransactionEdit: () => ({ editingTransaction, openEdit: () => {} }) };
     if (request.includes("transaction-edit-sheet")) return { TransactionEditSheet: "EditSheet" };
     if (request.includes("currency-toggle")) return { CurrencyToggle: "CurrencyToggle" };
+    if (request.includes("month-nav")) return { MonthNav: "MonthNav" };
     if (request.includes("status-message")) return { StatusMessage: "StatusMessage" };
     if (request === "@/lib/calendar/date") return { ...requireProject("lib/calendar/date.ts"), getCurrentMonthValue: () => "2026-10" };
     return requireProject(request.slice(2));
   } });
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8"), {
-    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "analytics-view.tsx",
-  }).outputText, context);
+  runTranspiledInContext("components/analytics/analytics-view.tsx", context, { jsx: true });
   const root = context.exports.AnalyticsView();
   const nodes = [];
   const collect = (node) => {
@@ -567,9 +563,7 @@ function loadClientWriteModule(file, { fetch, cache }) {
         return requireProject(request.slice(2));
       },
     });
-    vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, modulePath), "utf8"), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: path.basename(modulePath),
-    }).outputText, context);
+    runTranspiledInContext(modulePath, context);
     loaded.set(modulePath, context.exports);
     return context.exports;
   };
@@ -656,9 +650,7 @@ function createQuickRegisterHarness({ fetchResponse, online = true }) {
       return requireProject(request.slice(2));
     },
   });
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, "components/calendar/use-bank-notification-quick-register.ts"), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 }, fileName: "use-bank-notification-quick-register.ts",
-  }).outputText, context);
+  runTranspiledInContext("components/calendar/use-bank-notification-quick-register.ts", context);
   const options = {
     onRegistered: (id, date) => events.push(["registered", id, date]),
     onUnavailable: (id, message) => events.push(["unavailable", id, message]),
@@ -685,7 +677,15 @@ const quickNotification = {
   rawText: "계좌번호 **1234 출금- VND 100,000.",
 };
 
+/** Transpile a project .ts/.tsx file and run it inside an existing vm context; the module lands in context.exports. */
+function runTranspiledInContext(relPath, context, { jsx = false } = {}) {
+  const compilerOptions = { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 };
+  if (jsx) compilerOptions.jsx = ts.JsxEmit.ReactJSX;
+  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, relPath), "utf8"), { compilerOptions, fileName: relPath }).outputText, context);
+}
+
 module.exports = {
+  runTranspiledInContext,
   assert,
   fs,
   Module,

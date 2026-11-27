@@ -1,4 +1,4 @@
-import { internalServerError, jsonOk } from "@/lib/api/errors";
+import { internalServerError, jsonNoStore } from "@/lib/api/errors";
 import { getCurrentExchangeRates } from "@/lib/fx/server-exchange-rate";
 
 export const dynamic = "force-dynamic";
@@ -7,11 +7,7 @@ export async function GET() {
   try {
     const quote = await getCurrentExchangeRates();
 
-    return jsonOk(quote, {
-      headers: {
-        "Cache-Control": "no-store",
-      },
-    });
+    return jsonNoStore(quote);
   } catch (error) {
     return internalServerError("환율 조회에 실패했습니다.", error, 503);
   }

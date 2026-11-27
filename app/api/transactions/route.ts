@@ -1,11 +1,18 @@
-import { badRequest, internalServerError, jsonCreated, jsonError, serviceUnavailable } from "@/lib/api/errors";
+import {
+  badRequest,
+  internalServerError,
+  invalidRequestFormat,
+  jsonCreated,
+  jsonError,
+  serviceUnavailable,
+} from "@/lib/api/errors";
+import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import {
   BANK_NOTIFICATION_NOT_PENDING,
   BANK_NOTIFICATION_NOT_PENDING_MESSAGE,
   isBankNotificationLinkError,
 } from "@/lib/bank-notification/pending";
 import { validateConvertedTransactionAmounts } from "@/lib/fx/transaction-amounts";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import {
   TRANSACTION_RECORD_SELECT,
   toTransactionInsertRow,
@@ -19,7 +26,7 @@ export async function POST(request: Request) {
   const body = await readJsonObject<TransactionDraft>(request);
 
   if (!body) {
-    return badRequest("요청 형식을 확인해 주세요.");
+    return invalidRequestFormat();
   }
 
   const validationError = validateTransactionDraft(body);
@@ -30,9 +37,7 @@ export async function POST(request: Request) {
 
   const supabase = getSupabaseAdminClient();
 
-  if (!supabase) {
-    return serviceUnavailable();
-  }
+  if (!supabase) return serviceUnavailable();
 
   const { data, error } = await supabase
     .from("transactions")

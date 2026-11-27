@@ -13,9 +13,9 @@ import { saveNewTransaction, TRANSACTION_SAVE_FAILED_MESSAGE } from "@/lib/clien
 // 분류 대기 "바로 등록" (Task 78). 입력 시트와 같은 조건으로 저장한다:
 // 온라인에서만, 저장 직전 환율(조회 중이면 그 결과, 60초 넘었으면 새로 받은 환율)로, 같은 거래 API·알림 연결로.
 
-export const QUICK_REGISTER_OFFLINE_MESSAGE = "알림 등록은 인터넷에 연결된 상태에서 할 수 있습니다.";
-export const QUICK_REGISTER_RATE_MESSAGE = "환율 상태를 확인해 주세요.";
-export const QUICK_REGISTER_FAILED_MESSAGE = TRANSACTION_SAVE_FAILED_MESSAGE;
+const QUICK_REGISTER_OFFLINE_MESSAGE = "알림 등록은 인터넷에 연결된 상태에서 할 수 있습니다.";
+const QUICK_REGISTER_RATE_MESSAGE = "환율 상태를 확인해 주세요.";
+const QUICK_REGISTER_FAILED_MESSAGE = TRANSACTION_SAVE_FAILED_MESSAGE;
 
 type QuickRegisterOptions = {
   onRegistered: (id: string, spentDate: string) => void;

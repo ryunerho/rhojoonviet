@@ -1,4 +1,11 @@
-import { badRequest, internalServerError, jsonError, jsonOk, serviceUnavailable } from "@/lib/api/errors";
+import {
+  badRequest,
+  internalServerError,
+  jsonError,
+  jsonNoStore,
+  jsonOk,
+  serviceUnavailable,
+} from "@/lib/api/errors";
 import { toElectricityRateSettings } from "@/lib/electric/electric-record-store";
 import { isCurrencyCode } from "@/lib/fx/currency";
 import { convertCurrencyToKrw, convertKrwToCurrency } from "@/lib/fx/money";
@@ -32,7 +39,7 @@ export async function GET() {
     ]);
 
     if (!supabase || !settingsResult) {
-      return jsonOk({ selectedCurrency: "VND", supabaseConfigured: false, ...rates }, { headers: { "Cache-Control": "no-store" } });
+      return jsonNoStore({ selectedCurrency: "VND", supabaseConfigured: false, ...rates });
     }
 
     const { data, error } = settingsResult;
@@ -40,12 +47,12 @@ export async function GET() {
 
     const selectedCurrency = (data as SettingsRow | null)?.selected_currency ?? "VND";
     const settings = data as SettingsRow | null;
-    return jsonOk({
+    return jsonNoStore({
       selectedCurrency,
       supabaseConfigured: true,
       ...toElectricityRateSettings(settings),
       ...rates,
-    }, { headers: { "Cache-Control": "no-store" } });
+    });
   } catch (error) {
     return internalServerError("설정과 환율 정보를 불러오지 못했습니다.", error, 503);
   }

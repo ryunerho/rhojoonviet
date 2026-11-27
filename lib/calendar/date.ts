@@ -15,7 +15,7 @@ export function getTodayDateValue(now = new Date()) {
   return toDateValue(now);
 }
 
-export function toMonthValue(year: number, month: number) {
+function toMonthValue(year: number, month: number) {
   return `${year}-${`${month}`.padStart(2, "0")}`;
 }
 
@@ -106,7 +106,7 @@ function parseMonthValue(monthValue: string) {
   return [year, month] as const;
 }
 
-function toDateValue(date: Date) {
+export function toDateValue(date: Date) {
   const year = date.getFullYear();
   const month = `${date.getMonth() + 1}`.padStart(2, "0");
   const day = `${date.getDate()}`.padStart(2, "0");

@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 
 import { badRequest, internalServerError, serviceUnavailable } from "@/lib/api/errors";
+import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { isCurrencyCode } from "@/lib/fx/currency";
 import { createTransactionsWorkbookBuffer, isValidDateRange, type TransactionExportRow } from "@/lib/db-excel/transactions";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { readAllTransactionPages } from "@/lib/transactions/transaction-lookup";
 import type { DbExcelScope } from "@/types/db-excel";
 
 export async function GET(request: Request) {
@@ -21,17 +22,10 @@ export async function GET(request: Request) {
 
   const supabase = getSupabaseAdminClient();
 
-  if (!supabase) {
-    return serviceUnavailable();
-  }
+  if (!supabase) return serviceUnavailable();
 
-  const pageSize = 1000;
-  const rows: (TransactionExportRow & { id: string })[] = [];
-  const ids = new Set<string>();
-  let expectedCount: number | null = null;
-
-  function scopedQuery(head = false) {
-    const table = supabase!.from("transactions");
+  const scopedQuery = (head = false) => {
+    const table = supabase.from("transactions");
     let query = (head
       ? table.select("id", { count: "exact", head: true })
       : table.select(
@@ -43,47 +37,13 @@ export async function GET(request: Request) {
       query = query.gte("spent_date", parsed.from).lte("spent_date", parsed.to);
     }
 
-    query = query.eq("input_currency", currency);
-
-    return query;
-  }
+    return query.eq("input_currency", currency);
+  };
 
   let workbook: Buffer;
 
   try {
-    do {
-      const { data, error, count } = await scopedQuery()
-        .order("spent_date", { ascending: true })
-        .order("created_at", { ascending: true })
-        .order("id", { ascending: true })
-        .range(rows.length, rows.length + pageSize - 1);
-
-      if (error) {
-        throw error;
-      }
-
-      if (count === null || !Number.isSafeInteger(count) || count < 0 || !Array.isArray(data)) {
-        throw new Error("Transaction export completeness could not be verified.");
-      }
-
-      expectedCount ??= count;
-
-      if (count !== expectedCount || data.length > pageSize || rows.length + data.length > expectedCount
-        || (data.length === 0 && rows.length < expectedCount)) {
-        throw new Error("Transaction export row count changed or a page is missing.");
-      }
-
-      for (const row of data as (TransactionExportRow & { id: string })[]) {
-        if (typeof row.id !== "string" || !row.id || ids.has(row.id)) {
-          throw new Error("Transaction export contains a missing or duplicate ID.");
-        }
-
-        ids.add(row.id);
-        rows.push(row);
-      }
-      // A server can return less than pageSize even when more rows remain.
-    } while (rows.length < expectedCount);
-
+    const rows = await readAllTransactionPages<TransactionExportRow & { id: string }>(() => scopedQuery(), "Transaction export");
     const { count, error } = await scopedQuery(true);
 
     if (error) {
@@ -91,7 +51,7 @@ export async function GET(request: Request) {
     }
 
     // This detects count changes, but separate reads are not a DB snapshot.
-    if (count !== expectedCount || rows.length !== expectedCount) {
+    if (count !== rows.length) {
       throw new Error("Transaction export final row count does not match.");
     }
 

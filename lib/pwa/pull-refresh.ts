@@ -1,5 +1,5 @@
 export const PULL_REFRESH_THRESHOLD = 64;
-export const PULL_REFRESH_MAX_DISTANCE = 120;
+const PULL_REFRESH_MAX_DISTANCE = 120;
 const PULL_SLOP = 10;
 
 export function getPullRefreshMode(userAgent: string, maxTouchPoints: number, standalone: boolean) {

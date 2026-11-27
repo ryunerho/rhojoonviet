@@ -8,7 +8,7 @@ import {
 import type { CalendarTransaction } from "@/types/calendar";
 import type { SpendingCategory } from "@/types/transactions";
 
-export const DAILY_COLOR_EXCLUDED_CATEGORIES: ReadonlySet<SpendingCategory> = new Set([
+const DAILY_COLOR_EXCLUDED_CATEGORIES: ReadonlySet<SpendingCategory> = new Set([
   "주거",
   "기타",
 ]);

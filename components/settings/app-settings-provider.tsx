@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { isCurrencyCode, type CurrencyCode } from "@/lib/fx/currency";
 import type { ExchangeRateStatus } from "@/lib/fx/exchange-rate";
-import { apiErrorMessage, jsonRequest, requestApi } from "@/lib/client/api-request";
+import { apiErrorMessage, jsonRequest, okPayloadOrThrow, requestApi } from "@/lib/client/api-request";
 import { createRateKeeper, type RateSnapshot } from "@/lib/client/rate-keeper";
 
 export type CurrencyOption = { code: CurrencyCode; nameKo: string; nameEn: string };
@@ -216,9 +216,7 @@ async function fetchSettingsPayload() {
   // 응답이 없거나 본문을 못 읽어도 브라우저 영어 오류 대신 화면 문구를 쓴다(Task 96).
   const fallback = "설정을 불러오지 못했습니다.";
   const result = await requestApi("/api/settings", { cache: "no-store" });
-  if (result.kind === "noResponse") throw new Error(fallback);
-  if (!result.ok) throw new Error(apiErrorMessage(result.payload, fallback));
-  const payload = result.payload as SettingsPayload;
+  const payload = okPayloadOrThrow(result, fallback) as SettingsPayload;
   // 2xx라도 환율이 없으면 읽지 못한 것으로 본다(KRW만 남은 환율로 계산하지 않게).
   if (typeof payload.vndToKrw !== "string") throw new Error(fallback);
   return payload;

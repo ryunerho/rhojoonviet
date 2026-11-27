@@ -4,7 +4,6 @@ const {
   assert,
   fs,
   path,
-  ts,
   vm,
   rootDir,
   test,
@@ -19,6 +18,7 @@ const {
   NETWORK_FAILURE,
   jsonResponse,
   htmlResponse,
+  runTranspiledInContext,
 } = require("./harness.cjs");
 
 // 거래 조회 route(달력·분석·메모 검색)를 가짜 transactions 테이블로 실행한다(Task 98~100).
@@ -345,9 +345,7 @@ function createQueryHookRunner(file, exportName, { fetchResponse, env = "product
     if (request === "lucide-react" || request.startsWith("@/components/")) return stub;
     return requireProject(request.slice(2));
   };
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, file), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }, fileName: path.basename(file),
-  }).outputText, context);
+  runTranspiledInContext(file, context, { jsx: true });
   const render = () => {
     index = 0;
     const value = context.exports[exportName]({ children: null });
@@ -509,9 +507,7 @@ test("Task 97: memo field shows a clear button only when text exists and clears 
     if (request === "lucide-react") return { X: "X" };
     return requireProject(request.slice(2));
   };
-  vm.runInContext(ts.transpileModule(fs.readFileSync(path.join(rootDir, file), "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }, fileName: path.basename(file),
-  }).outputText, context);
+  runTranspiledInContext(file, context, { jsx: true });
   const find = (node, type) => {
     if (!node || typeof node !== "object") return null;
     if (Array.isArray(node)) return node.map((child) => find(child, type)).find(Boolean) ?? null;
@@ -578,7 +574,7 @@ test("Task 104: pull-to-refresh asks for confirmation only when there is real in
   // 설정 탭 기간: 현재 날짜가 아니라 화면을 연 시점의 기본 기간과 비교한다(자정을 넘겨도 그대로).
   const view = read("components/database/database-view.tsx");
   assert.match(view, /scope !== "all" \|\| rangeChanged\)\}/);
-  assert.doesNotMatch(view, /!== today\(\)|!== firstDayOfMonth\(\)/);
+  assert.doesNotMatch(view, /!== getTodayDateValue\(\)|!== firstDayOfMonth\(\)|!== `\$\{getCurrentMonthValue\(\)\}-01`/);
   const hook = read("components/database/use-transactions-excel.ts");
   assert.match(hook, /const \[initialRange\] = useState\(\(\) => \(\{ from, to \}\)\);/);
   assert.match(hook, /const rangeChanged = from !== initialRange\.from \|\| to !== initialRange\.to;/);

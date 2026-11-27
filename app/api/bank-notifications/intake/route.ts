@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-
+import { jsonNoStore } from "@/lib/api/errors";
 import { passwordsMatch } from "@/lib/auth/password";
 import { MEMO_RULES_MAX_COUNT, findMemoRule, type BankMemoRuleRow } from "@/lib/bank-notification/memo-rules";
 import { normalizeBankNotificationText, parseBankNotification, toVietnamDate } from "@/lib/bank-notification/parse";
@@ -20,7 +19,7 @@ type IntakeRequest = {
 };
 
 function respond(body: Record<string, unknown>, status: number) {
-  return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
+  return jsonNoStore(body, { status });
 }
 
 function readBearerToken(request: Request) {

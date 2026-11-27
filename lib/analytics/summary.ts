@@ -4,14 +4,13 @@ import {
   formatDisplayAmountScaled,
   getTransactionDisplayAmount,
   parseDisplayAmountScaled,
-  sumDisplayCurrencyAmounts,
 } from "@/lib/transactions/display-amount";
 import type { CalendarTransaction } from "@/types/calendar";
 import type { CategorySummary } from "@/types/analytics";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
 
-export const CATEGORY_COLORS: Record<SpendingCategory, string> = {
+const CATEGORY_COLORS: Record<SpendingCategory, string> = {
   식비: "#f85f5a",
   생활: "#ff9f4a",
   유흥: "#ffd34f",
@@ -62,10 +61,6 @@ export function summarizeByCategory(
   })
     .filter((summary) => parseDisplayAmountScaled(summary.amount) > BigInt(0))
     .sort((left, right) => compareDisplayAmounts(right.amount, left.amount));
-}
-
-export function sumCurrencyAmounts(values: string[]) {
-  return sumDisplayCurrencyAmounts(values);
 }
 
 export function filterTransactionsByCategory(transactions: CalendarTransaction[], category: SpendingCategory | null) {

@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 
 import { spawn } from "node:child_process";
-import { setTimeout as delay } from "node:timers/promises";
+import { appendLog, createServerState, stopServer, waitForServer } from "./lib/smoke-server.mjs";
 
 const host = "127.0.0.1";
 const port = Number(process.env.AUTH_CONFIG_SMOKE_TEST_PORT ?? 3211);
 const baseUrl = `http://${host}:${port}`;
-const logs = [];
-let serverExit = null;
+const serverState = createServerState();
 
 const server = spawn(
   process.execPath,
@@ -26,14 +25,14 @@ const server = spawn(
   },
 );
 
-server.stdout.on("data", appendLog);
-server.stderr.on("data", appendLog);
+server.stdout.on("data", (chunk) => appendLog(serverState, chunk));
+server.stderr.on("data", (chunk) => appendLog(serverState, chunk));
 server.on("exit", (code, signal) => {
-  serverExit = { code, signal };
+  serverState.exit = { code, signal };
 });
 
 try {
-  await waitForServer();
+  await waitForServer(serverState, { baseUrl, startupLabel: "auth config test" });
 
   const apiResponse = await fetch(`${baseUrl}/api/transactions/calendar?month=2026-08`, {
     redirect: "manual",
@@ -66,59 +65,5 @@ try {
 
   console.log("auth configuration smoke test passed");
 } finally {
-  await stopServer();
-}
-
-function appendLog(chunk) {
-  logs.push(chunk.toString());
-
-  if (logs.length > 60) {
-    logs.shift();
-  }
-}
-
-async function waitForServer() {
-  const deadline = Date.now() + 30_000;
-
-  while (Date.now() < deadline) {
-    if (serverExit) {
-      throw new Error(formatFailure("Next server exited before auth config test started."));
-    }
-
-    try {
-      const response = await fetch(`${baseUrl}/login`, { redirect: "manual" });
-
-      if (response.status === 200) {
-        return;
-      }
-    } catch {
-      // The server can take a moment to bind its local port.
-    }
-
-    await delay(300);
-  }
-
-  throw new Error(formatFailure(`Next server did not become ready at ${baseUrl}.`));
-}
-
-async function stopServer() {
-  if (serverExit) {
-    return;
-  }
-
-  server.kill("SIGTERM");
-  await delay(1_000);
-
-  if (!serverExit) {
-    server.kill("SIGKILL");
-  }
-}
-
-function formatFailure(message) {
-  const exitMessage = serverExit
-    ? `\nserver exit: code=${serverExit.code ?? "null"} signal=${serverExit.signal ?? "null"}`
-    : "";
-  const logMessage = logs.length > 0 ? `\nserver logs:\n${logs.join("")}` : "";
-
-  return `${message}${exitMessage}${logMessage}`;
+  await stopServer(serverState, server);
 }

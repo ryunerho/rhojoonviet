@@ -1,6 +1,5 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { formatMeterDisplay } from "@/components/electric/electric-meter-format";
@@ -12,11 +11,11 @@ import { ElectricReplacementDialog } from "@/components/electric/electric-replac
 import { useElectricMutations } from "@/components/electric/use-electric-mutations";
 import { useElectricReadings } from "@/components/electric/use-electric-readings";
 import { useAppSettings } from "@/components/settings/app-settings-provider";
-import { TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
+import { saveCompletePopupProps, TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { NoticeDialog } from "@/components/ui/notice-dialog";
 import { StatusMessage } from "@/components/ui/status-message";
-import { addMonths, formatDateLabel } from "@/lib/calendar/date";
+import { addMonths, formatDateLabel, getTodayDateValue } from "@/lib/calendar/date";
 import { DEFAULT_ELECTRICITY_RATE_SETTINGS } from "@/lib/electric/constants";
 import { formatCurrencyAmount, sanitizeCurrencyAmount, type CurrencyCode } from "@/lib/fx/currency";
 import { convertCurrencyToKrw, convertKrwToCurrency } from "@/lib/fx/money";
@@ -24,15 +23,6 @@ import type { ElectricMeterReading } from "@/types/electric";
 
 // 앱이 이보다 오래 가려져 있다가 다시 보이면 전기 기록을 다시 불러온다(달력과 같은 기준).
 const RESUME_RELOAD_AFTER_MS = 60_000;
-
-const today = () => {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = `${date.getMonth() + 1}`.padStart(2, "0");
-  const day = `${date.getDate()}`.padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-};
 
 export function ElectricView() {
   const {
@@ -45,7 +35,7 @@ export function ElectricView() {
     selectedCurrencyVersion,
   } = useAppSettings();
   // 설치형 앱은 자정을 넘겨 백그라운드에 남을 수 있어 "오늘"을 상태로 두고 다시 보일 때 갱신한다.
-  const [todayValue, setTodayValue] = useState(today);
+  const [todayValue, setTodayValue] = useState(() => getTodayDateValue());
   const [readingDate, setReadingDate] = useState(todayValue);
   const [meterValue, setMeterValue] = useState("");
   const [currencySelection, setCurrencySelection] = useState<{ version: number; currency: CurrencyCode } | null>(null);
@@ -114,7 +104,7 @@ export function ElectricView() {
 
       const hiddenFor = hiddenAt ? Date.now() - hiddenAt : 0;
       hiddenAt = 0;
-      const nextToday = today();
+      const nextToday = getTodayDateValue();
 
       if (nextToday !== todayValue) {
         setTodayValue(nextToday);
@@ -319,13 +309,11 @@ export function ElectricView() {
 
       {saveCompleteAction && (
         <TransactionSaveCompletePopup
-          title={saveCompleteAction === "deleted" ? "삭제 완료" : saveCompleteAction === "updated" ? "수정 완료" : "저장 완료"}
-          description={saveCompleteAction === "deleted"
-            ? "계량기 기록이 삭제되었습니다."
-            : saveCompleteAction === "updated"
-              ? "계량기 수치가 수정되었습니다."
-              : "계량기 수치가 기록되었습니다."}
-          {...(saveCompleteAction === "deleted" ? { icon: Trash2, tone: "danger" as const } : {})}
+          {...saveCompletePopupProps(saveCompleteAction, {
+            saved: "계량기 수치가 기록되었습니다.",
+            updated: "계량기 수치가 수정되었습니다.",
+            deleted: "계량기 기록이 삭제되었습니다.",
+          })}
           onClose={mutations.closeSaveComplete}
         />
       )}

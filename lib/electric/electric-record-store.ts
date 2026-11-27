@@ -36,7 +36,7 @@ export function toElectricityRateSettings(row: ElectricityRateSettingsRow | null
 }
 
 /** 한 달의 전기 기록(일자 오름차순). */
-export async function fetchElectricMonthRows(supabase: SupabaseClient, month: string) {
+async function fetchElectricMonthRows(supabase: SupabaseClient, month: string) {
   const range = getMonthRange(month);
   const { data, error } = await supabase
     .from("electric_meter_readings")
