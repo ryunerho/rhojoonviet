@@ -2,223 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~83은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~99는 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 84: 저장용 환율 — 열 때 항상 조회, 저장 직전 60초 넘었으면 다시 조회 (2026-11-06)
-
-- 배경: Task 83에서 확정한 환율 규칙을 코드에 반영한다(아키텍처 리뷰 "저장용 환율" 후보). 지금은 입력 화면을 열어도 60초 이내면 조회하지 않고, 저장할 때는 환율을 받는 중이면 막기만 한다. 시트를 열고 오래 입력하면 오래된 환율로 저장된다. 열 때 받는 동안 저장 버튼이 꺼져 있어 저장도 늦어진다.
-- 범위: `lib/client/rate-keeper.ts`(새 파일, React 없는 환율 보관 module), `components/settings/app-settings-provider.tsx`, `components/forms/use-spending-form.ts`, `components/calendar/use-bank-notification-quick-register.ts`, `components/electric/electric-view.tsx`, `scripts/domain-smoke-test.cjs`. API·DB·계산 함수 변경 없음.
-  1. 입력 화면(입력 시트, 전기 탭)을 열면 60초와 상관없이 조회한다(첫 조회 중이면 그 결과를 쓴다).
-  2. 저장 직전: 조회 중이면 그 결과를 기다리고, 마지막 조회가 60초를 넘었으면 다시 받은 뒤 그 환율로 금액을 계산해 저장한다. 60초 이내면 다시 받지 않는다.
-  3. 조회 중에도 저장 버튼을 막지 않는다(누르면 위 2번대로 기다린 뒤 저장).
-  4. 환율을 받지 못하면: 입력 시트는 기존 "응답 없음" 처리와 같이 오프라인 보관함으로, 알림 등록·전기 탭은 오류 문구.
-  - 앱 복귀(visibility) 시 60초 기준 조회, 계산 탭 새로고침 버튼은 그대로.
-- 완료 기준: `npm run verify:isolated` 통과. rate keeper를 가짜 fetch·시계로 동작 테스트(열 때 조회, 60초 이내 재사용, 60초 초과 재조회, 조회 중 공유, 실패, stale 폴백). 입력 시트·알림 등록이 저장 직전 새 환율로 저장하는지 훅 테스트.
-- 결과(커밋 `af7bad1`, 운영 배포·smoke 확인 기록은 `e25d355`): `lib/client/rate-keeper.ts`(React 없는 환율 보관: 열 때 조회·60초 기준 재사용·조회 공유·실패 시 null)를 만들고 설정 provider를 연결했다. provider interface는 `refreshRatesIfOld`를 빼고 `refreshRatesOnOpen`·`ratesForSaving`을 더했다. 입력 시트·알림 바로 등록·전기 탭(교체 확인 저장 포함)은 열 때 조회하고, 저장 직전 `ratesForSaving()` 환율로 금액을 계산해 저장한다. 조회 중에도 저장 버튼을 막지 않는다. 입력 시트에서 환율을 못 받으면 기존 "응답 없음"과 같이 오프라인 보관함으로 보낸다.
-- 검증: `npm run verify:isolated` exit 0. 도메인 100개(Task 67 source-regex 테스트를 rate keeper 동작 테스트로 교체, Task 68 전기·Task 78 알림 등록 테스트를 새 흐름에 맞춤), route 41.
-- 미실행: 운영 배포·실기기 확인 없음. 입력 시트 저장 흐름은 훅 동작 테스트가 아니라 source 확인만(후보 "저장 경로 합치기"에서 동작 테스트로 바꿀 예정). 60초 넘게 입력하면 미리보기 금액과 저장 금액이 조금 다를 수 있다. 저장 완료 팝업은 금액을 보여 주지 않고, 달력 목록은 실제 저장 값(캐시 반영)을 보여 준다(코드로 확인).
-
-### Task 85: 거래 기록 module 1a — 저장 금액 규칙을 한 곳에 모으기 (2026-11-06)
-
-- 배경: 아키텍처 계획 2번(거래 기록 module)의 첫 단계. 거래 저장 금액 6필드(`amountVnd`·`amountKrw`·`inputCurrency`·`inputAmount`·`inputToKrw`·`vndToKrw`)를 만들고 검사하는 코드가 7곳에 흩어져 있다. `isPositiveCurrencyAmount` 3벌, `isPositiveInteger` 2벌, 환율 regex 여러 벌, 레거시 `inputToKrw` 대체값 2벌, insert 컬럼 목록 2벌.
-- 범위: `lib/transactions/transaction-record.ts`(새 파일), `scripts/domain-smoke-test.cjs`, `GLOSSARY.md`(새 파일, 용어 "거래 기록"). **기존 호출 코드는 바꾸지 않는다(동작 변화 없음).** 서버 사용은 1b, 클라이언트 사용·캐시 불일치 수정은 1c.
-  - 새 module: 금액·환율 형식 검사, 금액 6필드 검사, 저장 금액 계산(`calculateTransactionAmounts` 사용), 레거시 `inputToKrw` 대체값, insert 행 변환, 저장 응답 select 문자열.
-- 완료 기준: `npm run verify:isolated` 통과. 새 module 동작 테스트가 지금 route·offline-sync·quick-register의 결과와 같은 값을 내는지 확인.
-- 결과(앱 변경은 `feat:` 커밋, 이 기록은 `docs:` 커밋): `lib/transactions/transaction-record.ts`를 만들었다. 기존 호출 코드는 바꾸지 않았다(동작 변화 없음).
-  - 내용: 저장 응답 select 문자열(`TRANSACTION_RECORD_SELECT`), 형식 검사(`isPositiveIntegerAmount`·`isPositiveCurrencyAmount`·`isStoredRate`), 금액 4필드 검사(`validateTransactionAmountFields`, POST·PATCH 공통 문구), 환율 2필드 검사(`validateTransactionRateFields`, POST용), 옛 거래 입력 통화 환율 대체값(`resolveStoredInputToKrw`), 저장 금액 6필드 계산(`buildTransactionRecordAmounts`), insert 행 변환(`toTransactionInsertRow`).
-  - `GLOSSARY.md`를 새로 만들고 "거래 기록" 용어를 등록했다.
-  - 1b·1c로 옮길 때 고를 차이(지금 코드끼리 다름):
-    1. `buildTransactionRecordAmounts`는 반올림해 0이 되는 금액이면 null을 준다. 지금 알림 바로 등록·입력 시트는 "0"을 그대로 보내고 서버가 400으로 거부한다.
-    2. 정수 금액 검사: 거래 route는 앞자리 0·자릿수 제한 없음(`/^\d+$/`), offline-sync route는 `^[1-9]\d{0,17}$`(DB numeric(18,0)). module은 거래 route 규칙을 따랐다.
-    3. 수정 시트의 `isUsableRate`는 공백을 잘라 내고 소수 자릿수 제한이 없다. module의 `isStoredRate`는 둘 다 허용하지 않는다(거래 route와 같음).
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 101개(100 → 101, 새 1개: 형식 검사, 금액·환율 필드 문구, 옛 거래 대체값, 저장 금액 계산이 서버 검사를 통과하고 알림 바로 등록·오프라인 동기화 결과와 같은지, insert 행이 지금 두 API 열과 같은지, select 문자열이 POST route와 같은지). PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
-- 미실행: 새 module을 쓰는 코드가 아직 없어서 운영 동작은 바뀌지 않는다. 운영 배포 후 확인할 동작 변화도 없다.
-
-### Task 86: 거래 기록 module 1b — 서버 route가 module 사용 (2026-11-06)
-
-- 배경: 아키텍처 계획 2번의 두 번째 단계. Task 85에서 만든 `lib/transactions/transaction-record.ts`를 서버 쪽이 쓰게 해서 금액·환율 검사와 insert 열 목록의 복사본을 없앤다.
-- 범위: `app/api/transactions/route.ts`, `app/api/transactions/[id]/route.ts`, `app/api/transactions/offline-sync/route.ts`, `lib/transactions/offline-sync.ts`, `lib/transactions/transaction-record.ts`, `scripts/domain-smoke-test.cjs`. 클라이언트(입력 시트·알림 등록·수정 시트)와 캐시 불일치 수정은 1c.
-- 사용자 결정(2026-11-06, Task 85의 차이 3개):
-  1. 정수 금액 검사는 DB numeric(18,0)에 맞춰 `^[1-9]\d{0,17}$`로 통일한다. 거래 저장·수정 API에서 19자리 이상은 DB 오류(500) 대신 400이 된다. 앞자리 0은 지금도 금액 일치 검사에서 400이고 문구만 "VND/KRW 금액을 확인해 주세요."로 바뀐다.
-  2. 반올림해 0원이 되는 금액은 거부한다. 서버는 지금도 400이라 서버 동작은 그대로다.
-  3. 환율 형식은 서버 규칙(공백 불허, 소수 8자리)을 유지한다. 서버 동작은 그대로이고, 수정 시트 `isUsableRate`는 1c에서 맞춘다.
-- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0, 기존 route 테스트 통과. 도메인 테스트에서 세 API를 직접 호출해 검사 결과(상태 코드·문구·insert 행)를 module 규칙과 대조한다.
-- 결과(앱 변경은 `feat:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
-  - 거래 저장 API(`transactions/route.ts`): 금액 4필드·환율 2필드 검사를 `validateTransactionAmountFields`·`validateTransactionRateFields`로, insert 열 목록을 `toTransactionInsertRow`로, select 문자열을 `TRANSACTION_RECORD_SELECT`로 바꿨다. 로컬 `isPositiveInteger`·`isPositiveCurrencyAmount`를 지웠다. 검사 순서와 오류 문구는 그대로다.
-  - 거래 수정 API(`[id]/route.ts`): 금액 4필드 검사, 옛 거래 입력 통화 환율 대체값(`resolveStoredInputToKrw`), select 문자열을 module로 바꿨다. 로컬 헬퍼 2개를 지웠다.
-  - 오프라인 동기화 API·`lib/transactions/offline-sync.ts`: `isPositiveIntegerAmount`·`isPositiveCurrencyAmount`·insert 행을 module 것으로 바꿨다.
-  - module `isPositiveIntegerAmount`를 `^[1-9]\d{0,17}$`로 바꿨다(결정 1).
-  - 동작 변화: 거래 저장·수정 API에 19자리 이상 VND/KRW 금액이 오면 DB 오류(500) 대신 400 "VND/KRW 금액을 확인해 주세요."를 준다. 앞자리 0 금액은 400 그대로이고 문구만 금액 일치 문구에서 위 문구로 바뀐다. 결정 2·3은 서버 동작이 그대로다.
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 102개(101 → 102, 새 1개 "Task 86": 세 API를 직접 호출해 insert 행·select·옛 VND 거래 대체값이 module과 같은지, 19자리·앞자리 0·0원·공백 환율·소수 9자리 환율이 DB 호출 없이 400인지, 오프라인 동기화 0원 금액이 insert 없이 400인지). Task 85 테스트는 정수 규칙(18자리, 앞자리 0 불허)과 select 복사본 없음 확인으로 고쳤다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
-- 미실행: 운영 배포 후 실제 저장·수정·오프라인 동기화는 하지 않았다(로그인 후 쓰기라 smoke 범위 밖). 클라이언트 쪽 module 사용과 캐시 불일치 수정은 1c.
-
-### Task 87: 거래 기록 module 1c — 클라이언트가 module 사용, 수정 후 캐시·DB 불일치 수정 (2026-11-06)
-
-- 배경: 아키텍처 계획 2번의 마지막 단계. 입력 시트·알림 바로 등록·수정 시트가 저장 금액을 각자 계산하고, 수정 후 캐시가 옛 거래의 입력 통화 환율을 `null`로 넣어 DB와 달랐다(`use-transaction-edit.ts:99`, 서버는 대체값을 저장).
-- 범위: `components/transactions/use-transaction-edit.ts`, `components/transactions/transaction-edit-sheet.tsx`, `components/forms/use-spending-form.ts`, `lib/bank-notification/quick-register.ts`, `lib/transactions/transaction-record.ts`(주석·매개변수 타입), `scripts/domain-smoke-test.cjs`.
-- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. 수정 후 캐시 값이 서버 `resolveStoredInputToKrw`와 같은지 hook을 실행해 확인한다.
-- 결과(앱 변경은 `fix:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
-  - 수정 후 캐시: `inputToKrw`를 `resolveStoredInputToKrw`로 채운다. 옛 VND 거래는 `vnd_to_krw`, 옛 KRW 거래는 `1`, 그 밖의 옛 거래는 `null`로 서버가 DB에 저장하는 값과 같다. 다시 불러오기 전에도 캐시와 DB가 맞는다.
-  - 입력 시트·알림 바로 등록: 저장 금액 6필드를 `buildTransactionRecordAmounts`로 만든다. 따로 계산하던 `amountKrw`(`convertCurrencyToKrw`)와 `calculateTransactionAmounts` 결과가 하나로 합쳐졌다(값은 같다).
-  - 수정 시트: 로컬 `isUsableRate`(공백 자름, 소수 자릿수 제한 없음)를 module `isStoredRate`로, 옛 거래 대체값을 `resolveStoredInputToKrw`로, 금액 계산을 `buildTransactionRecordAmounts`로 바꿨다(Task 86 결정 3).
-  - 동작 변화(Task 86 결정 2): 반올림해 0원이 되는 금액은 서버에 보내지 않는다. 입력 시트는 "입력 금액을 확인해 주세요."를 보이고, 알림 바로 등록은 draft를 만들지 않아 기존 환율 안내 문구를 보이며, 수정 시트는 저장 버튼이 꺼진다. 전에는 서버로 보내 400을 받았다. 저장 가능한 금액의 값은 그대로다.
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 103개(102 → 103, 새 1개 "Task 87": 수정 hook을 실행해 옛 VND·KRW·기타 통화·환율 있는 거래 4경우의 캐시 `inputToKrw`가 `resolveStoredInputToKrw`와 같은지, 알림 바로 등록 0원·잘못된 환율이 draft 없음인지, 입력 시트·수정 시트가 module을 쓰고 복사본이 없는지). 옛 hook으로 돌리면 이 테스트가 `null !== '0.055'`로 실패하는 것을 확인했다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
-- 미실행: 입력 시트·수정 시트 화면 저장 흐름은 동작 테스트가 아니라 source 확인이다(4번 save gateway에서 동작 테스트로 바꿀 예정). 운영에서 실제 저장·수정은 하지 않았다. iPhone 실기기 미검증.
-
-### Task 88: 전기 기록 module — 월 조회·단가 설정 조회·기본 단가를 한 곳에 모으기 (2026-11-06)
-
-- 배경: 아키텍처 계획 3번. 전기 기록 조회·저장 API(`electric-readings/route.ts`)와 수정·삭제 API(`[id]/route.ts`)에 조회 열 문자열, 월 조회(`fetchMonthRows`), 단가 설정 조회가 따로 복사돼 있었다. 기본 단가 `"4400"` 리터럴도 6곳에 있었다.
-- 범위: `lib/electric/electric-record-store.ts`(새 파일), `lib/electric/constants.ts`, `lib/electric/calculations.ts`, `app/api/electric-readings/route.ts`, `app/api/electric-readings/[id]/route.ts`, `app/api/settings/route.ts`, `components/electric/electric-view.tsx`, `GLOSSARY.md`, `scripts/domain-smoke-test.cjs`. POST의 환율 2개 혼용(아래 미결정)은 동작이 바뀌므로 이번 범위에서 뺐다.
-- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0, 기존 전기 테스트 통과. 응답·오류 문구·DB 조회 순서가 전과 같음을 테스트로 확인한다.
-- 결과(앱 변경은 `chore:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
-  - 새 module `electric-record-store.ts`: `ELECTRIC_READING_SELECT`, `fetchElectricMonthRows`, `fetchElectricityRateSettings`, `toElectricityRateSettings`(설정 행 → 단가 설정, 행이 없으면 기본 단가), `respondWithElectricMonth`(그 달 기록 → 단가 설정 순서로 읽고 전기 탭 응답을 만든다. 오류 문구는 기존 두 문구 그대로).
-  - 전기 API 4개 메서드(GET·POST·PATCH·DELETE)의 응답 끝부분과 두 route의 로컬 조회 함수·조회 열 복사본을 지웠다.
-  - 기본 단가는 `DEFAULT_ELECTRICITY_RATE_SETTINGS`(`lib/electric/constants.ts`) 하나만 쓴다. 쓰이지 않게 된 `ELECTRIC_RATE_VND_PER_KWH`는 지웠다. 설정 API도 `toElectricityRateSettings`를 쓴다.
-  - 동작 변화 없음. `[id]/route.ts`의 Supabase 미설정 분기(도달할 수 없던 코드)가 없어졌다.
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 104개(103 → 104, 새 1개 "Task 88": 월 응답이 `buildElectricReadingsResponse` 결과와 같은지, 기록 → 설정 조회 순서, 기록 오류·설정 오류 500 문구, 기록 오류 뒤 설정을 읽지 않는지, 삭제 API 실제 호출 응답과 조회 순서, 설정 행이 없을 때 기본 단가, route에 조회 복사본이 없고 `"4400"`이 constants에만 있는지). PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
-- 남긴 문제(Task 89에서 처리): 전기 기록 저장(POST)은 `vnd_to_krw`에 클라이언트가 보낸 환율을 저장하고, 단가 VND 환산(`rate_vnd_per_unit`)에는 서버가 새로 받은 VND 환율을 쓴다(`route.ts` 단가 계산부). 한 기록에 VND 환율이 2개 섞인다. 새 기록의 요금은 `rate_amount_per_unit`·`rate_to_krw`로 계산하므로 금액 영향은 옛 호환 열 `rate_vnd_per_unit`에 한정된다.
-- 미실행: 운영에서 실제 전기 저장·수정·삭제는 하지 않았다. iPhone 실기기 미검증.
-
-### Task 89: 전기 기록 저장이 VND 환율 하나만 쓰기 (2026-11-06)
-
-- 배경: Task 88에서 남긴 문제. 전기 기록 저장(POST)은 `vnd_to_krw`에 앱이 보낸 환율을 저장하면서, 단가의 VND 환산(옛 호환 열 `rate_vnd_per_unit`)에는 서버가 새로 받은 VND 환율을 썼다. VND 단가도 KRW를 거쳐 되돌려서, 설정 시점 환율(`rate_to_krw`)과 서버 환율이 다르면 4,400 VND 단가가 다른 값(예: 5,000)으로 저장될 수 있었다.
-- 사용자 결정(2026-11-06): 권장안대로 한 기록에 VND 환율 하나만 쓴다.
-- 범위: `lib/electric/calculations.ts`(`electricRateVndPerUnit` 추가), `app/api/electric-readings/route.ts`, `scripts/domain-smoke-test.cjs`.
-- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. 앱 환율과 서버 환율이 다른 저장 요청에서 `rate_vnd_per_unit`이 기록의 환율로만 계산되는지 저장 API를 호출해 확인한다.
-- 결과(앱 변경은 `fix:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
-  - `electricRateVndPerUnit`: VND 단가는 입력값 그대로, 다른 통화 단가는 단가 환율로 KRW를 구한 뒤 그 기록의 `vnd_to_krw`(앱이 저장 직전에 받은 환율, 60초 규칙)로 VND로 바꾼다.
-  - 저장 API가 이 함수를 쓴다. 서버 환율 조회는 그대로 남는다(단가 설정에 환율이 없을 때 `rate_to_krw`로 쓰기 때문). `rate_to_krw`·`vnd_to_krw`·`rate_amount_per_unit` 저장값은 바뀌지 않는다.
-  - 영향: 새로 저장하는 기록의 `rate_vnd_per_unit`만 바뀐다. 요금 계산은 `rate_amount_per_unit`·`rate_to_krw`가 있으면 그것을 쓰므로 새 기록의 화면 금액은 그대로다. 이미 저장한 기록은 다시 계산하지 않는다(D-014).
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 105개(104 → 105, 새 1개 "Task 89": VND 단가 그대로, USD 단가 환산, 잘못된 단가 빈 값, 저장 API에서 앱 환율 0.0055·서버 환율 0.005·설정 환율 0.0056일 때 VND 단가 4400·USD 단가가 기록 환율로만 환산되는지). 옛 계산으로 돌리면 이 테스트가 `'5000' !== '4400'`으로 실패하는 것을 확인했다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
-- 미실행: 운영에서 실제 전기 저장은 하지 않았다. 운영 DB에 이미 섞인 값으로 저장된 기록이 있는지는 조회하지 않았다(재계산하지 않으므로 고치지 않는다).
-
-### Task 90: 화면 저장 경로를 하나의 client module로 모으기 (2026-11-06)
-
-- 배경: 아키텍처 계획 4번. 입력 시트(`components/forms/use-spending-form.ts`), 알림 바로 등록(`components/calendar/use-bank-notification-quick-register.ts`), 거래 수정·삭제(`components/transactions/use-transaction-edit.ts`)가 거래 API 호출, 오류 응답 해석, 이미 처리된 알림(409 `BANK_NOTIFICATION_NOT_PENDING`) 처리, 저장 후 캐시 반영을 각자 반복한다. 오프라인 보관함으로 보낼지 정하는 판단(`responseReceived`)이 입력 시트 안에 숨어 있고, 이 흐름에는 hook을 실행하는 동작 테스트가 일부(바로 등록·수정 캐시)만 있다.
-- 범위: 새 client module(`lib/client/transaction-save-gateway.ts`), 위 hook 3개, `scripts/domain-smoke-test.cjs`. 서버 API·DB·의존성은 바꾸지 않는다.
-- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. 세 흐름을 hook 실행 동작 테스트로 확인한다(성공·409·네트워크 실패→보관함·서버 오류). 동작이 바뀌는 항목은 사용자 결정을 받아 기록한다.
-- 사용자 결정(2026-11-06, 권장안 채택):
-  1. 저장·수정 요청이 2xx인데 응답 본문을 읽지 못하면 세 화면 모두 저장된 것으로 본다. 이전에는 입력 시트·수정 시트가 실패로 표시했고, 입력 시트는 다시 누르면 새 ID로 같은 거래가 한 번 더 저장될 수 있었다(알림 바로 등록은 이미 성공 처리).
-  2. 응답을 받지 못했거나 오류 응답 본문을 읽지 못하면 한국어 기본 문구("저장에 실패했습니다." / "수정에 실패했습니다." / "삭제에 실패했습니다.")를 보여준다. 이전에는 알림으로 연 입력 시트·수정·삭제에서 브라우저 영어 오류("Load failed", "Unexpected token …")가 그대로 나왔다. 서버가 보낸 오류 문구는 이전처럼 그대로 보여준다.
-- 결과(앱 변경은 `fix:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
-  - 새 `lib/client/transaction-save-gateway.ts`: `saveNewTransaction(draft)`, `saveTransactionEdit(transaction, edit)`, `deleteTransaction(transaction)`. API 호출, 응답 해석, 409 판별, 캐시 반영을 맡고 결과를 `ok` / `notificationUnavailable` / `rejected` / `noResponse` 네 종류로 돌려준다.
-  - 입력 시트: `responseReceived` 변수를 없앴다. 결과가 `noResponse`이거나 저장 직전 환율을 받지 못했을 때만 오프라인 보관함으로 보낸다(같은 `clientTransactionId`라 서버가 이미 저장했어도 동기화에서 중복되지 않는다). 알림 모드에서는 이전처럼 보관함에 넣지 않는다.
-  - 알림 바로 등록·수정·삭제 hook에서 fetch·응답 파싱·캐시 복사 코드가 빠졌다. 화면 문구와 목록 처리 흐름은 위 결정 외에는 그대로다.
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 106개(105 → 106, 새 1개 "Task 90": 입력 시트 성공·2xx 본문 없음·응답 없음→보관함·환율 없음→보관함·보관함 불가 문구·서버 오류 2가지·알림 409·알림 응답 없음, 바로 등록 2xx 본문 없음, 수정 실패 3가지·2xx 본문 없음·월 변경 캐시 비우기, 삭제 4가지, 세 hook에 fetch·캐시 복사본이 없는지). 기존 바로 등록·수정 harness는 gateway를 같은 가짜 fetch·캐시로 불러오게 바꿨다. 세 hook을 이전 코드로 돌리고 같은 가짜 fetch·캐시를 주면 이 테스트가 "2xx 본문 없음" 단계에서 실패하는 것을 확인했다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
-- 미실행: 운영에서 실제 저장·수정·삭제·오프라인 보관은 하지 않았다. iPhone Safari·설치형 PWA 실기기 미검증.
-
-### Task 91: 표시 금액 계산을 하나의 module로 모으기 (2026-11-06)
-
-- 배경: 아키텍처 계획 5번. 표시 금액을 소수 4자리 정수(BigInt)로 바꾸는 `parseAmountScaled`와 되돌리는 문자열 변환이 `lib/transactions/display-amount.ts`, `lib/calendar/transactions.ts`(2벌), `lib/analytics/summary.ts`, `lib/analytics/comparison.ts`에 같은 코드로 복사돼 있다. 한 곳만 고치면 달력·분석 합계가 서로 어긋날 수 있다.
-- 범위: `lib/transactions/display-amount.ts`에 공용 함수를 두고 나머지 세 파일이 쓰게 한다. `scripts/domain-smoke-test.cjs`. 화면·서버 API·DB·의존성은 바꾸지 않는다. 다른 파일이 쓰는 export 이름은 그대로 둔다.
-- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. 표시 금액 결과가 바뀌지 않는다(기존 테스트 그대로 통과). 소수·잘못된 값·자릿수 경계를 공용 함수 테스트로 확인하고, 세 파일에 복사본이 없는지 확인한다.
-- 결과(앱 변경은 `refactor`성 정리라 `chore:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
-  - `lib/transactions/display-amount.ts`에 `DISPLAY_AMOUNT_SCALE`, `parseDisplayAmountScaled`, `formatDisplayAmountScaled`, `compareDisplayAmounts`를 두고 `sumDisplayCurrencyAmounts`도 이 함수로 계산한다.
-  - `lib/calendar/transactions.ts`(`parseAmountScaled`·`sumAmountStrings`·`sumColorBasisAmounts` 안의 복사본), `lib/analytics/summary.ts`(`parseAmountScaled`·`formatAmountScaled`·`compareIntegerStrings`), `lib/analytics/comparison.ts`(`parseAmountScaled`, 일평균 문자열 변환)의 복사본을 지웠다. 다른 파일이 쓰는 export 이름(`sumTransactions`, `sumColorBasisAmounts`, `getTransactionAmount`, `sumCurrencyAmounts`, `getDailyAverage` 등)은 그대로다.
-  - 동작 변화 없음. 화면·서버 API·DB·의존성 변경 없음.
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 107개(106 → 107, 새 1개 "Task 91": 공용 함수의 변환·되돌리기, 합계에서 빠지는 값 8가지, 0.1+0.2=0.3, 비교, 같은 거래의 달력 합계 = 분석 분류별 합의 합, 주거 제외 색 기준, USD·CLF 일평균, 세 파일에 복사본이 없는지). 일회성 확인(커밋하지 않음): HEAD 코드와 새 코드를 무작위 거래 3,000묶음(통화 6개, 잘못된 금액 포함)으로 7개 함수(`sumTransactions`, `sumColorBasisAmounts`, `buildDailyColorAverageBasis`, `summarizeByCategory`, `sumCurrencyAmounts`, `getDailyAverage`, `getDailyAmountTone`)에 넣어 21,000번 비교해 모두 같았다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
-- 미실행: 운영 화면에서 달력·분석 금액을 직접 보지는 않았다(표시 결과가 같다는 것은 위 비교로 확인). iPhone Safari·설치형 PWA 실기기 미검증.
-- 남긴 것(이번 범위 밖, 바꾸지 않음): `formatCalendarAmount`는 소수가 있는 금액의 짧은 표시(예: `1.2k`)를 `Number`로 계산한다. 표시용 반올림이라 저장 금액에는 영향이 없다. `lib/fx/money.ts`의 USD 센트 계산(`USD_AMOUNT_SCALE`)은 단위가 달라 합치지 않았다.
-
-### Task 92: 전기 화면 저장을 controller hook으로 분리 (2026-11-06)
-
-- 배경: 아키텍처 계획 6번(큰 화면 controller 분리). 크기 비교: `electric-view.tsx` 833줄·상태 20개·서버 쓰기 4곳(단가 저장, 기록 저장, 수정, 삭제), `database-view.tsx` 700줄·서버 요청 4곳(Excel 다운로드·미리보기·반영, 검색), `calendar-view.tsx` 809줄·서버 요청 0곳(이미 hook으로 나뉨). 전기 화면의 쓰기 4곳은 응답 본문을 확인 없이 읽어, 연결이 끊기거나 오류 페이지가 오면 브라우저 영어 오류가 보이고 저장 성공 응답을 못 읽으면 실패로 표시한다(Task 90 이전의 거래 저장과 같은 문제).
-- 사용자 결정(2026-11-06, 권장안 채택): 전기 화면 먼저 하고 설정 탭(`database-view.tsx`)은 다음 task로 한다. 달력 화면은 분리하지 않는다. 전기 화면에도 Task 90의 응답 규칙(한국어 기본 문구, 2xx면 저장된 것으로 보고 본문이 없으면 전기 기록을 다시 불러온다)을 적용한다.
-- 범위: 새 `lib/client/api-request.ts`(요청·응답 읽기 공용), 새 `lib/client/electric-save-gateway.ts`, 새 `components/electric/use-electric-mutations.ts`, `components/electric/electric-view.tsx`, `lib/client/transaction-save-gateway.ts`(공용 요청 함수 사용), `scripts/domain-smoke-test.cjs`. 서버 API·DB·의존성·화면 모양은 바꾸지 않는다.
-- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. 전기 저장·교체 확인·수정·삭제·단가 저장을 hook 실행 동작 테스트로 확인한다(성공, 409 두 종류, 응답 없음, 서버 오류, 2xx 본문 없음, 저장 직전 환율). Task 90 테스트는 그대로 통과한다.
-- 결과(앱 변경은 `fix:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
-  - 새 `lib/client/api-request.ts`: `requestApi`(응답 없음은 예외 대신 `noResponse`, 본문을 못 읽으면 빈 객체), `jsonRequest`, `apiErrorMessage`. `lib/client/transaction-save-gateway.ts`도 이 함수를 쓰도록 바꿨다(동작 그대로, Task 90 테스트 그대로 통과).
-  - 새 `lib/client/electric-save-gateway.ts`: `saveElectricityRate`, `saveElectricReading`(같은 날 기록이 있으면 `readingExists`, 교체 시 `replaceExisting`), `updateElectricReading`(날짜 중복은 `dateExists`), `deleteElectricReading`.
-  - 새 `components/electric/use-electric-mutations.ts`(controller hook): 저장 중 상태(`saving`·`rateSaving`·`mutatingId`), 결과 문구, 교체 확인, 수정 팝업, 완료 팝업, 두 번 탭 막기, 저장 직전 환율(`ratesForSaving`)을 맡는다. 화면은 입력값·선택만 갖고 콜백으로 입력칸을 비운다.
-  - `electric-view.tsx` 833줄 → 650줄. 화면 모양·문구·버튼 비활성 조건은 그대로다.
-  - 바뀐 동작(사용자 결정): 응답 없음·읽을 수 없는 오류는 한국어 기본 문구("저장에 실패했습니다." / "수정에 실패했습니다." / "삭제에 실패했습니다." / "전기 단가를 저장하지 못했습니다."). 2xx인데 본문을 못 읽으면 저장된 것으로 보고 전기 기록을 다시 불러온다. 저장 뒤 다시 불러오기가 실패해도 저장 실패로 바꾸지 않는다.
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 108개(107 → 108, 새 1개 "Task 92": 저장 성공·2xx 본문 없음→다시 불러오기·환율 없음, 같은 날 409→교체 확인→교체 저장, 교체 중 또 바뀜, 저장 중 취소 무시·두 번 저장 무시, 저장 실패 3가지, 수정 빈 값 2가지·날짜 중복·서버 오류·연결 실패·읽을 수 없는 오류가 모두 수정 팝업으로 가는지, 수정 성공, 삭제 4가지, 단가 저장 성공·실패 3가지, 화면에 fetch·응답 해석이 없는지). 기존 문자열 검사 4곳(날짜 중복 팝업, 수정 오류 팝업, 저장 직전 환율, 삭제 완료 팝업)을 이 동작 테스트로 옮겼다. 공용 요청 함수를 이전 규칙(본문을 못 읽으면 예외)으로 잠시 바꾸면 Task 92 테스트가 "2xx 본문 없음" 단계에서 실패하는 것을 확인하고 되돌렸다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
-- 미실행: 운영에서 실제 전기 저장·교체·수정·삭제·단가 저장은 하지 않았다. iPhone Safari·설치형 PWA 실기기 미검증.
-- 남긴 것: 설정 탭(`database-view.tsx`)의 Excel 다운로드·미리보기·반영·검색은 Task 93으로 한다(사용자 결정). 전기 조회 hook(`use-electric-readings.ts`)도 오류 응답 본문을 확인 없이 읽는다(읽기 전용이라 이번 범위 밖, 바꾸지 않음).
-
-### Task 93: 설정 탭 Excel·검색을 controller hook으로 분리 (2026-11-06)
-
-- 배경: 아키텍처 계획 6번의 남은 화면(Task 92에서 사용자가 "설정 탭은 다음 task"로 정함). `database-view.tsx` 700줄 안에 Excel 다운로드·미리보기·반영, 메모 검색 요청 4곳이 그대로 있다. 오류 응답 본문을 확인 없이 읽어 연결이 끊기거나 오류 페이지가 오면 브라우저 영어 오류가 보이고, Excel 반영이 성공했는데 응답을 못 읽으면 실패로 표시하고 달력·분석 캐시도 비우지 않는다.
-- 사용자 결정(2026-11-06, 권장안 채택):
-  1. Excel 반영이 2xx인데 응답 본문을 못 읽으면 반영 완료로 처리한다(캐시 비우기, 달력 동기화 알림, 검색 갱신). 건수를 모르므로 "반영했습니다."만 보여준다.
-  2. Excel 반영 요청 뒤 응답을 못 받으면(반영 여부를 모름) 달력·분석 캐시를 비우고 "Excel 반영 결과를 확인하지 못했습니다. 달력에서 반영 여부를 확인해 주세요."를 보여준다. 미리보기는 남겨 다시 누를 수 있다. 서버가 미리보기 때의 기존 건수를 확인하므로(`p_expected_existing_count`) 다시 반영해도 두 번 들어가지 않는다.
-  3. 그 밖의 연결 실패·읽을 수 없는 오류는 Task 90·92와 같이 한국어 기본 문구를 쓴다.
-- 범위: 새 `lib/client/db-excel-gateway.ts`, 새 `components/database/use-transactions-excel.ts`, 새 `components/database/use-transaction-search.ts`, `components/database/database-view.tsx`, `lib/client/api-request.ts`(본문 읽기 함수 공개), `scripts/domain-smoke-test.cjs`. 서버 API·DB·의존성·화면 모양은 바꾸지 않는다.
-- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. Excel 다운로드·미리보기·반영과 검색을 hook 실행 동작 테스트로 확인한다(성공, 서버 오류, 응답 없음, 2xx 본문 없음, 반영 뒤 검색 갱신, 늦게 도착한 검색 응답 무시). 운영에서 실제 Excel 반영은 하지 않는다.
-- 결과(앱 변경은 `fix:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
-  - 새 `lib/client/db-excel-gateway.ts`: `downloadTransactionsExcel`, `previewTransactionsExcel`(2xx라도 본문을 못 읽으면 실패, 저장하지 않으므로), `commitTransactionsExcel`(`ok` 건수 또는 null / `unknown` / `rejected`), `searchTransactionsByMemo`. `lib/client/api-request.ts`의 본문 읽기 함수를 `readApiPayload`로 공개했다(다운로드 오류 응답용).
-  - 새 `components/database/use-transactions-excel.ts`: 기간·파일·미리보기·반영 확인, 세 요청의 진행 상태·결과 문구, 통화 변경 시 미리보기 비우기, 반영 뒤 캐시 비우기·달력 동기화 알림.
-  - 새 `components/database/use-transaction-search.ts`: 검색어·결과·진행 상태, 늦게 도착한 응답 무시(요청 번호), 통화 변경 시 결과 비우기, Excel 반영 뒤 검색 갱신(`refreshAfterImport`).
-  - `database-view.tsx` 700줄 → 396줄. 화면 모양·문구·버튼 조건은 그대로다. 수정 시트(`useTransactionEdit`) 연결도 그대로다.
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0, `npx tsc --noEmit -p .` exit 0. 도메인 109개(108 → 109, 새 1개 "Task 93": 미리보기 성공·실패 3가지, 반영 성공(토큰·캐시·달력 알림·검색 갱신)·2xx 본문 없음·응답 없음(캐시 비우기·미리보기 유지)·거절 2가지, 파일 없음·2MB 초과, 통화 변경, 다운로드 성공·실패 3가지·기간 오류, 검색 성공·빈 검색어·실패 3가지·Supabase 미설정·늦은 응답 무시·반영 뒤 갱신 성공/실패·검색 전 갱신 없음·통화 변경, 화면에 fetch·캐시 처리가 없는지). 기존 문자열 검사(통화 변경 초기화, 검색 memo 파라미터·요청 번호·빈 검색어)를 이 동작 테스트로 옮기고, `clearSearch` 검사는 검색 hook 파일을 읽게 바꿨다. 일회성 확인: 반영 "응답 없음"을 일반 실패로, "2xx 본문 없음"을 실패로 각각 바꾸면 이 테스트가 실패하는 것을 확인하고 되돌렸다. PWA 문법, build, 인증 설정, Origin 47개, intake 15개, route 41개.
-- 미실행: 운영에서 실제 Excel 다운로드·미리보기·반영·검색은 하지 않았다(반영은 운영 데이터를 교체한다). iPhone Safari·설치형 PWA 실기기 미검증.
-- 남긴 것: 아키텍처 계획 0~6번 완료. 조회 전용 hook(`use-electric-readings.ts` 등)의 오류 응답 읽기는 바꾸지 않았다(Task 92에 기록).
-
-### Task 94: 세션 토큰 사용량 줄이기 — TASKS 보관본 분리·읽기 규칙 (2026-11-08)
-
-- 배경: 11/2~11/8 세션 38개 실측 총 약 195M 토큰, 96%가 대화 재읽기(cache read). 상위 5개 세션이 41%(최대 25.3M: 한 세션에서 Task 4개 연속, 대화 37k→296k). 도구 출력 중 코드 통째 읽기 48%, `TASKS.md`(275KB) 17%, `domain-smoke-test.cjs` 15%.
-- 범위: `docs/TASKS.md`(Task 1~83을 분리), 새 `docs/TASKS_ARCHIVE.md`, `CLAUDE.md` §0·§6-1, 로컬 `~/.claude/skills/handover/SKILL.md`(분량 제한, 저장소 밖). 앱 코드·DB·설정 변경 없음.
-- 완료 기준: 원본 줄이 두 파일에 빠짐·중복 없이 나뉜다. `TASKS.md`가 40KB 이하이다. CLAUDE.md에 1 Task = 1 세션, 큰 파일 부분 읽기 규칙이 있다.
-- 결과: `TASKS.md` 275KB → 36KB(Task 84~93), `TASKS_ARCHIVE.md` 240KB(Task 1~83, 내용 변경 없음). CLAUDE.md §6-1 추가. handover 스킬에 4KB·120줄 이하, 완료 내역은 TASKS 참조로 대체 규칙 추가.
-- 원본 대조: 원본과 비교해 보관본 본문·최근 본문이 줄 단위로 같음을 확인(`### Task` 제목 93 + 10 = 103, 원본과 같음).
-- 검증: `npm run verify:isolated` exit 0(앱 코드 변경 없음, 문서 변경의 회귀 확인용). 도메인 109, 인증 설정 통과, Origin 47, intake 15, route 41.
-- 미실행: 효과(세션당 토큰 감소)는 다음 세션들에서 확인해야 한다.
-
-### Task 95: 운영 설정 조회 응답 시간 측정과 Task 66 읽기 확인 (2026-11-08)
-
-- 배경: 인수인계서 §5 1~2번. 읽기 전용 확인만 한다. 코드·DB·설정은 바꾸지 않는다.
-- 범위: 운영 로그인 후 브라우저 개발자 도구 Network 탭으로 `/api/settings` 응답 시간을 화면별로 기록하고, 같은 세션에서 `/api/transactions` 읽기가 되는지 확인한다.
-- 완료 기준: 화면별 응답 시간과 읽기 확인 결과가 기록된다. 측정하지 못한 항목은 그대로 적는다.
-- 결과:
-  - 측정(운영, 로그인 세션, 화면별 1회 값): 달력 200 1.26초, 분석 200 412ms, 설정 200 589ms.
-  - 인증 없이 GET 한 `/api/settings`는 401, 0.11~0.41초(5회)였다. DB를 읽기 전 종료되므로 위 측정값과 비교하지 않는다.
-  - Task 66 읽기 확인: 로그인 후 달력의 거래 목록이 정상으로 나왔다(`/api/transactions` 성공).
-- 미실행: `/api/settings` 호출 건수 전체(화면 이동 중 중복 호출 여부)는 세지 않았다. 측정은 화면당 1회 값이라 표본이 작다. 쓰기 확인(Task 66 쓰기)은 승인 전이라 하지 않았다. iPhone Safari·설치형 PWA는 실기기 미검증.
-- 남긴 것: 호출 건수 확인이 필요하면 같은 Network 탭에서 설정 화면 진입·복귀를 여러 번 반복해 건수를 센다.
-
-### Task 96: 조회 hook 오류 응답 읽기 통일 (2026-11-08)
-
-- 배경: 인수인계서 §5 3번. 조회 hook이 응답 본문을 확인 없이 `response.json()`으로 읽는다(`use-monthly-transactions.ts`, `use-electric-readings.ts`, `use-bank-notifications.ts`, `bank-memo-rules-section.tsx` 목록 조회, `app-settings-provider.tsx` 설정 조회·통화 변경). 오류 페이지(HTML)나 연결 끊김이면 "Unexpected token"·"Failed to fetch" 같은 브라우저 영어 오류가 화면에 보일 수 있고, 2xx인데 본문이 비면 전기 화면은 오류 없이 빈 상태로 끝난다.
-- 범위: 위 5개 파일, `lib/client/api-request.ts`(필요 시 주석만), `scripts/domain-smoke-test.cjs`. 서버 API·DB·의존성·화면 모양은 바꾸지 않는다.
-- 규칙(Task 90·92·93과 같게): 본문은 `readApiPayload`로 읽고 서버 문구가 있으면 그것을, 없으면 한국어 기본 문구를 쓴다. 응답이 없으면 한국어 기본 문구. 조회는 2xx라도 필요한 값이 없으면 실패로 본다. 통화 변경(PATCH)은 쓰기이므로 2xx면 저장으로 보고, 본문이 없으면 요청한 통화를 쓴다.
-- 완료 기준: `npm run verify:isolated` exit 0, lint 경고 0. hook 실행 동작 테스트로 서버 오류(HTML 본문), 응답 없음, 2xx 본문 없음을 확인한다.
-- 결과(앱 변경은 `fix:` 커밋, 이 기록은 별도 `docs:` 커밋으로 나눈다):
-  - 5개 파일의 조회가 `requestApi`(응답 없음 → `noResponse`, 본문은 `readApiPayload`)와 `apiErrorMessage`를 쓴다. `api-request.ts`는 바꾸지 않았다.
-  - 2xx라도 필요한 값이 없으면 실패: 월 거래(`transactions` 배열), 전기(`readings` 배열), 분류 대기 알림(`notifications` 배열, 실패 시 보이던 목록 유지), 메모 규칙(`rules` 배열), 설정(`vndToKrw` 문자열, KRW만 남은 환율로 계산하지 않게).
-  - 통화 변경(PATCH): 2xx면 저장으로 보고 본문에 통화가 없으면 요청한 통화를 쓴다. 실패·응답 없음은 한국어 문구.
-  - 화면 모양·문구·서버 API는 그대로. 알림 무시·메모 규칙 추가/수정/삭제(쓰기)는 바꾸지 않았다.
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 110개(109 → 110, 새 1개 "Task 96": 위 5곳 각각 HTML 오류 본문·서버 문구·응답 없음·2xx 본문 없음, 알림 401·목록 유지, 메모 규칙 성공, 통화 변경 5가지, 조회 hook에 확인 없는 `.json()` 없음). 기존 문자열 검사 3곳(`fetch(` → `requestApi(`)을 고쳤고, 월 조회·전기 hook 테스트 harness가 `api-request`를 같은 vm context에서 불러오게 했다(실제 네트워크로 나가지 않게). 일회성 확인: 전기 hook의 2xx 본문 검사를 빼면 이 테스트가 실패하는 것을 확인하고 되돌렸다. PWA 문법, build, 인증 설정, Origin 47, intake 15, route 41.
-- 미실행: 운영에서 오류 응답을 일부러 만들어 보는 확인은 하지 않았다. iPhone Safari·설치형 PWA 실기기 미검증.
-
-### Task 97: 메모칸 지우기(x) 버튼 (2026-11-16)
-
-- 배경: 사용자 요청. 소비 입력·수정의 메모칸에 글자가 있으면 x 버튼으로 한 번에 지운다.
-- 범위: `components/ui/memo-field.tsx`(입력·수정 시트가 함께 쓰는 메모칸), `scripts/domain-smoke-test.cjs`. 서버 API·DB·의존성은 바꾸지 않는다.
-- 완료 기준: 메모가 있을 때만 x 버튼이 보이고, 누르면 메모가 비워지며 저장되지는 않는다(저장 버튼을 눌러야 반영). `npm run verify:isolated` exit 0.
-- 결과: 메모칸 오른쪽 위에 x 버튼(44px, `aria-label="메모 지우기"`)을 넣었다. 메모가 있을 때만 보이고, 누르면 메모를 비우고 메모칸에 포커스를 둔다. 저장·삭제 중에는 눌리지 않는다. 글자가 버튼 밑으로 들어가지 않게 메모칸 오른쪽 여백을 늘렸다. 버튼이 들어가면서 바깥 `<label>`을 `<div>` + `label htmlFor`로 바꿨다(라벨 연결은 유지). 입력 시트·수정 시트 둘 다 같은 컴포넌트라 함께 적용된다.
-- 검증: `npm run verify:isolated` exit 0. 도메인 111개(110 → 111, 새 1개 "Task 97": 빈 메모면 버튼 없음, 누르면 빈 값·포커스, 저장 중 비활성, 44px, 오른쪽 여백, 라벨 연결). build, 인증 설정, Origin 47, intake 15, route 41.
-- 미실행: 실제 브라우저 화면 확인은 하지 않았다(자동 테스트는 컴포넌트 구조·동작만 본다). iPhone Safari·설치형 PWA 실기기 미검증. 커밋·push는 승인 전.
-
-### Task 98: 달력 월 조회 1000행 방어 (2026-11-16)
-
-- 배경: 프로젝트 검토에서 나온 개선 1번. 달력 월 조회(`app/api/transactions/calendar/route.ts`)만 한 번에 읽어서, 한 달 거래가 1000건을 넘으면 오류 없이 잘려 합계가 틀릴 수 있었다.
-- 범위: 달력 route, `lib/transactions/transaction-lookup.ts`(새 파일), 테스트. 응답 모양·화면·DB는 바꾸지 않는다.
-- 완료 기준: 1000건이 넘는 달도 전부 읽고, 확인이 안 되면 일부 데이터 대신 오류를 낸다. `npm run verify:isolated` exit 0.
-- 결과: 달력이 분석과 같은 검증된 페이지 읽기(`readTransactionLookupRows`)를 쓴다. 건수가 페이지 사이에 바뀌거나, 페이지가 빠지거나, ID가 중복·누락이면 500 "달력 데이터를 불러오지 못했습니다."로 응답한다. 정렬은 `spent_date` → `created_at` → `id`. 월 범위 조건은 그대로다.
-- 검증: 새 테스트 2개("Task 98": 1000건 초과 달 전체 반환, 확인 실패 시 오류). 전체 검증은 Task 102 아래 "공통 검증" 참고.
-- 미실행: 실제 Supabase에서 1000건 초과 데이터로 확인하지 않았다(가짜 DB 테스트만).
-
-### Task 99: 거래 조회 코드 중복 제거 (2026-11-16)
-
-- 배경: 개선 2번. 같은 조회 컬럼 목록과 행 변환 함수(`mapTransactionRow`)가 달력·분석·검색 route에 복사돼 있었다.
-- 범위: `lib/transactions/transaction-lookup.ts`, 달력·분석·검색 route, 테스트.
-- 완료 기준: 세 route가 한 module의 컬럼 목록·변환·페이지 읽기를 쓰고 응답은 그대로다.
-- 결과: `TRANSACTION_LOOKUP_SELECT`, `TransactionLookupRow`, `toCalendarTransaction`, `readTransactionLookupRows`를 한 파일에 모았다. 변환 결과는 이전과 같다(테스트가 JSON 출력 일치를 확인). 분석의 서버 로그용 영어 오류 문구만 "Analytics row count…" → "Transaction row count…"로 바뀌었다(사용자 문구는 그대로).
-- 남긴 것(일부러 합치지 않음): Excel 다운로드(`export/route.ts`)는 컬럼(`exchange_rate_status` 추가)과 페이지 읽기 방식이 달라 그대로 뒀다. 저장·수정 응답용 `TRANSACTION_RECORD_SELECT`도 컬럼이 더 많아 그대로다.
-- 검증: 새 테스트 1개("Task 99").
 
 ### Task 100: 메모 검색 `*` 사용 시 결과 누락 수정 (2026-11-16)
 
@@ -338,3 +125,23 @@
 - 테스트: 도메인 Task 107 항목에 [입금]·"금액수정" 없음, [수정]·두 칸 2열 배치 검사 추가.
 - 검증: `npm run verify:isolated` exit 0. 도메인 126, route 50.
 - 남은 위험: 390px 폭에서 두 칸 입력 영역은 약 100px라 9자리(100,000,000) 이상은 칸 안에서 가로로 밀려 보일 수 있다(입력·저장에는 문제 없음). 실제 브라우저 화면 확인 없음, iPhone 실기기 미검증.
+
+### Task 109: 중복 코드 제거·가독성 리팩토링 (2026-11-27)
+
+- 배경: 사용자 요청. 중복 코드를 줄이고 읽기 쉽게 정리한다. 동작·화면·문구·금액 계산은 바꾸지 않는다.
+- 범위: API 라우트 공통 헬퍼(400 문구·no-store·Supabase 미설정·id 검사), 스크립트 공통 헬퍼(env 읽기·smoke 서버·transpile 로더), 날짜 헬퍼·불필요한 export 정리, 거래 페이지 조회 루프 통합, UI 공통 틀(하단 시트·가운데 팝업·월 이동·저장완료 팝업 문구), 클라이언트 응답 처리. 소스 문자열 테스트는 같은 의도로 고친다.
+- 제외: 금액·환율 계산 함수(`roundDivide`, 소수 파싱·포맷, USD 입력 정리), gateway 응답 분기, 시간대가 다른 월 범위 함수. 의존성·DB·환경변수 변경 없음.
+- 완료 기준: `npm run verify:isolated` 통과, 도메인·route 테스트 수가 줄지 않는다, 순감소 줄 수 기록.
+- 결과 (단계마다 사용한 모델):
+  - API (Sonnet): `lib/api/errors.ts`에 `invalidRequestFormat`, `jsonNoStore`, `invalidIdResponse`를 만들고 16개 route에 적용했다. `requireSupabase` 래퍼도 만들어 봤지만 원래 2줄보다 길어져 되돌렸다.
+  - 스크립트 (Haiku): 같은 코드가 두 벌 있던 env 읽기 함수를 `scripts/lib/local-env.mjs`로, smoke 서버 헬퍼(`appendLog`·`waitForServer`·`stopServer`·`formatFailure`)를 `scripts/lib/smoke-server.mjs`로 옮겼다.
+  - 날짜·export (Sonnet): 화면마다 따로 있던 `today`·`firstDayOfMonth`·`formatDateValue`를 `lib/calendar/date.ts`의 함수로 바꿨다. 기기 시간 기준이 같은지 먼저 확인했다. 전기의 `isMonthValue`는 달력 쪽 함수를 다시 내보낸다. 단순히 다른 함수를 부르기만 하던 `sumCurrencyAmounts`를 지웠다. 같은 파일 안에서만 쓰는 상수 17개의 export를 뗐다. 테스트의 transpile 후 실행 코드 15곳은 `runTranspiledInContext`로 모았다.
+  - 페이지 조회 (Opus): Excel 다운로드와 달력·분석이 `readAllTransactionPages` 하나로 읽는다. 건수·빠진 페이지·중복 id 검사는 그대로이고 `supabase!` 단언을 없앴다.
+  - UI (Opus): `BottomSheet`(빠른 입력·수정·메모 규칙 시트), `ModalCard`(가운데 팝업 4개), `MonthNav`(달력·분석 월 이동), `saveCompletePopupProps`(저장완료 팝업 3화면), `okPayloadOrThrow`(조회 hook 3개), 메모 규칙 `fetchRules` 하나로 정리했다.
+  - 문서: TASKS.md에 Task가 26개라 Task 84~99를 보관본으로 옮겼다.
+- 화면 차이: 빠른 입력 시트 닫기 버튼에 `shrink-0`이 붙었다(다른 두 시트와 같아짐, 화면 변화 없음). 대화상자 속성 순서만 바뀌었다. 문구·class·aria는 같다.
+- 동작 차이: Excel 다운로드가 실패할 때 서버 로그에 남는 영어 오류 문구 2개가 공통 문구로 바뀌었다("completeness could not be verified" → "row count could not be verified"). 사용자에게 보이는 문구는 같다.
+- 테스트: 소스 문자열 검사가 깨진 곳은 같은 의도로 고쳤다(06 월 입력·시트·Customize, 07 저장완료 팝업·ConfirmDialog, 08 검색 날짜 비교). 공통 컴포넌트의 class·aria 검사와 `saveCompletePopupProps` 실행 검사를 추가했다.
+- 검증: 단계마다 `npm run verify:isolated` exit 0, `tsc --noEmit` 통과. 도메인 126, origin 49, intake 15, route 50(모두 이전과 같음). `/code-review high`에서 동작 버그는 없었다.
+- 줄 수: 수정 파일 +727/−1016, 새 파일 5개 +273 → 전체 약 16줄 감소. 앱 코드(app·components·lib)는 중복을 공통 파일로 옮긴 것이라 거의 같고, scripts는 테스트 검사를 늘리고도 28줄 줄었다.
+- 실행하지 못한 항목: 실제 브라우저 화면 확인, iPhone Safari·설치형 PWA 실기기 검증 없음. 의존성·DB를 바꾸지 않아 `npm audit`·supabase smoke는 생략했다.
