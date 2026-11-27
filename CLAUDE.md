@@ -28,7 +28,7 @@ Next.js 16 (App Router) · TypeScript · React 19 · Tailwind 4 · Supabase · V
 - 운영 DB 쓰기·migration·데이터 삭제/덮어쓰기
 - 의존성 추가·버전 변경, 비밀값·환경변수 변경
 
-사용자가 `/ship`을 입력하면 그 실행의 커밋·`main` push·자동 배포 확인에 대한 명시 승인으로 본다(DB·의존성·비밀값 변경은 포함하지 않는다).
+사용자가 `/commit`을 입력하면 그 실행의 커밋·`main` push·자동 배포 확인에 대한 명시 승인으로 본다(DB·의존성·비밀값 변경은 포함하지 않는다). `/ship`은 승인으로 보지 않는다.
 
 승인 없이 해도 되는 것: 코드 읽기, 로컬 수정(미커밋), `npm run verify:isolated`, 읽기 전용 조회(`gh run list`, `vercel ls`/`inspect`, `supabase migration list`/`db advisors --linked`, 운영 URL에 GET 요청).
 
