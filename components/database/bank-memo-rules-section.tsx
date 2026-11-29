@@ -57,6 +57,27 @@ function reloadRules(): Promise<BankMemoRule[] | null> {
   return fetchRules().catch(() => null);
 }
 
+/**
+ * 2xx 저장 뒤 목록을 맞춘다. 응답 본문의 규칙이 있으면 merge로 넣고, 없으면 서버 목록을 다시 읽는다.
+ * 목록을 맞췄으면 true, 다시 읽지도 못했으면 false(저장은 된 것이다).
+ */
+async function applySavedRule(
+  payload: ApiPayload,
+  setRules: Dispatch<SetStateAction<BankMemoRule[]>>,
+  merge: (current: BankMemoRule[], savedRule: BankMemoRule) => BankMemoRule[],
+): Promise<boolean> {
+  const savedRule = readSavedRule(payload);
+
+  if (savedRule) {
+    setRules((current) => merge(current, savedRule));
+    return true;
+  }
+
+  const reloaded = await reloadRules();
+  if (reloaded) setRules(reloaded);
+  return reloaded !== null;
+}
+
 export function BankMemoRulesSection() {
   const [rules, setRules] = useState<BankMemoRule[]>([]);
   const [loading, setLoading] = useState(true);
@@ -172,6 +193,15 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
   const { dialogRef, initialFocusRef } = useModalDialogFocus({ closeDisabled: busy, onClose: requestClose });
   useKeepFocusedFieldVisible(scrollBodyRef);
 
+  // 추가·수정 저장이 끝나면 같은 "저장 완료" 팝업을 띄운다. 목록을 새로 읽지 못했으면 안내 문구를 보인다.
+  function showSaveResult(listUpdated: boolean) {
+    if (listUpdated) {
+      setShowSavedPopup(true);
+    } else {
+      setStatus({ tone: "error", message: SAVED_BUT_LIST_STALE_MESSAGE });
+    }
+  }
+
   async function handleAdd(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -197,24 +227,12 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
       }
 
       // 2xx면 저장된 것이다. 본문을 못 읽었으면 실패로 표시하지 않고 목록을 다시 읽는다.
-      const savedRule = readSavedRule(result.payload);
-      const reloaded = savedRule ? null : await reloadRules();
-
-      if (savedRule) {
-        setRules((current) => [...current, savedRule]);
-      } else if (reloaded) {
-        setRules(reloaded);
-      }
+      const listUpdated = await applySavedRule(result.payload, setRules, (current, savedRule) => [...current, savedRule]);
 
       setKeyword("");
       setMemo("");
       setCategory("식비");
-
-      if (savedRule || reloaded) {
-        setShowSavedPopup(true);
-      } else {
-        setStatus({ tone: "error", message: SAVED_BUT_LIST_STALE_MESSAGE });
-      }
+      showSaveResult(listUpdated);
     } finally {
       setAdding(false);
     }
@@ -262,22 +280,14 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
       }
 
       // 2xx면 수정된 것이다. 본문을 못 읽었으면 실패로 표시하지 않고 목록을 다시 읽는다.
-      const savedRule = readSavedRule(result.payload);
-      const reloaded = savedRule ? null : await reloadRules();
-
-      if (savedRule) {
-        setRules((current) => current.map((item) => (item.id === savedRule.id ? savedRule : item)));
-      } else if (reloaded) {
-        setRules(reloaded);
-      }
+      const listUpdated = await applySavedRule(
+        result.payload,
+        setRules,
+        (current, savedRule) => current.map((item) => (item.id === savedRule.id ? savedRule : item)),
+      );
 
       setEdit(null);
-
-      if (savedRule || reloaded) {
-        setShowSavedPopup(true);
-      } else {
-        setStatus({ tone: "error", message: SAVED_BUT_LIST_STALE_MESSAGE });
-      }
+      showSaveResult(listUpdated);
     } finally {
       setSavingEdit(false);
     }

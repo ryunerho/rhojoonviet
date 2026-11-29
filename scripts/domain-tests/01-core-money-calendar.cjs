@@ -66,7 +66,6 @@ test("Excel preview authorization binds the file and target range", () => {
 
 test("money conversion keeps VND/KRW integer values stable", () => {
   const {
-    calculateLinkedExchangeAmounts,
     convertKrwToUsd,
     convertKrwToVnd,
     convertUsdToKrw,
@@ -87,22 +86,10 @@ test("money conversion keeps VND/KRW integer values stable", () => {
   assert.equal(formatUsdAmount("1234.50"), "1,234.5");
   assert.equal(convertUsdToKrw("10.2", "1420.50"), "14489");
   assert.equal(convertKrwToUsd("14489", "1420.50"), "10.2");
-  assert.deepEqual(
-    calculateLinkedExchangeAmounts("VND", "100000", "0.0056", "1420.50"),
-    { amountVnd: "100000", amountKrw: "560", amountUsd: "0.4" },
-  );
-  assert.deepEqual(
-    calculateLinkedExchangeAmounts("USD", "10.2", "0.0056", "1420.50"),
-    { amountVnd: "2587321", amountKrw: "14489", amountUsd: "10.2" },
-  );
-  assert.deepEqual(
-    calculateLinkedExchangeAmounts("KRW", "14489", "0.0056", "1420.50"),
-    { amountVnd: "2587321", amountKrw: "14489", amountUsd: "10.2" },
-  );
-  assert.deepEqual(
-    calculateLinkedExchangeAmounts("VND", "100000", "0.0056", null),
-    { amountVnd: "100000", amountKrw: "560", amountUsd: "" },
-  );
+  // VND·USD·KRW를 KRW를 거쳐 서로 바꿔도 같은 값이 나온다.
+  assert.equal(convertKrwToUsd("560", "1420.50"), "0.4");
+  assert.equal(convertKrwToVnd(convertUsdToKrw("10.2", "1420.50"), "0.0056"), "2587321");
+  assert.equal(convertKrwToVnd("14489", "0.0056"), "2587321");
   assert.throws(() => convertVndToKrw("1000", "0"), /유효하지 않은 환율/);
 });
 

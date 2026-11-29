@@ -3,14 +3,6 @@ import { getCurrencyFractionDigits, sanitizeCurrencyAmount } from "@/lib/fx/curr
 const RATE_SCALE = BigInt(100000000);
 const USD_AMOUNT_SCALE = BigInt(10);
 
-export type LinkedExchangeInputCurrency = "VND" | "KRW" | "USD";
-
-export type LinkedExchangeAmounts = {
-  amountVnd: string;
-  amountKrw: string;
-  amountUsd: string;
-};
-
 export function sanitizeIntegerInput(value: string) {
   return value.replace(/[^\d]/g, "").replace(/^0+(?=\d)/, "");
 }
@@ -137,39 +129,6 @@ export function convertKrwToUsd(amountKrw: string, usdToKrw: string) {
   );
 
   return formatUsdCents(amountCents);
-}
-
-export function calculateLinkedExchangeAmounts(
-  inputCurrency: LinkedExchangeInputCurrency,
-  inputAmount: string,
-  vndToKrw: string,
-  usdToKrw: string | null,
-): LinkedExchangeAmounts {
-  if (inputCurrency === "VND") {
-    const amountKrw = convertVndToKrw(inputAmount, vndToKrw);
-
-    return {
-      amountVnd: inputAmount,
-      amountKrw,
-      amountUsd: amountKrw && usdToKrw ? convertKrwToUsd(amountKrw, usdToKrw) : "",
-    };
-  }
-
-  if (inputCurrency === "USD") {
-    const amountKrw = usdToKrw ? convertUsdToKrw(inputAmount, usdToKrw) : "";
-
-    return {
-      amountVnd: amountKrw ? convertKrwToVnd(amountKrw, vndToKrw) : "",
-      amountKrw,
-      amountUsd: inputAmount,
-    };
-  }
-
-  return {
-    amountVnd: convertKrwToVnd(inputAmount, vndToKrw),
-    amountKrw: inputAmount,
-    amountUsd: usdToKrw ? convertKrwToUsd(inputAmount, usdToKrw) : "",
-  };
 }
 
 function convertIntegerForeignToKrw(amount: string, foreignToKrw: string) {

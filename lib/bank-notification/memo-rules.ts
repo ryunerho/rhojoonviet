@@ -109,11 +109,6 @@ export function findMemoRule(text: string, rules: ReadonlyArray<MemoRuleLike>): 
   return null;
 }
 
-/** 카드 가맹점 문구용. 걸리는 규칙이 없으면 원래 문구와 카테고리 없음(null)을 돌려준다. */
-export function applyMemoRules(merchant: string, rules: ReadonlyArray<MemoRuleLike>): MemoRuleMatch {
-  return findMemoRule(merchant, rules) ?? { memo: merchant, category: null };
-}
-
 export function mapBankMemoRuleRow(row: BankMemoRuleRow): BankMemoRule {
   return {
     id: row.id,

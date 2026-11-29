@@ -13,8 +13,3 @@ export type ExchangeRateSnapshot = ExchangeRateQuote & {
   // 화면은 이 값을 보고 "최신 환율을 받았다"와 "직전 환율로 대신 응답했다"를 구분한다.
   stale?: boolean;
 };
-
-export interface ExchangeRateProvider {
-  getVndKrwRate(): Promise<ExchangeRateQuote>;
-  getExchangeRates(): Promise<ExchangeRateSnapshot>;
-}

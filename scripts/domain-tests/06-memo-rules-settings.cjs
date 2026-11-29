@@ -18,22 +18,20 @@ const {
 } = require("./harness.cjs");
 
 test("memo rules replace a card merchant by the first matching keyword, ignoring case and spacing", () => {
-  const { applyMemoRules, validateMemoRuleInput } = requireProject("lib/bank-notification/memo-rules.ts");
+  const { findMemoRule, validateMemoRuleInput } = requireProject("lib/bank-notification/memo-rules.ts");
   const rules = [
     { keyword: "shopee", memo: "쇼피", category: "생활" },
     { keyword: "Shopee  Food", memo: "쇼피 음식", category: "식비" },
     { keyword: "GRAB", memo: "그랩", category: null },
     { keyword: "metro", memo: "메트로", category: "없는분류" },
   ];
-  assert.deepEqual(applyMemoRules("Shopee", rules), { memo: "쇼피", category: "생활" });
-  assert.deepEqual(applyMemoRules("SHOPEEPAY*HCM", rules), { memo: "쇼피", category: "생활" });
-  assert.deepEqual(applyMemoRules("Shopee Food", rules), { memo: "쇼피", category: "생활" }, "the first created rule wins");
-  assert.deepEqual(applyMemoRules("grab*ride", rules), { memo: "그랩", category: null }, "a rule without a category keeps the sheet default");
-  assert.deepEqual(applyMemoRules("METRO LINE", rules), { memo: "메트로", category: null }, "an unknown stored category is ignored");
-  assert.deepEqual(applyMemoRules("LOTTE MART", rules), { memo: "LOTTE MART", category: null }, "no match keeps the merchant text");
-  assert.deepEqual(applyMemoRules("Shopee", []), { memo: "Shopee", category: null });
-  // 계좌 출금용: 걸리는 규칙이 없으면 null (Task 77)
-  const { findMemoRule } = requireProject("lib/bank-notification/memo-rules.ts");
+  assert.deepEqual(findMemoRule("Shopee", rules), { memo: "쇼피", category: "생활" });
+  assert.deepEqual(findMemoRule("SHOPEEPAY*HCM", rules), { memo: "쇼피", category: "생활" });
+  assert.deepEqual(findMemoRule("Shopee Food", rules), { memo: "쇼피", category: "생활" }, "the first created rule wins");
+  assert.deepEqual(findMemoRule("grab*ride", rules), { memo: "그랩", category: null }, "a rule without a category keeps the sheet default");
+  assert.deepEqual(findMemoRule("METRO LINE", rules), { memo: "메트로", category: null }, "an unknown stored category is ignored");
+  // 걸리는 규칙이 없으면 null. 접수 route가 원래 가맹점 문구를 그대로 저장한다(아래 intake 테스트).
+  assert.equal(findMemoRule("Shopee", []), null);
   assert.deepEqual(findMemoRule("SAMPLE USER  shopee TRANSFER", rules), { memo: "쇼피", category: "생활" });
   assert.equal(findMemoRule("LOTTE MART", rules), null);
   assert.equal(findMemoRule("", rules), null);
@@ -316,7 +314,9 @@ test("settings rules confirm before deleting, show a save-complete popup after a
   assert.match(section, /<ConfirmDialog[\s\S]*?title="이 규칙을 삭제할까요\?"[\s\S]*?onConfirm=\{\(\) => \{[\s\S]*?void handleDelete\(rule\);/);
   assert.equal((section.match(/handleDelete\(/g) ?? []).length, 2, "handleDelete is declared once and called only from the dialog");
   // 추가와 수정 저장이 같은 "저장 완료" 팝업을 띄운다.
-  assert.equal((section.match(/setShowSavedPopup\(true\)/g) ?? []).length, 2);
+  assert.equal((section.match(/setShowSavedPopup\(true\)/g) ?? []).length, 1, "only showSaveResult opens the popup");
+  assert.match(section, /function showSaveResult\(listUpdated: boolean\) \{\s*if \(listUpdated\) \{\s*setShowSavedPopup\(true\);/);
+  assert.equal((section.match(/showSaveResult\(listUpdated\);/g) ?? []).length, 2, "adding and editing both finish through showSaveResult");
   assert.match(section, /<TransactionSaveCompletePopup\s+title="저장 완료"/);
   assert.doesNotMatch(section, /규칙을 추가했습니다|규칙을 수정했습니다/);
   // 저장 팝업은 제목만 보인다(Task 61). 설명을 null로 주면 팝업이 설명 줄을 그리지 않는다.

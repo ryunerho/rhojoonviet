@@ -437,27 +437,6 @@ test("monthly hidden retry restores fresh data without leaving refreshing pendin
   harness.unmount();
 });
 
-test("exchange provider merges only in-flight reads and recovers after success and rejection", async () => {
-  const pending = [];
-  const context = vm.createContext({ exports: {}, fetch: () => new Promise((resolve, reject) => pending.push({ resolve, reject })) });
-  runTranspiledInContext("lib/fx/api-provider.ts", context);
-  const provider = context.exports.apiExchangeRateProvider;
-  const first = provider.getExchangeRates(), shared = provider.getVndKrwRate();
-  assert.equal(pending.length, 1);
-  pending[0].resolve(monthlyResponse({ vndToKrw: "0.055", status: "정상", usdToKrw: "1400", usdStatus: "정상" }));
-  assert.equal((await first).usdToKrw, "1400");
-  assert.equal((await shared).vndToKrw, "0.055");
-  const failed = provider.getExchangeRates(), failedShared = provider.getVndKrwRate();
-  const failureChecks = [assert.rejects(failed), assert.rejects(failedShared)];
-  assert.equal(pending.length, 2, "settled values are not cached by this provider");
-  pending[1].resolve(monthlyResponse({ error: "Synthetic unauthorized" }, 401));
-  await Promise.all(failureChecks);
-  const recovered = provider.getExchangeRates();
-  assert.equal(pending.length, 3, "a failed shared request cannot poison future attempts");
-  pending[2].resolve(monthlyResponse({ vndToKrw: "0.056", status: "정상" }));
-  assert.equal((await recovered).vndToKrw, "0.056");
-});
-
 test("calculator uses the selected currency for linked inputs and gain/loss", () => {
   const hooks = [], effects = [];
   let index = 0;

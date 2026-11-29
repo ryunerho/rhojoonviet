@@ -647,8 +647,9 @@ test("Task 104: memo rule saves go through requestApi and a 2xx without a body i
   assert.match(section, /jsonRequest\("PATCH", \{ keyword: edit\.keyword, memo: edit\.memo, category: edit\.category \}\)/);
   assert.match(section, /requestApi\(`\/api\/bank-memo-rules\/\$\{rule\.id\}`, \{ method: "DELETE" \}\)/);
   // 본문을 못 읽은 2xx: 저장된 것으로 보고 목록을 다시 읽는다.
-  assert.equal(section.match(/const reloaded = savedRule \? null : await reloadRules\(\);/g)?.length, 2);
-  assert.equal(section.match(/if \(savedRule \|\| reloaded\) \{\s*setShowSavedPopup\(true\);/g)?.length, 2);
+  assert.match(section, /const savedRule = readSavedRule\(payload\);\s*if \(savedRule\) \{[\s\S]*?return true;\s*\}\s*const reloaded = await reloadRules\(\);\s*if \(reloaded\) setRules\(reloaded\);\s*return reloaded !== null;/);
+  assert.equal(section.match(/const listUpdated = await applySavedRule\(/g)?.length, 2, "adding and editing both use applySavedRule");
+  assert.match(section, /function showSaveResult\(listUpdated: boolean\) \{\s*if \(listUpdated\) \{\s*setShowSavedPopup\(true\);\s*\} else \{\s*setStatus\(\{ tone: "error", message: SAVED_BUT_LIST_STALE_MESSAGE \}\);/);
 });
 
 test("Task 104: the electric tab's default month follows Vietnam time, not the server's UTC clock", () => {

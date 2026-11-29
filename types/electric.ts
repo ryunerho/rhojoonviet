@@ -50,14 +50,8 @@ export type SaveElectricReadingRequest = {
   };
 };
 
-export type SaveElectricityRateRequest = {
-  electricityRateAmount?: string;
-};
-
 export type ElectricReadingConflict = {
   code: "ELECTRIC_READING_EXISTS";
   error: string;
   existingReading: Pick<ElectricMeterReading, "id" | "readingDate" | "meterValue">;
 };
-
-export type ElectricCurrency = CurrencyCode;
