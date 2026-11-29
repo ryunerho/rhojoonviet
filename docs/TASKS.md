@@ -2,19 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~99는 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~100은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 100: 메모 검색 `*` 사용 시 결과 누락 수정 (2026-11-16)
-
-- 배경: 개선 3번. `*`가 들어간 검색어는 DB에서 50건으로 자른 뒤 다시 걸러서, 실제 일치 건이 더 있어도 50건보다 적게 나올 수 있었다.
-- 범위: `app/api/transactions/search/route.ts`, 테스트.
-- 완료 기준: `*` 검색도 실제 일치 건을 최신순으로 최대 50건 돌려준다. `*` 없는 검색은 지금처럼 1회 조회다.
-- 결과: `*` 검색은 200행씩 읽으며 실제 일치 50건이 차거나 행이 끝날 때까지 다음 페이지를 읽는다. 상한은 10페이지(2,000행)이고, 상한에 닿으면 찾은 만큼 돌려준다. `*` 없는 검색은 50건 제한 1회 조회 그대로다. 두 경우 모두 마지막 정렬 키로 `id`(내림차순)를 추가해 같은 날짜·시각 거래의 순서를 고정했다(요청 밖 변경, 결과 건수는 같다).
-- 검증: 새 테스트 2개("Task 100").
-- 미실행: 실제 Supabase 확인 없음. `*` 검색에서 DB 후보가 2,000행을 넘으면 그 뒤의 일치 건은 나오지 않는다(수용한 상한).
 
 ### Task 101: 의존성 패치 업데이트 (2026-11-16)
 
@@ -145,3 +136,25 @@
 - 검증: 단계마다 `npm run verify:isolated` exit 0, `tsc --noEmit` 통과. 도메인 126, origin 49, intake 15, route 50(모두 이전과 같음). `/code-review high`에서 동작 버그는 없었다.
 - 줄 수: 수정 파일 +727/−1016, 새 파일 5개 +273 → 전체 약 16줄 감소. 앱 코드(app·components·lib)는 중복을 공통 파일로 옮긴 것이라 거의 같고, scripts는 테스트 검사를 늘리고도 28줄 줄었다.
 - 실행하지 못한 항목: 실제 브라우저 화면 확인, iPhone Safari·설치형 PWA 실기기 검증 없음. 의존성·DB를 바꾸지 않아 `npm audit`·supabase smoke는 생략했다.
+
+### Task 110: 안 쓰는 코드 삭제·메모 규칙 저장 처리 중복 정리 (2026-11-29)
+
+- 배경: 사용자 요청("프로젝트를 진단하고 불필요한 코드를 정리"). 읽기 전용 진단에서 앱이 전혀 쓰지 않는 코드와 메모 규칙 저장 처리의 작은 중복이 남아 있었다. 사용자가 "죽은 코드 + 메모 규칙 중복" 범위를 골랐다.
+- 범위: `lib/fx/api-provider.ts`(삭제), `lib/fx/exchange-rate.ts`, `lib/fx/money.ts`, `lib/bank-notification/memo-rules.ts`, `types/electric.ts`, `components/database/bank-memo-rules-section.tsx`, 도메인 테스트.
+- 제외: 금액 계산 함수 자체(`convertVndToKrw` 등은 그대로), `roundDivide` 3벌, gateway 응답 분기, 효율 후보 a~f. 의존성·DB·환경변수 변경 없음. 화면·문구·API 응답 변경 없음.
+- 완료 기준: 삭제한 이름이 앱·테스트에서 참조되지 않고(재도입 방지용 부정 검사 제외), `npm run verify:isolated`가 통과한다. 도메인 테스트는 삭제된 파일 전용 1개만 줄어든다(126 → 125). 순감소 줄 수 기록.
+- 결과(삭제, 앱 어디서도 쓰지 않음을 import·이름 검색으로 확인):
+  - `lib/fx/api-provider.ts`(51줄): Task 84에서 `lib/client/rate-keeper.ts`로 바뀐 뒤 import하는 곳이 없었다(원래 번들에도 안 들어가 앱 크기·속도 변화 없음). 이 파일만 쓰던 `ExchangeRateProvider` 인터페이스도 지웠다.
+  - `lib/fx/money.ts`의 `calculateLinkedExchangeAmounts`와 타입 2개: 옛 VND 전용 연결 금액 계산. 계산 탭은 다중 통화용 `calculateAmounts`(`use-exchange-calculator.ts`)를 쓴다. 이 함수가 부르던 환산 함수들은 다른 곳에서 쓰므로 그대로 뒀다.
+  - `lib/bank-notification/memo-rules.ts`의 `applyMemoRules`: 알림 접수 route는 `findMemoRule`을 직접 쓴다.
+  - `types/electric.ts`의 `SaveElectricityRateRequest`·`ElectricCurrency`: 사용처 0.
+- 결과(메모 규칙): 추가·수정 저장의 같은 마무리("응답의 규칙으로 목록 고침, 없으면 목록 다시 읽기 → 저장 완료 팝업 또는 '목록을 새로 읽지 못했습니다'")를 `applySavedRule`(모듈 함수)과 `showSaveResult`(시트 안 함수)로 한 곳에 모았다. 호출 순서(목록 반영 → 입력 정리 → 팝업)와 404·실패·응답 없음 분기·문구는 그대로다.
+- 테스트(같은 의도로 고쳐 씀):
+  - 01: `calculateLinkedExchangeAmounts` 단언을 같은 기대값의 환산 함수 직접 호출로 바꿨다(0.4 USD, 2,587,321 VND). 삭제된 함수에만 있던 "USD 환율 없음 → 빈 값" 단언은 함께 빠졌다.
+  - 06: `applyMemoRules` 단언을 `findMemoRule`로. 규칙 없음은 `null`이고, "원래 가맹점 문구 유지"는 기존 intake 테스트가 계속 검사한다. 저장 완료 팝업 검사는 "`setShowSavedPopup(true)`는 `showSaveResult` 안 1곳, 추가·수정이 모두 `showSaveResult`를 부름"으로 바꿨다.
+  - 08: "본문 없는 2xx면 목록을 다시 읽는다" 검사를 `applySavedRule`의 순서(`readSavedRule` → 없으면 `reloadRules`)와 호출 2곳, `showSaveResult`의 두 분기로 바꿨다.
+  - 03: "exchange provider…" 테스트 1개 삭제(삭제한 파일 전용). 같은 의도(진행 중 조회 합치기·실패 뒤 회복)는 rate-keeper 테스트(Task 84)가 검사한다. 07의 `apiExchangeRateProvider` 부정 검사는 재도입 방지용으로 남겼다.
+- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 125(126 → 125, 위 삭제 1개), PWA 문법, build, 인증 설정, Origin 49, intake 15, route 50. `npx tsc --noEmit --incremental false` 통과. 삭제한 이름 검색 결과는 07 부정 검사 1곳만.
+- 줄 수: 앱(app·components·lib·types) +38/−136(순 −98). 이 중 `bank-memo-rules-section.tsx`는 +38/−28(순 +10)이다. 함수 머리·주석 때문에 줄은 늘었지만 같은 처리가 두 곳에서 한 곳이 됐다. 테스트 +18/−51(순 −33).
+- 실행하지 못한 항목: 실제 브라우저 화면 확인, iPhone Safari·설치형 PWA 실기기 검증 없음(메모 규칙 추가·수정 후 저장 완료 팝업 포함). 의존성·DB를 바꾸지 않아 `npm audit`·supabase smoke는 생략했다. 커밋·push는 승인 전.
+- 다음 후보(진단에서 찾음, 이번 범위 밖): 문서 불일치 4곳(D-030 문구, CLAUDE.md 10·92·157행) → Task 111. 소스 문자열 검사 약 300개(06·07 파일에 몰림)를 동작 검사로 조금씩 바꾸기. 의존성 patch 업데이트(`@supabase/supabase-js` 2.119.2, `lucide-react` 1.84.0, `@types/react` 19.3.3, 별도 승인 필요).
