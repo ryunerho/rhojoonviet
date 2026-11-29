@@ -2,33 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~100은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~102는 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 101: 의존성 패치 업데이트 (2026-11-16)
-
-- 배경: 개선 4번. 사용자 승인(2026-11-16 요청)으로 진행. 보안 문제는 아니다.
-- 범위: `package.json`, `package-lock.json`만.
-- 결과: `next` 16.4.5 → 16.4.6, `eslint-config-next` 16.4.5 → 16.4.6, `@supabase/supabase-js` 2.118.0 → 2.119.0, `lucide-react` 1.14.0 → 1.73.0, `tailwindcss`·`@tailwindcss/postcss` 4.3.0 → 4.3.5, `@types/react` 19.2.14 → 19.3.0, `@types/react-dom` 19.2.3 → 19.3.0, `@types/node` 20.19.40 → 20.19.43, `eslint` 9.39.4 → 9.39.5. `overrides`는 그대로다.
-- 올리지 않은 것: `react`·`react-dom` 19.3.1, `typescript` 7, `eslint` 10, `@types/node` 26(메이저·마이너 변경이라 별도 판단 필요).
-- 검증: `npm audit --omit=dev` 취약점 0건.
-
-### Task 102: 큰 파일 분리 — 달력·전기 화면, 도메인 테스트 (2026-11-16)
-
-- 배경: 개선 5번. `calendar-view.tsx` 809줄, `electric-view.tsx` 650줄, `scripts/domain-smoke-test.cjs` 약 5,360줄이라 수정할 때마다 읽는 비용이 컸다.
-- 범위: 두 화면 파일과 같은 폴더의 새 파일, 테스트 파일. 동작·문구·모양은 바꾸지 않는다(옮기기만).
-- 결과(화면): `calendar-view.tsx` 809 → 362줄, `electric-view.tsx` 650 → 338줄. state와 effect는 원래 파일에 그대로 두고, 옮긴 부분은 props로 받는다.
-  - 달력: `calendar-bank-notification-list.tsx`(분류 대기), `calendar-month-grid.tsx`(요일·날짜 칸), `calendar-day-detail.tsx`(선택한 날 목록), `use-calendar-day-gestures.ts`(터치·더블탭·길게 누르기), `calendar-format.ts`.
-  - 전기: `electric-rate-form.tsx`(단가), `electric-reading-form.tsx`(입력), `electric-month-summary.tsx`(월 요약), `electric-reading-history.tsx`(기록 목록), `electric-meter-format.ts`.
-  - 기존 화면 문자열 검사는 옮긴 파일을 함께 읽도록 대상만 바꿨다(검사 내용은 그대로, 지우거나 약하게 한 것 없음). 월 머리글은 Task 67 검사가 들여쓰기에 의존해 `calendar-view.tsx`에 남겼다.
-- 결과(테스트): `scripts/domain-smoke-test.cjs`는 5,361 → 26줄의 진입 파일로 남고(`package.json`·`verify-isolated.mjs`는 그대로), 내용은 `scripts/domain-tests/`의 `harness.cjs`(공통 준비·도구, 731줄)와 순서대로 나눈 8개 파일(`01-`~`08-`, 각 800줄 미만)로 옮겼다. 원래 파일이 주제별로 묶여 있지 않아 원래 순서대로 나눴다.
-  - 분리 전후 실행 로그가 같다(116개, 같은 이름·순서). 옛 파일의 빈 줄 아닌 4,932줄이 새 파일들에 모두 있다. 추가된 203줄은 파일 연결(`require`, `module.exports`, 파일별 `eslint-disable`)이다.
-- 공통 검증(Task 98~102를 모두 합친 메인 폴더에서): `npm run verify:isolated` exit 0, lint 경고 0. 도메인 116개(111 → 116, 새 5개: Task 98 2개·Task 99 1개·Task 100 2개). PWA 문법, build, 인증 설정, Origin 47, intake 15, route 41. `npm audit --omit=dev` 0건.
-- 미실행: 실제 브라우저 화면 확인을 하지 않았다(화면 분리는 코드 대조와 기존 자동 검사로만 확인). iPhone Safari·설치형 PWA 실기기 미검증. 운영 DB 확인 없음. 커밋·push는 승인 전.
-- 남긴 것: `CLAUDE.md` 6-1의 "`scripts/domain-smoke-test.cjs` 4800줄" 문구가 실제와 달라졌다(갱신 제안). `docs/TASKS.md`의 Task가 19개라 오래된 항목을 보관본으로 옮길 때가 됐다.
-
 
 ### Task 103: 전체 코드 검토 후 효율 리팩토링 (2026-11-16)
 
@@ -158,3 +135,30 @@
 - 줄 수: 앱(app·components·lib·types) +38/−136(순 −98). 이 중 `bank-memo-rules-section.tsx`는 +38/−28(순 +10)이다. 함수 머리·주석 때문에 줄은 늘었지만 같은 처리가 두 곳에서 한 곳이 됐다. 테스트 +18/−51(순 −33).
 - 실행하지 못한 항목: 실제 브라우저 화면 확인, iPhone Safari·설치형 PWA 실기기 검증 없음(메모 규칙 추가·수정 후 저장 완료 팝업 포함). 의존성·DB를 바꾸지 않아 `npm audit`·supabase smoke는 생략했다. 커밋·push는 승인 전.
 - 다음 후보(진단에서 찾음, 이번 범위 밖): 문서 불일치 4곳(D-030 문구, CLAUDE.md 10·92·157행) → Task 111. 소스 문자열 검사 약 300개(06·07 파일에 몰림)를 동작 검사로 조금씩 바꾸기. 의존성 patch 업데이트(`@supabase/supabase-js` 2.119.2, `lucide-react` 1.84.0, `@types/react` 19.3.3, 별도 승인 필요).
+
+### Task 111: 문서·규칙 문구를 현재 코드에 맞추기 (2026-11-29)
+
+- 배경: Task 110 진단에서 찾은 문서 불일치 4곳. 사용자 요청("1번: 문서 수정 해 줘"). 문서만 고치고 앱 동작은 바꾸지 않는다.
+- 범위: `CLAUDE.md`, `docs/DECISIONS.md`(D-030), `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`.
+- 완료 기준: D-030 문구가 현재 화면 이름과 같고 규칙 내용은 그대로. `CLAUDE.md`의 보관본 범위·큰 파일 예시·`GLOSSARY.md` 상태가 실제와 같다.
+- 결과:
+  - D-030: [금액수정]·[입금]·[+]/[−] 표현을 현재 UI(카드 `계좌 잔고: … VND [수정]`, 팝업 `계좌 잔고`·`더할 금액`·`뺄 금액`)로 바꾸고 변경 이력을 남겼다. 계산·차감 규칙(입력 시각 기준, 기타·업로드 제외, VND, 뺄 금액 방식)은 그대로다. 화면 이름은 `components/forms/account-balance-card.tsx`에서 확인했다.
+  - `CLAUDE.md` 10행: 보관본 범위를 고정 숫자 대신 "그 파일 첫 줄 제목 참고"로 바꿨다(Task를 옮길 때마다 숫자가 어긋나지 않게).
+  - `CLAUDE.md` 92행: 큰 파일 예시를 `scripts/domain-tests/*.cjs`(500~850줄), `scripts/route-smoke-test.mjs`(690줄), `lib/db-excel/transactions.ts`(557줄)로 바꿨다. `domain-smoke-test.cjs`는 26줄 진입점이다.
+  - `CLAUDE.md` 157행: `GLOSSARY.md`는 있고 `docs/adr/`만 없다고 고쳤다.
+  - Task 101·102를 `docs/TASKS_ARCHIVE.md` 끝으로 옮겼다(보관본 제목 "Task 1~102").
+- 함께 기록(사용자 보고, 2026-11-29):
+  - 11-26 해석 불가 카드 알림 2건(`.op*sample ride` 22,000 VND, `Google One` 2,777,778 VND): 사용자가 직접 입력해 처리했다. 운영 DB 일회성 재해석은 하지 않는다.
+  - Task 109·110 화면(시트·팝업·메모 규칙 저장 완료 팝업·Excel 다운로드·계좌 잔고 [수정] 등): 사용자 실사용 QA 통과.
+- 검증: `grep -n 'TASKS_ARCHIVE\|4800' CLAUDE.md`(4800 없음), D-030 해당 행 확인, `find docs -maxdepth 1 -type f | sort`. 앱 코드 변경 없음.
+- 실행하지 못한 항목: 없음. 커밋·push는 `/commit` 입력 전.
+
+### Task 112: 의존성 범위 안 업데이트 (2026-11-29)
+
+- 배경: 사용자 승인("4번: 승인할게. 진행 해 줘.", 2026-11-29). 보안 문제는 아니다.
+- 범위: `package.json`, `package-lock.json`만.
+- 완료 기준: 현재 범위 안(wanted) 버전으로 올리고 `npm audit --omit=dev` 0건, `npm run verify:isolated` 통과.
+- 결과: `@supabase/supabase-js` 2.119.0 → 2.119.2(patch), `lucide-react` 1.73.0 → 1.84.0(minor), `@types/react` 19.3.0 → 19.3.3(patch, `package.json` 범위 `^19`는 그대로).
+- 올리지 않은 것: `react`·`react-dom` 19.3.1, `typescript` 7, `eslint` 10, `@types/node` 26(범위 밖, 별도 판단 필요).
+- 검증: `npm audit --omit=dev` 취약점 0건. `npm run verify:isolated` exit 0: 도메인 125, 인증 설정 통과, origin 49, intake 15, route 50. 로그 `.scratch/verify-task111-112.log`.
+- 실행하지 못한 항목: 실제 화면 확인 없음(아이콘 모양 변화 가능성은 `lucide-react` minor 업데이트라 낮다고 추정). 커밋·push는 `/commit` 입력 전.
