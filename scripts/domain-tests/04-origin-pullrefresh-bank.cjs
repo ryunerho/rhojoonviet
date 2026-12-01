@@ -397,7 +397,12 @@ function createTransactionEditHarness({ fetchResponse }) {
         };
       }
       if (request.includes("transaction-cache")) {
-        return { applyTransactionToCache: (row) => cache.applied.push(row), invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; } };
+        return {
+          applyTransactionToCache: (row) => cache.applied.push(row),
+          invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; },
+          invalidateMemoSuggestionsCache: () => { cache.memoInvalidated = (cache.memoInvalidated ?? 0) + 1; },
+          recordMemoSuggestionInCache: (memo, spentDate) => { (cache.recordedMemos ??= []).push({ memo, spentDate }); },
+        };
       }
       return requireProject(request.slice(2));
     },

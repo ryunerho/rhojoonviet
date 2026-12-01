@@ -502,7 +502,16 @@ test("Task 97: memo field shows a clear button only when text exists and clears 
   const jsx = (type, props) => ({ type, props });
   const context = vm.createContext({ exports: {} });
   context.require = (request) => {
-    if (request === "react") return { useId: () => "id" };
+    if (request === "react") {
+      return {
+        useCallback: (fn) => fn,
+        useEffect: () => {},
+        useId: () => "id",
+        useMemo: (fn) => fn(),
+        useRef: (initial) => ({ current: initial }),
+        useState: (initial) => [typeof initial === "function" ? initial() : initial, () => {}],
+      };
+    }
     if (request === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
     if (request === "lucide-react") return { X: "X" };
     return requireProject(request.slice(2));
@@ -673,4 +682,352 @@ test("Task 104: the spending form clears the amount in the same render and PWA s
   assert.equal(provider.match(/localStorage\./g)?.length, 3, "localStorage is touched only inside the three guarded helpers");
   assert.equal(helpers.match(/localStorage\./g)?.length, 3);
   assert.equal(helpers.match(/\} catch \{/g)?.length, 3);
+});
+
+// ---- Task 113: 소비 입력·수정 메모 자동완성 ----
+
+test("Task 113: memo autocomplete aggregates distinct memos and filters with Hangul jamo support", () => {
+  const {
+    aggregateMemoSuggestions,
+    filterMemoSuggestions,
+    findMemoHighlightRange,
+    recordMemoSuggestion,
+  } = requireProject("lib/transactions/memo-autocomplete.ts");
+
+  const aggregated = aggregateMemoSuggestions([
+    { memo: "  편의점 ", spent_date: "2026-11-01" },
+    { memo: "편의점", spent_date: "2026-11-10" },
+    { memo: "편의점", spent_date: "2026-11-15" },
+    { memo: "편의점-세븐일레븐", spent_date: "2026-11-12" },
+    { memo: "편의점-세븐일레븐", spent_date: "2026-11-14" },
+    { memo: "편의점-페밀리마트", spent_date: "2026-11-16" },
+    { memo: "우편물", spent_date: "2026-11-20" },
+    { memo: "grab", spent_date: "2026-11-05" },
+    { memo: "Grab", spent_date: "2026-11-18" },
+    { memo: "", spent_date: "2026-11-19" },
+    { memo: "   ", spent_date: "2026-11-19" },
+    { memo: null, spent_date: "2026-11-19" },
+  ]);
+
+  assert.deepEqual(
+    aggregated,
+    [
+      { memo: "편의점", count: 3, lastUsedDate: "2026-11-15" },
+      { memo: "Grab", count: 2, lastUsedDate: "2026-11-18" },
+      { memo: "편의점-세븐일레븐", count: 2, lastUsedDate: "2026-11-14" },
+      { memo: "우편물", count: 1, lastUsedDate: "2026-11-20" },
+      { memo: "편의점-페밀리마트", count: 1, lastUsedDate: "2026-11-16" },
+    ],
+    "trims whitespace, ignores blanks, merges case-insensitively with latest spelling, and sorts by count then date",
+  );
+
+  // 빈 입력은 추천하지 않는다.
+  assert.deepEqual(filterMemoSuggestions(aggregated, ""), []);
+  assert.deepEqual(filterMemoSuggestions(aggregated, "   "), []);
+
+  // '편' 입력: 앞부분 일치(빈도·최근순)가 중간 포함('우편물')보다 먼저 나온다.
+  assert.deepEqual(
+    filterMemoSuggestions(aggregated, "편").map((item) => item.memo),
+    ["편의점", "편의점-세븐일레븐", "편의점-페밀리마트", "우편물"],
+  );
+
+  // 한글 조합 중('ㅍ' → '편ㅇ' → '편으' → '편의' → '편의점-ㅅ')에도 목록이 깜빡이며 사라지지 않는다.
+  assert.deepEqual(
+    filterMemoSuggestions(aggregated, "ㅍ").map((item) => item.memo),
+    ["편의점", "편의점-세븐일레븐", "편의점-페밀리마트"],
+  );
+  for (const composing of ["편ㅇ", "편으", "편의", "편의ㅈ"]) {
+    assert.deepEqual(
+      filterMemoSuggestions(aggregated, composing).map((item) => item.memo),
+      ["편의점", "편의점-세븐일레븐", "편의점-페밀리마트"],
+      `keeps suggestions while composing "${composing}"`,
+    );
+  }
+  assert.deepEqual(
+    filterMemoSuggestions(aggregated, "편의점-ㅅ").map((item) => item.memo),
+    ["편의점-세븐일레븐"],
+  );
+
+  // 완전 일치('편의점')는 제외하되 하위/확장 항목은 그대로 추천한다.
+  assert.deepEqual(
+    filterMemoSuggestions(aggregated, "편의점").map((item) => item.memo),
+    ["편의점-세븐일레븐", "편의점-페밀리마트"],
+  );
+
+  // 중간 포함 검색('세븐')과 최대 개수 제한.
+  assert.deepEqual(
+    filterMemoSuggestions(aggregated, "세븐").map((item) => item.memo),
+    ["편의점-세븐일레븐"],
+  );
+  assert.equal(filterMemoSuggestions(aggregated, "편", 2).length, 2);
+
+  // 새 메모 낙관적 추가 및 기존 메모 카운트 증가.
+  const recorded = recordMemoSuggestion(aggregated, "편의점-페밀리마트", "2026-11-25");
+  assert.equal(recorded.find((item) => item.memo === "편의점-페밀리마트").count, 2);
+  assert.equal(recorded.find((item) => item.memo === "편의점-페밀리마트").lastUsedDate, "2026-11-25");
+  const added = recordMemoSuggestion(recorded, "편의점-GS25", "2026-11-26");
+  assert.equal(added.find((item) => item.memo === "편의점-GS25").count, 1);
+
+  // 하이라이트 구간: 일반 포함은 인덱스 반환, 자모 전용 매칭은 null.
+  assert.deepEqual(findMemoHighlightRange("편의점-세븐일레븐", "세븐"), { start: 4, end: 6 });
+  assert.equal(findMemoHighlightRange("편의점-세븐일레븐", "편의점-ㅅ"), null);
+});
+
+test("Task 113: GET /api/transactions/memo-suggestions reads all pages, filters rows, and handles failures", async () => {
+  const rows = Array.from({ length: 1250 }, (_, index) => lookupRow(index, {
+    memo: index % 3 === 0 ? "편의점" : index % 3 === 1 ? "편의점-세븐일레븐" : "카페",
+    spent_date: index === 1249 ? "2026-11-30" : "2026-10-15",
+  }));
+  rows.push(
+    lookupRow(9001, { memo: null }),
+    lookupRow(9002, { memo: "   " }),
+    lookupRow(9003, { memo: "타사용자메모", user_id: "other-user" }),
+  );
+
+  const result = await invokeLookupRoute(
+    "app/api/transactions/memo-suggestions/route.ts",
+    "/api/transactions/memo-suggestions",
+    rows,
+  );
+  assert.equal(result.status, 200);
+  assert.equal(result.payload.supabaseConfigured, true);
+  assert.equal(result.queries.length, 2, "reads past the 1000-row Supabase cap");
+  assert.equal(result.queries[0].columns, "id, memo, spent_date");
+  assert.deepEqual(
+    result.payload.suggestions.map((item) => [item.memo, item.count, item.lastUsedDate]),
+    [
+      ["편의점-세븐일레븐", 417, "2026-11-30"],
+      ["편의점", 417, "2026-10-15"],
+      ["카페", 416, "2026-10-15"],
+    ],
+  );
+  assert.equal(result.payload.suggestions.some((item) => item.memo === "타사용자메모"), false);
+
+  // DB 오류 시 500.
+  const failed = await invokeLookupRoute(
+    "app/api/transactions/memo-suggestions/route.ts",
+    "/api/transactions/memo-suggestions",
+    rows,
+    { override: (res, pageIndex) => (pageIndex === 1 ? { data: null, count: null, error: { message: "down" } } : res) },
+  );
+  assert.equal(failed.status, 500);
+  assert.equal(failed.payload.error, "메모 추천 목록을 불러오지 못했습니다.");
+
+  // Supabase 미설정 시 빈 목록 + supabaseConfigured: false.
+  const supabaseModule = requireProject("lib/supabase/server.ts");
+  const originalGetClient = supabaseModule.getSupabaseAdminClient;
+  try {
+    supabaseModule.getSupabaseAdminClient = () => null;
+    const { GET } = requireProject("app/api/transactions/memo-suggestions/route.ts");
+    const response = await GET();
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { suggestions: [], supabaseConfigured: false });
+  } finally {
+    supabaseModule.getSupabaseAdminClient = originalGetClient;
+  }
+});
+
+test("Task 113: memo suggestion cache updates on new save and invalidates on memo change or logout", () => {
+  const originalWindow = globalThis.window;
+  const fakeStorage = createFakeStorage();
+  globalThis.window = { localStorage: fakeStorage };
+
+  try {
+    const responseCache = requireProject("lib/client/response-cache.ts");
+    const persistentCache = requireProject("lib/client/persistent-cache.ts");
+    const transactionCache = requireProject("lib/client/transaction-cache.ts");
+    const key = transactionCache.MEMO_SUGGESTIONS_QUERY_KEY;
+
+    const initialPayload = {
+      suggestions: [{ memo: "편의점", count: 2, lastUsedDate: "2026-11-10" }],
+      supabaseConfigured: true,
+    };
+    responseCache.setCachedResponse(key, initialPayload);
+    persistentCache.writePersistedEntry(key, initialPayload);
+
+    // 새 메모 저장 시 메모리·localStorage 캐시에 즉시 반영된다.
+    transactionCache.recordMemoSuggestionInCache("편의점-세븐일레븐", "2026-11-20");
+    assert.deepEqual(
+      responseCache.getCachedResponse(key).data.suggestions.map((item) => item.memo),
+      ["편의점", "편의점-세븐일레븐"],
+    );
+    assert.deepEqual(
+      persistentCache.readPersistedEntry(key).data.suggestions.map((item) => item.memo),
+      ["편의점", "편의점-세븐일레븐"],
+    );
+
+    // 메모 수정 시 invalidateMemoSuggestionsCache가 두 캐시를 비운다.
+    transactionCache.invalidateMemoSuggestionsCache();
+    assert.equal(responseCache.getCachedResponse(key), undefined);
+    assert.equal(persistentCache.readPersistedEntry(key), null);
+
+    // invalidateMonthlyTransactionsCache(삭제·Excel·동기화)도 메모 추천 캐시를 함께 비운다.
+    responseCache.setCachedResponse(key, initialPayload);
+    persistentCache.writePersistedEntry(key, initialPayload);
+    transactionCache.invalidateMonthlyTransactionsCache();
+    assert.equal(responseCache.getCachedResponse(key), undefined);
+    assert.equal(persistentCache.readPersistedEntry(key), null);
+
+    // 로그아웃 경로(deletePersistedEntries(() => true))도 메모 추천 캐시를 제거한다.
+    persistentCache.writePersistedEntry(key, initialPayload);
+    persistentCache.deletePersistedEntries(() => true);
+    assert.equal(persistentCache.readPersistedEntry(key), null);
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  }
+});
+
+test("Task 113: MemoField shows suggestions on input, selects via click or Arrow+Enter, keeps plain Enter submit, and closes on Escape", () => {
+  const file = "components/ui/memo-field.tsx";
+  const jsx = (type, props) => ({ type, props });
+  const states = [];
+  const refs = [];
+  let stateIndex = 0;
+  let refIndex = 0;
+  let idCount = 0;
+  const context = vm.createContext({ exports: {} });
+  context.require = (request) => {
+    if (request === "react") {
+      return {
+        useCallback: (fn) => fn,
+        useEffect: () => {},
+        useId: () => `id-${++idCount}`,
+        useMemo: (fn) => fn(),
+        useRef: (initial) => {
+          const idx = refIndex++;
+          if (!(idx in refs)) refs[idx] = { current: initial };
+          return refs[idx];
+        },
+        useState: (initial) => {
+          const idx = stateIndex++;
+          if (!(idx in states)) states[idx] = typeof initial === "function" ? initial() : initial;
+          return [
+            states[idx],
+            (next) => { states[idx] = typeof next === "function" ? next(states[idx]) : next; },
+          ];
+        },
+      };
+    }
+    if (request === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
+    if (request === "lucide-react") return { X: "X" };
+    return requireProject(request.slice(2));
+  };
+  runTranspiledInContext(file, context, { jsx: true });
+
+  const findAll = (node, predicate, out = []) => {
+    if (!node || typeof node !== "object") return out;
+    if (Array.isArray(node)) {
+      node.forEach((child) => findAll(child, predicate, out));
+      return out;
+    }
+    if (predicate(node)) out.push(node);
+    findAll(node.props?.children, predicate, out);
+    return out;
+  };
+
+  const suggestions = [
+    { memo: "편의점", count: 10, lastUsedDate: "2026-11-20" },
+    { memo: "편의점-세븐일레븐", count: 5, lastUsedDate: "2026-11-18" },
+    { memo: "편의점-페밀리마트", count: 2, lastUsedDate: "2026-11-15" },
+  ];
+
+  let currentValue = "편";
+  let submitCount = 0;
+  let focusedTextarea = 0;
+  const render = (overrides = {}) => {
+    stateIndex = 0;
+    refIndex = 0;
+    idCount = 0;
+    return context.exports.MemoField({
+      value: currentValue,
+      onChange: (next) => { currentValue = next; },
+      submitBlocked: false,
+      suggestions,
+      ...overrides,
+    });
+  };
+
+  // 포커스 전에는 추천 목록이 열리지 않는다.
+  let tree = render();
+  assert.equal(findAll(tree, (n) => n.props?.role === "listbox").length, 0);
+
+  // 포커스하면 추천 목록이 열린다.
+  const textarea = findAll(tree, (n) => n.type === "textarea")[0];
+  tree.props.ref.current = { querySelector: () => ({ focus: () => { focusedTextarea += 1; } }) };
+  textarea.props.onFocus();
+  tree = render();
+  assert.equal(findAll(tree, (n) => n.props?.role === "listbox").length, 1);
+  const options = findAll(tree, (n) => n.props?.role === "option");
+  assert.equal(options.length, 3);
+  assert.ok(options.every((opt) => opt.props.tabIndex === -1), "options stay out of Tab focus trap");
+
+  // 하이라이트 없이 Enter를 누르면 기존 D-004 그대로 폼을 제출한다.
+  let prevented = 0;
+  findAll(tree, (n) => n.type === "textarea")[0].props.onKeyDown({
+    key: "Enter",
+    shiftKey: false,
+    keyCode: 13,
+    nativeEvent: { isComposing: false },
+    preventDefault: () => { prevented += 1; },
+    stopPropagation: () => {},
+    currentTarget: { form: { requestSubmit: () => { submitCount += 1; } } },
+  });
+  assert.equal(prevented, 1);
+  assert.equal(submitCount, 1);
+  assert.equal(currentValue, "편");
+
+  // ArrowDown 후 Enter를 누르면 추천 항목을 선택하고 폼은 제출하지 않는다.
+  findAll(tree, (n) => n.type === "textarea")[0].props.onKeyDown({
+    key: "ArrowDown",
+    shiftKey: false,
+    keyCode: 40,
+    nativeEvent: { isComposing: false },
+    preventDefault: () => {},
+    stopPropagation: () => {},
+  });
+  tree = render();
+  findAll(tree, (n) => n.type === "textarea")[0].props.onKeyDown({
+    key: "Enter",
+    shiftKey: false,
+    keyCode: 13,
+    nativeEvent: { isComposing: false },
+    preventDefault: () => {},
+    stopPropagation: () => {},
+    currentTarget: { form: { requestSubmit: () => { submitCount += 1; } } },
+  });
+  assert.equal(currentValue, "편의점");
+  assert.equal(submitCount, 1, "selecting a suggestion does not auto-submit");
+  assert.equal(focusedTextarea, 1, "keeps focus on textarea after selecting");
+  tree = render();
+  assert.equal(findAll(tree, (n) => n.props?.role === "listbox").length, 0, "closes listbox after selecting");
+
+  // 다시 입력을 바꾸면('편의점-') 하위 추천이 열리고, 클릭으로 선택할 수 있다.
+  findAll(tree, (n) => n.type === "textarea")[0].props.onChange({ target: { value: "편의점-" } });
+  tree = render();
+  const subOptions = findAll(tree, (n) => n.props?.role === "option");
+  assert.equal(subOptions.length, 2);
+  subOptions[0].props.onClick();
+  assert.equal(currentValue, "편의점-세븐일레븐");
+  tree = render();
+  assert.equal(findAll(tree, (n) => n.props?.role === "listbox").length, 0);
+
+  // Escape는 목록만 닫고 이벤트를 차단한다.
+  findAll(tree, (n) => n.type === "textarea")[0].props.onChange({ target: { value: "편" } });
+  tree = render();
+  assert.equal(findAll(tree, (n) => n.props?.role === "listbox").length, 1);
+  let escapePrevented = 0;
+  let escapeStopped = 0;
+  findAll(tree, (n) => n.type === "textarea")[0].props.onKeyDown({
+    key: "Escape",
+    shiftKey: false,
+    keyCode: 27,
+    nativeEvent: { isComposing: false },
+    preventDefault: () => { escapePrevented += 1; },
+    stopPropagation: () => { escapeStopped += 1; },
+  });
+  assert.equal(escapePrevented, 1);
+  assert.equal(escapeStopped, 1);
+  tree = render();
+  assert.equal(findAll(tree, (n) => n.props?.role === "listbox").length, 0);
 });

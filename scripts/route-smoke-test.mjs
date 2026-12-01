@@ -442,6 +442,7 @@ try {
   await assertOriginBoundary();
   await assertBankNotificationIntake();
   await assertBankNotificationQueueRequiresSession();
+  await assertMemoSuggestionsRoute();
 
   for (const routeCase of routeCases) {
     await assertRouteCase(routeCase);
@@ -504,6 +505,11 @@ async function assertAuthenticationBoundary() {
   const balanceResponse = await fetch(`${baseUrl}/api/account-balance`, { redirect: "manual" });
   if (balanceResponse.status !== 401) {
     throw new Error(`unauthenticated account balance request was not rejected: ${balanceResponse.status}`);
+  }
+
+  const memoSuggestionsResponse = await fetch(`${baseUrl}/api/transactions/memo-suggestions`, { redirect: "manual" });
+  if (memoSuggestionsResponse.status !== 401) {
+    throw new Error(`unauthenticated memo suggestions request was not rejected: ${memoSuggestionsResponse.status}`);
   }
 
   const response = await fetch(`${baseUrl}/api/transactions/calendar?month=2026-08`, {
@@ -683,6 +689,26 @@ async function assertBankNotificationQueueRequiresSession() {
   }
 
   console.log("ok - bank notification queue requires an app session, not the shortcut token");
+}
+
+async function assertMemoSuggestionsRoute() {
+  const response = await fetch(`${baseUrl}/api/transactions/memo-suggestions`, {
+    redirect: "manual",
+    headers: { Cookie: sessionCookie },
+  });
+  const payload = await response.json();
+
+  if (
+    response.status !== 200
+    || !Array.isArray(payload?.suggestions)
+    || payload.suggestions.length !== 0
+    || payload.supabaseConfigured !== false
+    || response.headers.get("cache-control") !== "no-store"
+  ) {
+    throw new Error(`GET /api/transactions/memo-suggestions unexpected response: ${response.status} ${JSON.stringify(payload)}`);
+  }
+
+  console.log("ok - GET /api/transactions/memo-suggestions returns empty suggestions without Supabase");
 }
 
 function assertStatus(response, expected, name) {

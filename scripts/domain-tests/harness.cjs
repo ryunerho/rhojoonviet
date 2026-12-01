@@ -399,6 +399,7 @@ function createMonthlyQueryHarness(fetchResponse, sharedStorage = createFakeStor
     if (request === "@/lib/client/response-cache") return cache;
     if (request === "@/lib/client/persistent-cache") return persistentCache;
     if (request === "@/lib/client/transaction-cache") return transactionCache;
+    if (request === "@/lib/transactions/memo-autocomplete") return requireProject("lib/transactions/memo-autocomplete.ts");
     if (request === "@/lib/client/api-request") return compileApiRequestIn(context);
     throw new Error(`Unexpected monthly query import: ${request}`);
   };
@@ -557,7 +558,12 @@ function loadClientWriteModule(file, { fetch, cache }) {
       Blob,
       require: (request) => {
         if (request.includes("transaction-cache")) {
-          return { applyTransactionToCache: (row) => cache.applied.push(row), invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; } };
+          return {
+            applyTransactionToCache: (row) => cache.applied.push(row),
+            invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; },
+            invalidateMemoSuggestionsCache: () => { cache.memoInvalidated = (cache.memoInvalidated ?? 0) + 1; },
+            recordMemoSuggestionInCache: (memo, spentDate) => { (cache.recordedMemos ??= []).push({ memo, spentDate }); },
+          };
         }
         if (request === "@/lib/client/api-request") return load("lib/client/api-request.ts");
         return requireProject(request.slice(2));
@@ -645,7 +651,12 @@ function createQuickRegisterHarness({ fetchResponse, online = true }) {
       if (request.includes("pwa-provider")) return { usePwa: () => ({ isOnline: online }) };
       if (request.includes("app-settings-provider")) return { useAppSettings: () => settings };
       if (request.includes("transaction-cache")) {
-        return { applyTransactionToCache: (row) => cache.applied.push(row), invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; } };
+        return {
+          applyTransactionToCache: (row) => cache.applied.push(row),
+          invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; },
+          invalidateMemoSuggestionsCache: () => { cache.memoInvalidated = (cache.memoInvalidated ?? 0) + 1; },
+          recordMemoSuggestionInCache: (memo, spentDate) => { (cache.recordedMemos ??= []).push({ memo, spentDate }); },
+        };
       }
       return requireProject(request.slice(2));
     },

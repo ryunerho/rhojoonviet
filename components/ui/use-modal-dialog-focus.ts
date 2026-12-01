@@ -48,7 +48,7 @@ export function useModalDialogFocus<T extends HTMLElement = HTMLButtonElement>({
     const dialog = dialogRef.current;
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !closeDisabledRef.current) {
+      if (event.key === "Escape" && !event.defaultPrevented && !closeDisabledRef.current) {
         event.preventDefault();
         onCloseRef.current();
         return;

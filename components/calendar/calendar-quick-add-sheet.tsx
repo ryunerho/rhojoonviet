@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from "react";
 
 import { useSpendingForm } from "@/components/forms/use-spending-form";
+import { useMemoSuggestions } from "@/components/transactions/use-memo-suggestions";
 import { ActionButton } from "@/components/ui/action-button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { CategoryChips } from "@/components/ui/category-chips";
@@ -45,6 +46,7 @@ export function CalendarQuickAddSheet({
   const fieldId = useId();
   const memoRef = useRef<HTMLTextAreaElement>(null);
   const scrollBodyRef = useRef<HTMLDivElement>(null);
+  const memoSuggestions = useMemoSuggestions();
   const [interactionReady, setInteractionReady] = useState(false);
   const [confirmingDismiss, setConfirmingDismiss] = useState(false);
   const [dismissing, setDismissing] = useState(false);
@@ -225,7 +227,14 @@ export function CalendarQuickAddSheet({
             {errors.spentDate && <p id={`${fieldId}-date-error`} className="mt-1 text-xs font-medium text-red-600">{errors.spentDate}</p>}
           </label>
 
-          <MemoField value={memo} onChange={setMemo} submitBlocked={saving} placeholder="선택 입력" textareaRef={memoRef} />
+          <MemoField
+            value={memo}
+            onChange={setMemo}
+            submitBlocked={saving}
+            placeholder="선택 입력"
+            textareaRef={memoRef}
+            suggestions={memoSuggestions}
+          />
 
           <div className="flex items-center justify-between gap-3 rounded-md bg-[var(--accent-soft)] px-3 py-2">
             <span className="text-xs font-semibold text-[var(--accent-strong)]">환율 상태</span>

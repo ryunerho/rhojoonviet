@@ -4,7 +4,7 @@ type PersistedEntry<T> = {
 };
 
 const STORAGE_PREFIX = "rhojoonviet.cache.v1:";
-const MAX_ENTRIES = 4;
+const MAX_ENTRIES = 5;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 function storage() {

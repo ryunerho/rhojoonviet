@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 
 import { useAppSettings } from "@/components/settings/app-settings-provider";
+import { useMemoSuggestions } from "@/components/transactions/use-memo-suggestions";
 import type { EditTransactionState } from "@/components/transactions/transaction-edit-types";
 import { ActionButton } from "@/components/ui/action-button";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
@@ -42,6 +43,7 @@ export function TransactionEditSheet({
   const scrollBodyRef = useRef<HTMLDivElement>(null);
   const memoRef = useRef<HTMLTextAreaElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
+  const memoSuggestions = useMemoSuggestions();
   const { ratesToKrw } = useAppSettings();
   const initialInputAmount = transaction.inputAmount
     ?? (transaction.inputCurrency === "VND" ? transaction.amountVnd : transaction.amountKrw);
@@ -197,6 +199,7 @@ export function TransactionEditSheet({
             onChange={(memo) => setForm((prev) => ({ ...prev, memo }))}
             submitBlocked={saving || deleting}
             textareaRef={memoRef}
+            suggestions={memoSuggestions}
           />
         </div>
 

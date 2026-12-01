@@ -1,6 +1,11 @@
 import { BANK_NOTIFICATION_NOT_PENDING } from "@/lib/bank-notification/pending";
 import { apiErrorMessage, jsonRequest, requestApi } from "@/lib/client/api-request";
-import { applyTransactionToCache, invalidateMonthlyTransactionsCache } from "@/lib/client/transaction-cache";
+import {
+  applyTransactionToCache,
+  invalidateMemoSuggestionsCache,
+  invalidateMonthlyTransactionsCache,
+  recordMemoSuggestionInCache,
+} from "@/lib/client/transaction-cache";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { resolveStoredInputToKrw } from "@/lib/transactions/transaction-record";
 import type { CalendarTransaction } from "@/types/calendar";
@@ -75,6 +80,7 @@ export async function saveNewTransaction(draft: TransactionDraft): Promise<Trans
       vndToKrw: draft.vndToKrw,
       memo: draft.memo ?? null,
     });
+    recordMemoSuggestionInCache(draft.memo, draft.spentDate);
   } else {
     invalidateMonthlyTransactionsCache();
   }
@@ -110,6 +116,10 @@ export async function saveTransactionEdit(
       }),
       vndToKrw: transaction.vndToKrw,
     });
+    if ((transaction.memo ?? "").trim() !== (edit.memo ?? "").trim()) {
+      // 이전 메모가 유일한 기록이었을 수 있으므로 메모 추천 캐시를 비워 다음 열기 때 서버와 맞춘다.
+      invalidateMemoSuggestionsCache();
+    }
   }
 
   return { kind: "ok", id: result.id ?? transaction.id };
