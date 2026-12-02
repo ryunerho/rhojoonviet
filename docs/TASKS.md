@@ -2,63 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~102는 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~105는 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 103: 전체 코드 검토 후 효율 리팩토링 (2026-11-16)
-
-- 배경: 사용자 요청("전체 코드를 검토해 더 효율적인 프로그램이 되도록 리팩토링"). 서버·화면 A(달력·입력·PWA)·화면 B(설정·전기·분석)를 읽기 전용 서브에이전트 3개가 검토했고, 그중 응답 형식·금액·화면 모양을 바꾸지 않는 것만 반영했다.
-- 범위: `app/api/electric-readings/**`, `app/api/settings/route.ts`, `app/api/transactions/import/preview/route.ts`, `lib/electric/electric-record-store.ts`, `lib/db-excel/import-request.ts`, `lib/calendar/transactions.ts`, `components/calendar/calendar-view.tsx`·`calendar-month-grid.tsx`, `components/forms/use-exchange-calculator.ts`, `components/settings/app-settings-provider.tsx`, 죽은 코드, 테스트.
-- 완료 기준: 동작·응답·금액은 그대로이고 `npm run verify:isolated`가 통과한다.
-- 결과(서버 — DB 왕복 줄이기):
-  - 전기 탭 응답(`respondWithElectricMonth`): 기록 조회와 단가 설정 조회를 동시에 보낸다(순차 2회 → 동시).
-  - 전기 저장(POST): 단가 설정 조회와 환율 조회를 동시에 보내고, 응답을 만들 때 이미 읽은 설정을 다시 읽지 않는다(설정 조회 2회 → 1회).
-  - 전기 삭제: 조회 후 삭제 2회 왕복 → 삭제하면서 일자를 받는 1회. 전기 수정은 8개 열 대신 `reading_date`만 읽는다. DB 오류 시 삭제 500 문구가 "조회 중"에서 "삭제 중"으로 바뀐다.
-  - 설정 PATCH(전기 단가): 환율 조회와 현재 통화 조회를 동시에 보낸다. 단가 형식 검사는 복사본 대신 `isPositiveCurrencyAmount`를 쓴다. 저장할 항목이 없는 요청은 환율을 조회하지 않고 바로 400이다(전에는 환율 조회 실패 시 503이 먼저 날 수 있었다).
-  - Excel 미리보기: 파일 해석과 교체 대상 건수 조회를 동시에 진행한다.
-  - Excel 업로드에 multipart가 아닌 본문이 오면 500 대신 400("요청 형식을 확인해 주세요.")으로 응답한다(4장 규칙 위반 수정, 요청 밖의 작은 수정).
-- 결과(화면 — 다시 계산·다시 그리기 줄이기):
-  - 설정 provider: 새로 받은 환율표가 이전과 값이 같으면 이전 객체를 유지한다. 환율에 의존하는 달력·분석 집계가 다시 계산되지 않는다. 통화 목록(약 160개 이름)은 통화 코드 구성이 바뀔 때만 다시 만든다.
-  - 달력: 날짜별 합계를 `buildDailyTotals`로 한 번 계산해(useMemo) 격자에 넘긴다. 전에는 렌더마다 42칸이 각자 두 번씩 환산했다. `groupTransactionsByDate`는 배열 복사 대신 push를 쓴다(순서 동일).
-  - 계산 탭 hook: 환율을 effect로 state에 복사하던 것을 파생값으로 바꿨다(3장 규칙). 사용자가 넣은 값만 state이고 연결 금액·기본 환율 칸은 `useMemo` 파생값이다. ref 3개·effect 1개가 없어지고 환율 갱신 때 렌더가 1회 준다. 통화가 바뀌면 전처럼 입력을 모두 비운다.
-  - 개발 전용 환율표(`local-qa-rate-snapshot`)는 필요할 때만 불러와 운영 번들에서 뺐다(검토 에이전트 실측 약 2KB).
-- 결과(죽은 코드 삭제, 사용처 0건 확인): `lib/supabase/client.ts`(브라우저용 Supabase client, 8-3과도 어긋남), `lib/analytics/date.ts`, `getCurrentVndKrwRate`, `sumStoredKrw`, `formatUsdToKrwRate`, `SUPPORTED_CURRENCIES`, `LOCAL_QA_RATE_SNAPSHOT_DATE`, `calculations.ts`의 `isIsoDate` 재수출, `use-monthly-transactions.ts`의 `invalidateMonthlyTransactionsCache` 재수출, `getColorBasisAmount`.
-- 테스트: Task 88 검사를 새 동작에 맞게 고쳤다 — "기록 오류 뒤 설정을 읽지 않는다" 단언은 동시 조회와 맞지 않아 지웠고(응답 500·문구 검사는 유지), 삭제 호출 순서를 1회 삭제로 바꿨으며, 없는 기록 삭제 404·이미 읽은 설정 재사용·`buildDailyTotals` 검사를 추가했다. route 테스트에 multipart 아닌 Excel 업로드 400 검사 2개를 추가했다.
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 116, PWA 문법, build, 인증 설정, Origin 49(47 → 49), intake 15, route 41.
-- 미실행: 실제 응답 시간·렌더 시간 측정 없음(효과는 왕복 횟수 기준이고 시간은 추정). 실제 브라우저 화면 확인 없음. iPhone Safari·설치형 PWA 실기기 미검증. 운영 DB 확인 없음. 커밋·push는 승인 전.
-- 반영하지 않은 후보(판단 필요):
-  - 효율: 비활성 탭 4개 지연 로드(오프라인 PWA 캐시 영향), 환율 로그 저장을 응답 뒤로 미루기(폴백 환율 최신성 영향), 전기 저장 때 저장된 단가 환율이 있으면 환율 조회 생략(503 → 성공으로 상태코드 변화), 아이콘 PNG 정적 생성, Excel 다운로드 페이지 읽기 중복 제거, 입력·수정 시트 틀 공용화.
-  - 버그: 1 미만 소수 금액(예: 0.5 USD)을 Excel로 다시 올릴 수 없음(`parsePositiveCurrencyAmountCell`), 통화 선택·설정 탭이 입력이 없는데도 당겨서 새로고침 확인창을 띄울 수 있음(`data-pull-refresh-draft`), 알림 무시·로그인 실패 시 영어 브라우저 오류 문구 노출, 메모 규칙 저장이 2xx 본문을 못 읽으면 실패로 표시, 전기 기록이 없을 때 "이번 달"을 서버 UTC로 정함(매월 1일 00~07시 베트남 시각), 입력 폼이 통화 변경을 effect로 늦게 반영, pwa-provider의 localStorage 접근에 예외 처리 없음.
-
-### Task 104: Task 103 검토에서 찾은 버그 일괄 수정 (2026-11-16)
-
-- 배경: 사용자 요청("인수인계서 확인 후 이전 세션에서 확인한 버그 7개 한꺼번에 수정"). `HANDOVER.md` §4 버그 목록 전체.
-- 범위: `lib/db-excel/transactions.ts`, `components/settings/currency-selection-section.tsx`, `components/database/database-view.tsx`·`use-transactions-excel.ts`, `components/calendar/use-bank-notifications.ts`, `app/login/login-form.tsx`, `components/database/bank-memo-rules-section.tsx`, `lib/electric/calculations.ts`, `components/forms/use-spending-form.ts`, `components/pwa/pwa-provider.tsx`, 테스트.
-- 완료 기준: 각 버그를 재현하는 테스트가 통과하고 `npm run verify:isolated`가 통과한다. 금액 계산·응답 형식은 그대로.
-- 결과:
-  1. Excel: 정수부가 0인 소수 금액(0.5 USD, 0.05 USD)을 다시 올릴 수 있다. 0·0.00은 전처럼 거부한다.
-  2. 통화 선택: 당겨서 새로고침 확인창은 편집 중일 때만 뜬다(설정이 늦게 도착해 draft와 저장 통화가 잠깐 달라도 뜨지 않음).
-  3. 설정 탭: 기간을 "오늘"이 아니라 화면을 연 시점의 기본 기간과 비교한다(`rangeChanged`). 자정을 넘겨도 근거 없는 확인창이 뜨지 않는다.
-  4. 알림 무시·로그인: `requestApi`로 바꿔 응답이 없거나 본문이 JSON이 아니어도 한국어 문구를 보인다. 알림 무시 2xx는 본문이 없어도 성공.
-  5. 메모 규칙 추가·수정·삭제: `requestApi`로 통일. 2xx인데 본문을 못 읽으면 실패 대신 목록을 다시 읽고, 그것도 못 읽으면 "저장했지만 목록을 새로 읽지 못했습니다"를 보인다.
-  6. 전기: 기록이 없을 때 기본 월을 베트남 시각(UTC+7) 기준으로 정한다(`getCurrentMonthValue(now)`). 매월 1일 00~07시에 지난달이 되던 문제.
-  7. 입력 폼: 통화가 바뀌면 같은 렌더에서 금액을 비운다(effect 지연 제거). PWA 설치 안내의 localStorage 접근을 try/catch 도우미 3개로 감쌌다.
-- 테스트: `08-lookup-hooks-memo.cjs`에 Task 104 검사 6개 추가(Excel 0.5/0.05/0 동작, 확인창 조건, 알림 무시·로그인 오류 문구 동작, 메모 규칙 저장 경로, 베트남 월 경계, 입력 폼·localStorage). `06-memo-rules-settings.cjs`의 옛 문자열 검사 3곳을 새 코드에 맞게 수정. `harness.cjs`의 로그인 모듈 로더가 `api-request`를 불러오도록 추가.
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 122(116 → 122), PWA 문법, build, 인증 설정, Origin 49, intake 15, route 41.
-- 미실행: 실제 브라우저 화면 확인 없음. iPhone Safari·설치형 PWA 실기기 미검증(사파리 개인정보 보호 모드 localStorage 예외 포함). 운영 DB 확인 없음. 커밋·push는 승인 전.
-
-### Task 105: 새 형식 카드 승인 알림 해석 (2026-11-26)
-
-- 배경: 사용자 제보. 2026-11-26 카드 결제 알림 `Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 22,000 가게 .op*sample ride 출금가능금액 3,400,000(VND)`이 "해석 불가"로 접수됐다. SOL VN 카드 승인 알림이 `날짜/시각/금액/가맹점,출금가능금액` 형식에서 `금액 …`·`가게 …` 항목 형식으로 바뀌었는데, 해석 규칙은 옛 형식만 받았다. 계좌 출금 알림은 영향 없음.
-- 범위: `lib/bank-notification/parse.ts`(카드 승인 새 형식 정규식 추가), `scripts/domain-tests/04-origin-pullrefresh-bank.cjs`. API·DB·화면은 바꾸지 않는다.
-- 완료 기준: 제보된 알림이 `card_approval`·금액 22000·메모 `.op*sample ride`으로 해석되고, 옛 형식 테스트가 그대로 통과하며 `npm run verify:isolated`가 통과한다.
-- 결과: 옛 형식과 새 형식을 모두 받는다. 새 형식은 금액(`금액`)·가맹점(`가게`) 항목 이름과 `출금가능금액 …(VND)` 끝을 확인하고, 시각 앞의 항목 이름(현재 `tlrks`)은 은행 표기가 바뀔 수 있어 한 단어까지 이름과 상관없이 받는다(없어도 됨). 가맹점 뒤 쉼표는 있어도 없어도 된다. 금액 형식·0·빈 가맹점·USD·항목 이름 누락은 전처럼 해석 불가. 메모·규칙 대상(ruleText)은 가맹점 이름이고 소비일자는 전처럼 수신 시각 기준.
-- 테스트: 새 형식 해석 검사 1개 추가(실제 알림, 줄바꿈 분리, `시간` 표기, 시각 항목 이름 없음·가맹점 뒤 쉼표, 해석 불가 5종).
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 123(122 → 123), PWA 문법, build, 인증 설정, Origin 49, intake 15, route 41.
-- 미실행: 실제 단축어 접수 확인 없음(배포 후 다음 카드 결제 알림으로 확인). 이미 "해석 불가"로 접수된 11-26 알림은 다시 해석하지 않는다(운영 DB 변경 없음, 앱에서 직접 처리). 새 형식의 카드 승인취소 알림 샘플은 없다(앞부분 `Debit승인취소`만 보므로 형식이 바뀌어도 제외될 것으로 예상). 커밋·push는 승인 전.
-- 배포(2026-11-26 추가): `42c033f`·`c933b89` push 후 Vercel이 커밋 작성자 메일 문제로 `Deployment was blocked` → 운영 미반영이었다. Task 106의 빈 커밋 `b1fd3d4`로 함께 배포됐다(Task 106 기록 참고).
 
 ### Task 106: 계산 탭 계좌 잔고 (2026-11-26)
 
@@ -193,3 +140,22 @@
   - UI 연동: `components/ui/memo-field.tsx`는 추천 목록에 기존처럼 메모만 표시하되, 클릭 또는 `Arrow`+`Enter` 선택 시 `onSelectSuggestion(suggestion)`을 호출하도록 확장. `components/calendar/calendar-quick-add-sheet.tsx`와 `components/transactions/transaction-edit-sheet.tsx` 모두 선택된 추천의 대표 카테고리를 자동 지정하도록 연결.
 - 검증: `npx tsc --noEmit --incremental false` 통과(exit 0). `npm run verify:isolated` 통과(exit 0: lint 0 경고, 도메인 테스트 133건 [Task 114 신규 4건 포함], PWA 문법 검사, 프로덕션 빌드, 인증 설정 검사, Origin 49, 단축어 intake 15, route 50). 로그 `.scratch/verify-task114.log`.
 - 실행하지 못한 항목: iPhone Safari·설치형 PWA 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push는 사용자 승인 전.
+
+
+### Task 115: CI `Audit production dependencies` 실패 복구 — `minimatch` 취약점 업데이트 (2026-12-02)
+
+- 배경: CI `Quality` run `46786783814`의 `npm audit --omit=dev` 단계가 `minimatch 7.4.0 - 11.0.7` high 취약점 3건(`GHSA-cf2h-pxjq-68xw`, `GHSA-c859-jr93-m5j4`, `GHSA-hqmv-qgp3-jx75`)으로 실패했다. `package.json`의 `overrides.minimatch`가 `11.0.3`으로 고정되어 있어 패치 버전이 반영되지 않았다.
+- 범위: `package.json`, `package-lock.json`, `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`(Task 103~105 보관본 이동).
+- 완료 기준:
+  - `overrides.minimatch`를 `11.0.10`으로 올리고 `package-lock.json`을 갱신한다.
+  - `npm audit --omit=dev` 취약점 0건, `npm run verify:isolated` 통과.
+  - `docs/TASKS.md` 항목 수를 10개(Task 106~115)로 정리한다.
+- 결과:
+  - `package.json`: `overrides.minimatch`를 `"11.0.3"` → `"11.0.10"`으로 상향.
+  - `package-lock.json`: `node_modules/minimatch`를 `11.0.10`으로 갱신(직접 의존성 버전 변경 없음).
+  - `docs/TASKS.md`·`docs/TASKS_ARCHIVE.md`: Task 103~105를 보관본으로 옮기고 보관본 제목 범위를 `Task 1~105`로 갱신해 `docs/TASKS.md`를 10개 항목(Task 106~115)으로 정리.
+- 검증:
+  - `npm audit --omit=dev`: `found 0 vulnerabilities` (exit 0).
+  - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 133, PWA 문법, 프로덕션 빌드 26/26, 인증 설정, Origin 49, intake 15, route 50). 로그 `.scratch/verify-task115.log`.
+  - 문서 구조 확인: `find docs -maxdepth 1 -type f | sort`.
+- 실행하지 못한 항목: devDependencies 전체 기준 `npm audit`에 `cross-spawn 7.0.0 - 7.0.6`(critical, `GHSA-ghv9-86vm-4v8m`, Windows 배치 실행 관련) 1건이 남아 있으나 운영 의존성(`--omit=dev`)과 무관하고 이번 승인 범위 밖이라 건드리지 않았다. DB 변경 없음(`supabase-access-smoke-test` 생략). 커밋·push·CI 재확인·Vercel 배포는 사용자 승인 전.
