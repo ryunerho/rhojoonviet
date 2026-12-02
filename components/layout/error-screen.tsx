@@ -10,15 +10,17 @@ type ErrorScreenProps = {
 export function ErrorScreen({ title, description, actions }: ErrorScreenProps) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[var(--background)] px-4 py-[max(1.5rem,env(safe-area-inset-top))] text-[var(--foreground)]">
-      <section className="w-full max-w-[402px] rounded-xl border border-[var(--border)] bg-white p-5 shadow-[var(--shadow)]">
+      <section className="w-full max-w-[402px] rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow)]">
         <p className="text-xs font-semibold text-[var(--accent-strong)]">rhojoonviet</p>
-        <h1 className="mt-1 text-xl font-semibold text-slate-950">{title}</h1>
-        <p className="mt-2 text-sm leading-6 text-slate-600">{description}</p>
+        <h1 className="mt-1 text-xl font-semibold text-[var(--foreground)]">{title}</h1>
+        <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">{description}</p>
         <div className="mt-5 grid grid-cols-2 gap-2">{actions}</div>
       </section>
     </main>
   );
 }
 
-export const errorScreenPrimaryButtonClass = "flex h-11 items-center justify-center rounded-md bg-[var(--accent)] px-3 text-sm font-semibold text-white";
-export const errorScreenSecondaryButtonClass = "flex h-11 items-center justify-center rounded-md bg-slate-100 px-3 text-sm font-semibold text-slate-700";
+export const errorScreenPrimaryButtonClass =
+  "flex h-11 items-center justify-center rounded-md bg-[var(--accent)] px-3 text-sm font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]";
+export const errorScreenSecondaryButtonClass =
+  "flex h-11 items-center justify-center rounded-md bg-[var(--surface-subtle)] px-3 text-sm font-semibold text-[var(--foreground)]";

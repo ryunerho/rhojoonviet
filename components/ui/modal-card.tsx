@@ -13,17 +13,17 @@ type ModalCardProps = {
   children: ReactNode;
 };
 
-// 화면 가운데에 뜨는 확인창·입력창의 겉모양(오버레이와 흰 카드)이다. 안쪽 내용은 각 대화상자가 그린다.
+// 화면 가운데에 뜨는 확인창·입력창의 겉모양(오버레이와 상승 표면 카드)이다. 안쪽 내용은 각 대화상자가 그린다.
 export function ModalCard({ dialogRef, role, labelledBy, describedBy, ringClassName, children }: ModalCardProps) {
   return (
-    <div data-app-overlay className="absolute inset-0 z-50 grid place-items-center bg-slate-950/35 px-6">
+    <div data-app-overlay className="absolute inset-0 z-50 grid place-items-center bg-[var(--overlay)] px-6">
       <div
         ref={dialogRef}
         role={role}
         aria-modal="true"
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
-        className={`max-h-[90%] w-full overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl${ringClassName ? ` ${ringClassName}` : ""}`}
+        className={`max-h-[90%] w-full overflow-y-auto rounded-3xl bg-[var(--surface-elevated)] p-5 text-[var(--foreground)] shadow-2xl${ringClassName ? ` ${ringClassName}` : ""}`}
       >
         {children}
       </div>

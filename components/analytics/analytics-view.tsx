@@ -127,12 +127,12 @@ export function AnalyticsView() {
 
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-white/75">{getMonthLabel(month)} 총 소비</p>
+            <p className="text-xs text-[var(--header-secondary)]">{getMonthLabel(month)} 총 소비</p>
             <p className="mt-1 break-words text-2xl font-semibold">
               {hasDisplayData ? formatFullAmount(totalAmount, currency) : "—"}
             </p>
             {hasDisplayData && averageLine && (
-              <p data-analytics-comparison className="mt-1 text-xs text-white/80">
+              <p data-analytics-comparison className="mt-1 text-xs text-[var(--header-secondary)]">
                 {averageLine}
               </p>
             )}

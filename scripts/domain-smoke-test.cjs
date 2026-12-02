@@ -11,6 +11,7 @@ require("./domain-tests/05-transaction-records.cjs");
 require("./domain-tests/06-memo-rules-settings.cjs");
 require("./domain-tests/07-screens-electric-analytics.cjs");
 require("./domain-tests/08-lookup-hooks-memo.cjs");
+require("./domain-tests/09-design-tokens-shared-controls.cjs");
 
 
 (async () => {

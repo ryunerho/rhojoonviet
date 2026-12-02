@@ -49,6 +49,7 @@ require.extensions[".ts"] = function compileTypeScript(module, filename) {
 
   module._compile(output.outputText, filename);
 };
+require.extensions[".tsx"] = require.extensions[".ts"];
 
 const tests = [];
 

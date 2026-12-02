@@ -40,7 +40,7 @@ export function LoginForm({ configError, nextPath }: { configError: boolean; nex
       <div className="flex min-h-dvh w-full items-center justify-center px-5 py-8 sm:min-h-[844px] sm:w-[402px] sm:rounded-[2rem] sm:bg-[var(--app-background)] sm:shadow-[var(--shadow)]">
         <form
           onSubmit={handleSubmit}
-          className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200"
+          className="w-full max-w-sm rounded-2xl bg-[var(--surface)] p-5 shadow-sm ring-1 ring-[var(--border)]"
         >
           <div className="mb-6 flex items-center gap-3">
             <div className="grid h-11 w-11 place-items-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-strong)]">
@@ -48,12 +48,12 @@ export function LoginForm({ configError, nextPath }: { configError: boolean; nex
             </div>
             <div>
               <p className="text-xs font-semibold text-[var(--accent-strong)]">rhojoonviet</p>
-              <h1 className="text-xl font-semibold text-slate-950">로그인</h1>
+              <h1 className="text-xl font-semibold text-[var(--foreground)]">로그인</h1>
             </div>
           </div>
 
           <label className="block w-full min-w-0">
-            <span className="mb-1 block text-sm font-semibold text-slate-900">비밀번호</span>
+            <span className="mb-1 block text-sm font-semibold text-[var(--foreground)]">비밀번호</span>
             <input
               type="password"
               value={password}
@@ -62,7 +62,7 @@ export function LoginForm({ configError, nextPath }: { configError: boolean; nex
                 setPassword(event.target.value);
                 setError("");
               }}
-              className="h-12 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+              className="h-12 w-full min-w-0 appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-base text-[var(--foreground)] transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
               autoComplete="current-password"
               autoFocus
             />

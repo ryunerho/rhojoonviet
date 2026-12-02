@@ -11,7 +11,7 @@ type ActionButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const baseClass =
-  "inline-flex items-center justify-center gap-2 rounded-md font-semibold transition disabled:bg-slate-300 disabled:text-slate-500";
+  "inline-flex items-center justify-center gap-2 rounded-md font-semibold transition disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)] disabled:opacity-70";
 
 const sizeClasses: Record<ActionButtonSize, string> = {
   md: "h-11 px-3 text-sm",
@@ -19,11 +19,13 @@ const sizeClasses: Record<ActionButtonSize, string> = {
 };
 
 const variantClasses: Record<ActionButtonVariant, string> = {
-  primary: "bg-[var(--accent)] text-white hover:bg-[var(--accent-strong)]",
-  outline: "border border-[var(--accent)] bg-white text-[var(--accent-strong)] disabled:border-slate-300 disabled:text-slate-400",
-  dark: "bg-slate-950 text-white",
-  muted: "bg-slate-100 text-slate-700 disabled:text-slate-400",
-  danger: "bg-red-50 text-red-600 disabled:bg-slate-100 disabled:text-slate-400",
+  primary: "bg-[var(--accent)] text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]",
+  outline:
+    "border border-[var(--accent)] bg-[var(--surface)] text-[var(--accent-strong)] disabled:border-[var(--border)] disabled:text-[var(--text-muted)]",
+  dark: "bg-[var(--control-dark-bg)] text-[var(--control-dark-fg)]",
+  muted: "bg-[var(--surface-subtle)] text-[var(--foreground)] disabled:text-[var(--text-muted)]",
+  danger:
+    "bg-[var(--danger-bg)] text-[var(--danger-fg)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)]",
 };
 
 export function ActionButton({

@@ -24,18 +24,18 @@ export function NoticeDialog({ title, description, onClose }: NoticeDialogProps)
       role="alertdialog"
       labelledBy={titleId}
       describedBy={descriptionId}
-      ringClassName="ring-1 ring-amber-100"
+      ringClassName="ring-1 ring-[var(--border)]"
     >
-      <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-amber-50 text-amber-600">
+      <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-[var(--warning-bg)] text-[var(--warning-fg)]">
         <TriangleAlert aria-hidden="true" className="h-6 w-6" />
       </div>
-      <h2 id={titleId} className="text-center text-lg font-semibold text-slate-950">{title}</h2>
-      <p id={descriptionId} className="mt-2 text-center text-sm text-slate-500">{description}</p>
+      <h2 id={titleId} className="text-center text-lg font-semibold text-[var(--foreground)]">{title}</h2>
+      <p id={descriptionId} className="mt-2 text-center text-sm text-[var(--text-secondary)]">{description}</p>
       <button
         ref={initialFocusRef}
         type="button"
         onClick={onClose}
-        className="mt-4 h-11 w-full rounded-md bg-[var(--accent)] px-3 text-sm font-semibold text-white hover:bg-[var(--accent-strong)]"
+        className="mt-4 h-11 w-full rounded-md bg-[var(--accent)] px-3 text-sm font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]"
       >
         확인
       </button>

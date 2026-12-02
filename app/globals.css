@@ -1,17 +1,128 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
   --background: #f3f4f6;
   --foreground: #1f2933;
   --app-background: #fbfcfb;
   --surface: #ffffff;
-  --muted: #667085;
-  --border: #d9e2df;
-  --accent: #159a73;
-  --accent-strong: #0f7e5f;
+  --surface-elevated: #ffffff;
+  --surface-subtle: #f1f5f9;
+  --text-secondary: #475467;
+  --text-muted: #526071;
+  --muted: #526071;
+  --border: #d0dbd7;
+  --border-strong: #94a3b8;
+  --accent: #0f7e5f;
+  --accent-hover: #0c684e;
+  --accent-strong: #0c684e;
   --accent-soft: #e5f5ef;
-  --warning: #df7b45;
+  --accent-fg: #ffffff;
+  --header-secondary: rgba(255, 255, 255, 0.96);
+  --warning: #b45309;
+  --danger-bg: #fef2f2;
+  --danger-fg: #b91c1c;
+  --warning-bg: #fffbeb;
+  --warning-fg: #92400e;
+  --success-bg: #ecfdf5;
+  --success-fg: #047857;
+  --neutral-bg: #f1f5f9;
+  --neutral-fg: #475467;
+  --control-dark-bg: #0f172a;
+  --control-dark-fg: #ffffff;
+  --focus-ring: #0c684e;
+  --overlay: rgba(15, 23, 42, 0.45);
+  --tabbar-bg: rgba(255, 255, 255, 0.94);
+  --tabbar-border: #d0dbd7;
   --shadow: 0 24px 70px rgba(17, 24, 39, 0.16);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #090d10;
+    --foreground: #f3f6f8;
+    --app-background: #0f1419;
+    --surface: #161d24;
+    --surface-elevated: #1e2731;
+    --surface-subtle: #24303c;
+    --text-secondary: #cbd5e1;
+    --text-muted: #9fb0c2;
+    --muted: #9fb0c2;
+    --border: #31404e;
+    --border-strong: #4e6173;
+    --accent: #0f7e5f;
+    --accent-hover: #0c684e;
+    --accent-strong: #5eead4;
+    --accent-soft: #12372d;
+    --accent-fg: #ffffff;
+    --header-secondary: rgba(255, 255, 255, 0.96);
+    --warning: #fbbf24;
+    --danger-bg: #3b171b;
+    --danger-fg: #fca5a5;
+    --warning-bg: #38260c;
+    --warning-fg: #fcd34d;
+    --success-bg: #0f3329;
+    --success-fg: #6ee7b7;
+    --neutral-bg: #24303c;
+    --neutral-fg: #cbd5e1;
+    --control-dark-bg: #e2e8f0;
+    --control-dark-fg: #0f172a;
+    --focus-ring: #5eead4;
+    --overlay: rgba(0, 0, 0, 0.68);
+    --tabbar-bg: rgba(30, 39, 49, 0.92);
+    --tabbar-border: #31404e;
+    --shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --text-secondary: #1f2933;
+    --text-muted: #334155;
+    --muted: #334155;
+    --border: #475467;
+    --border-strong: #1f2933;
+    --accent: #0a634a;
+    --accent-hover: #084f3b;
+    --accent-strong: #084f3b;
+    --focus-ring: #084f3b;
+    --tabbar-border: #475467;
+  }
+}
+
+@media (prefers-color-scheme: dark) and (prefers-contrast: more) {
+  :root {
+    --foreground: #ffffff;
+    --text-secondary: #e2e8f0;
+    --text-muted: #cbd5e1;
+    --muted: #cbd5e1;
+    --border: #7c90a4;
+    --border-strong: #cbd5e1;
+    --accent: #0c684e;
+    --accent-hover: #084f3b;
+    --accent-strong: #99f6e4;
+    --focus-ring: #99f6e4;
+    --tabbar-border: #7c90a4;
+  }
+}
+
+.app-tabbar-surface {
+  background-color: var(--tabbar-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --tabbar-bg: var(--surface-elevated);
+  }
+
+  .app-tabbar-surface {
+    background-color: var(--surface-elevated);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
 
 @theme inline {
@@ -45,6 +156,11 @@ body {
   select,
   textarea {
     font: inherit;
+  }
+
+  :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
 }
 

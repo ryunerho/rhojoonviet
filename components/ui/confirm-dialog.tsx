@@ -31,18 +31,18 @@ export function ConfirmDialog({ title, description, details, confirmLabel, onCan
       role="alertdialog"
       labelledBy={titleId}
       describedBy={description ? descriptionId : detailsId}
-      ringClassName="ring-1 ring-red-100"
+      ringClassName="ring-1 ring-[var(--border)]"
     >
-      <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-red-50 text-red-600">
+      <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-[var(--danger-bg)] text-[var(--danger-fg)]">
         <Trash2 aria-hidden="true" className="h-6 w-6" />
       </div>
-      <h2 id={titleId} className="text-center text-lg font-semibold text-slate-950">{title}</h2>
-      {description && <p id={descriptionId} className="mt-2 text-center text-sm text-slate-500">{description}</p>}
-      <dl id={detailsId} className={`${description ? "my-4" : "mb-4 mt-3"} space-y-2 rounded-xl bg-slate-50 p-3 text-sm`}>
+      <h2 id={titleId} className="text-center text-lg font-semibold text-[var(--foreground)]">{title}</h2>
+      {description && <p id={descriptionId} className="mt-2 text-center text-sm text-[var(--text-secondary)]">{description}</p>}
+      <dl id={detailsId} className={`${description ? "my-4" : "mb-4 mt-3"} space-y-2 rounded-xl bg-[var(--surface-subtle)] p-3 text-sm`}>
         {details.map(([label, value]) => (
           <div key={label} className="flex items-baseline justify-between gap-3">
-            <dt className="shrink-0 text-xs text-slate-500">{label}</dt>
-            <dd className="min-w-0 break-all text-right font-semibold text-slate-800">{value}</dd>
+            <dt className="shrink-0 text-xs text-[var(--text-muted)]">{label}</dt>
+            <dd className="min-w-0 break-all text-right font-semibold text-[var(--foreground)]">{value}</dd>
           </div>
         ))}
       </dl>
@@ -51,7 +51,7 @@ export function ConfirmDialog({ title, description, details, confirmLabel, onCan
           ref={initialFocusRef}
           type="button"
           onClick={onCancel}
-          className="h-11 rounded-md bg-slate-100 px-3 text-sm font-semibold text-slate-700"
+          className="h-11 rounded-md bg-[var(--surface-subtle)] px-3 text-sm font-semibold text-[var(--foreground)]"
         >
           취소
         </button>

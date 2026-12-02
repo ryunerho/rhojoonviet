@@ -25,7 +25,7 @@ export function MonthNav({ month, setMonth, label, onBeforeChange }: MonthNavPro
           onBeforeChange?.();
           setMonth((current) => addMonths(current, -1));
         }}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
       >
         <ChevronLeft className="h-5 w-5" />
       </button>
@@ -40,7 +40,7 @@ export function MonthNav({ month, setMonth, label, onBeforeChange }: MonthNavPro
             onBeforeChange?.();
             setMonth(event.target.value);
           }}
-          className="h-11 w-full max-w-40 min-w-0 rounded-md border border-white/30 bg-white/10 px-2 py-1 text-center text-[11px] font-semibold leading-none text-white outline-none"
+          className="h-11 w-full max-w-44 min-w-0 rounded-md border border-white/35 bg-white/10 px-2 py-1 text-center text-sm font-semibold leading-none text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         />
       </label>
       <button
@@ -50,7 +50,7 @@ export function MonthNav({ month, setMonth, label, onBeforeChange }: MonthNavPro
           onBeforeChange?.();
           setMonth((current) => addMonths(current, 1));
         }}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
       >
         <ChevronRight className="h-5 w-5" />
       </button>

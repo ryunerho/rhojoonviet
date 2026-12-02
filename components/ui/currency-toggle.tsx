@@ -13,10 +13,10 @@ type CurrencyToggleProps = {
 export function CurrencyToggle({
   currency,
   options = ["VND", "KRW"],
-  activeClassName = "bg-white text-[var(--accent-strong)]",
-  buttonClassName = "min-h-11 min-w-11 rounded px-2 py-1.5",
+  activeClassName = "bg-[var(--surface)] text-[var(--accent-strong)]",
+  buttonClassName = "min-h-11 min-w-11 rounded px-2 py-1.5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-white",
   containerClassName = "grid grid-cols-2 rounded-md bg-white/15 p-1 text-xs font-semibold",
-  inactiveClassName = "text-white/80",
+  inactiveClassName = "text-[var(--header-secondary)]",
   onChange,
 }: CurrencyToggleProps) {
   return (
@@ -25,6 +25,7 @@ export function CurrencyToggle({
         <button
           key={option}
           type="button"
+          aria-pressed={currency === option}
           onClick={() => onChange(option)}
           className={[
             buttonClassName,

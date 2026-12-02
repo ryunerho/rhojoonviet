@@ -1,5 +1,6 @@
-import { BarChart3, Calculator, CalendarDays, Settings, Zap } from "lucide-react";
+import { Calculator, CalendarDays, Settings, Zap } from "lucide-react";
 
+import { AnalyticsTabIcon } from "@/components/tabs/tab-icons";
 import type { AppTab } from "@/types/navigation";
 
 export const APP_TABS: AppTab[] = [
@@ -15,7 +16,7 @@ export const APP_TABS: AppTab[] = [
     label: "분석",
     title: "분석",
     description: "기간별 소비를 카테고리별 금액과 목록으로 정리할 화면입니다.",
-    Icon: BarChart3,
+    Icon: AnalyticsTabIcon,
   },
   {
     id: "calculator",

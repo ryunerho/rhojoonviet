@@ -14,10 +14,10 @@ type StatusMessageProps = {
 };
 
 const toneClasses: Record<StatusMessageTone, string> = {
-  success: "bg-emerald-50 text-emerald-700",
-  error: "bg-red-50 text-red-700",
-  info: "bg-amber-50 text-amber-700",
-  neutral: "bg-slate-50 text-slate-500",
+  success: "bg-[var(--success-bg)] text-[var(--success-fg)]",
+  error: "bg-[var(--danger-bg)] text-[var(--danger-fg)]",
+  info: "bg-[var(--warning-bg)] text-[var(--warning-fg)]",
+  neutral: "bg-[var(--neutral-bg)] text-[var(--neutral-fg)]",
 };
 
 const sizeClasses = {
@@ -28,19 +28,20 @@ const sizeClasses = {
 export function StatusMessage({
   children,
   id,
-  role = "status",
+  role,
   className,
   showIcon = false,
   size = "sm",
   tone,
 }: StatusMessageProps) {
   const resolvedTone = tone === "idle" ? "neutral" : tone;
+  const resolvedRole = role ?? (resolvedTone === "error" ? "alert" : "status");
   const Icon = resolvedTone === "success" ? CheckCircle2 : AlertCircle;
 
   return (
     <div
       id={id}
-      role={role}
+      role={resolvedRole}
       aria-atomic="true"
       className={[
         "rounded-md px-3 py-2 font-semibold leading-5",

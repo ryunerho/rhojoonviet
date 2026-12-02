@@ -164,11 +164,11 @@ test("Task 73: red delete icon, no delete warning copy, month and category total
   assert.match(dialog, /description\?: string;/);
   assert.match(dialog, /\{description && <p id=\{descriptionId\}/);
   // 오버레이·카드 겉모양은 ModalCard가 그리고, 설명이 없으면 대상 목록을 설명으로 읽는다.
-  assert.match(dialog, /<ModalCard\s+dialogRef=\{dialogRef\}\s+role="alertdialog"\s+labelledBy=\{titleId\}\s+describedBy=\{description \? descriptionId : detailsId\}\s+ringClassName="ring-1 ring-red-100"/);
+  assert.match(dialog, /<ModalCard\s+dialogRef=\{dialogRef\}\s+role="alertdialog"\s+labelledBy=\{titleId\}\s+describedBy=\{description \? descriptionId : detailsId\}\s+ringClassName="ring-1 ring-\[var\(--border\)\]"/);
   const modalCard = fs.readFileSync(path.join(rootDir, "components/ui/modal-card.tsx"), "utf8");
-  assert.match(modalCard, /<div data-app-overlay className="absolute inset-0 z-50 grid place-items-center bg-slate-950\/35 px-6">/);
+  assert.match(modalCard, /<div data-app-overlay className="absolute inset-0 z-50 grid place-items-center bg-\[var\(--overlay\)\] px-6">/);
   assert.match(modalCard, /role=\{role\}\s+aria-modal="true"\s+aria-labelledby=\{labelledBy\}\s+aria-describedby=\{describedBy\}/);
-  assert.match(modalCard, /className=\{`max-h-\[90%\] w-full overflow-y-auto rounded-3xl bg-white p-5 shadow-2xl\$\{ringClassName \? ` \$\{ringClassName\}` : ""\}`\}/);
+  assert.match(modalCard, /className=\{`max-h-\[90%\] w-full overflow-y-auto rounded-3xl bg-\[var\(--surface-elevated\)\] p-5 text-\[var\(--foreground\)\] shadow-2xl\$\{ringClassName \? ` \$\{ringClassName\}` : ""\}`\}/);
   for (const file of ["components/ui/confirm-dialog.tsx", "components/ui/notice-dialog.tsx", "components/electric/electric-replacement-dialog.tsx", "components/forms/account-balance-card.tsx"]) {
     const source = fs.readFileSync(path.join(rootDir, file), "utf8");
     assert.match(source, /<ModalCard\b/, file);
@@ -191,9 +191,9 @@ test("Task 73: red delete icon, no delete warning copy, month and category total
 
   const calendar = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-view.tsx"), "utf8");
   assert.match(calendar, /const monthSecondaryTotal = secondaryCurrency\s*\? sumTransactions\(transactions, secondaryCurrency, ratesToKrw\)\s*: null;/);
-  assert.match(calendar, /\{formatFullAmount\(monthTotal, currency\)\}\s*<\/p>\s*\{secondaryCurrency && monthSecondaryTotal !== null && \(\s*<p data-month-secondary-total className="mt-1 text-xs text-white\/80">\s*\{formatFullAmount\(monthSecondaryTotal, secondaryCurrency\)\}/, "same style as the analytics average line, right under the month total");
+  assert.match(calendar, /\{formatFullAmount\(monthTotal, currency\)\}\s*<\/p>\s*\{secondaryCurrency && monthSecondaryTotal !== null && \(\s*<p data-month-secondary-total className="mt-1 text-xs text-\[var\(--header-secondary\)\]">\s*\{formatFullAmount\(monthSecondaryTotal, secondaryCurrency\)\}/, "same style as the analytics average line, right under the month total");
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
-  assert.match(analytics, /<p data-analytics-comparison className="mt-1 text-xs text-white\/80">/, "month total second line copies this style");
+  assert.match(analytics, /<p data-analytics-comparison className="mt-1 text-xs text-\[var\(--header-secondary\)\]">/, "month total second line copies this style");
   assert.match(analytics, /const selectedCategoryTotal = sumTransactions\(selectedTransactions, currency, ratesToKrw\);/);
   assert.match(analytics, /<span data-category-detail-total className="ml-3 shrink-0 text-xs font-semibold text-slate-600">\s*\{selectedTransactions\.length\}건 · \{formatFullAmount\(selectedCategoryTotal, currency\)\}\s*\{secondaryCurrency && selectedCategorySecondaryTotal !== null && ` \/ \$\{formatFullAmount\(selectedCategorySecondaryTotal, secondaryCurrency\)\}`\}/);
 
