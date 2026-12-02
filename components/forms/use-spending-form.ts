@@ -279,6 +279,7 @@ export function useSpendingForm({
 
   return {
     activeCurrency,
+    amountInput,
     canSubmit,
     category,
     displayRate,

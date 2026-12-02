@@ -11,8 +11,8 @@ type CategoryChipsProps = {
 export function CategoryChips({ value, disabled = false, onChange }: CategoryChipsProps) {
   return (
     <fieldset className="min-w-0">
-      <legend className="mb-1 block text-xs font-semibold text-slate-600">카테고리</legend>
-      <div className="grid grid-cols-6 gap-1.5">
+      <legend className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">카테고리</legend>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))] gap-1.5">
         {SPENDING_CATEGORIES.map((category) => {
           const selected = category === value;
 
@@ -27,10 +27,10 @@ export function CategoryChips({ value, disabled = false, onChange }: CategoryChi
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => onChange(category)}
               className={[
-                "h-11 min-w-0 rounded-md border text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50",
+                "min-h-11 min-w-0 rounded-md border px-2 py-1.5 text-sm font-semibold leading-tight transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50",
                 selected
                   ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
-                  : "border-slate-300 bg-white text-slate-600",
+                  : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)]",
               ].join(" ")}
             >
               {category}

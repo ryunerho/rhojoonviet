@@ -306,7 +306,7 @@ test("settings rules confirm before deleting, show a save-complete popup after a
   assert.doesNotMatch(section, />customize</);
   // 시트 제목은 BottomSheet가 <h2 id={titleId}>로 그린다(위 작은 글씨 없음).
   assert.match(section, /titleId=\{`\$\{fieldId\}-title`\}\s*title="Customize"/);
-  assert.match(fs.readFileSync(path.join(rootDir, "components/ui/bottom-sheet.tsx"), "utf8"), /const heading = <h2 id=\{titleId\} className="text-xl font-semibold text-slate-950">\{title\}<\/h2>;/);
+  assert.match(fs.readFileSync(path.join(rootDir, "components/ui/bottom-sheet.tsx"), "utf8"), /const heading = <h2 id=\{titleId\} className="text-xl font-semibold text-\[var\(--foreground\)\]">\{title\}<\/h2>;/);
   assert.doesNotMatch(section, />알림 메모 바꾸기</);
   // 휴지통은 바로 지우지 않고 확인 대화상자를 연다. 삭제는 대화상자의 확인에서만 한다.
   assert.match(section, /onClick=\{\(\) => setConfirmingDelete\(rule\)\}/);
@@ -353,13 +353,13 @@ test("settings tab shows customize as one row with the rule count and edits rule
   // 오버레이·대화상자·키보드 영역 맞춤은 공통 시트 겉모양(BottomSheet)이 맡는다.
   const bottomSheet = fs.readFileSync(path.join(rootDir, "components/ui/bottom-sheet.tsx"), "utf8");
   assert.match(sheet, /<BottomSheet\s+dialogRef=\{dialogRef\}\s+closeButtonRef=\{initialFocusRef\}/);
-  assert.match(bottomSheet, /<div data-app-overlay style=\{overlayStyle\} className="absolute inset-0 z-40 flex items-end bg-slate-950\/35">/);
+  assert.match(bottomSheet, /<div\s+data-app-overlay\s+style=\{overlayStyle\}[\s\S]*?className="absolute inset-0 z-40 flex items-end bg-\[var\(--overlay\)\]"[\s\S]*?>/);
   assert.match(bottomSheet, /role="dialog"\s+aria-modal="true"\s+aria-labelledby=\{titleId\}/);
   assert.match(sheet, /useModalDialogFocus\(\{ closeDisabled: busy, onClose: requestClose \}\)/);
   assert.match(sheet, /useKeepFocusedFieldVisible\(scrollBodyRef\)/);
   assert.match(bottomSheet, /const \{ keyboardOpen, overlayStyle \} = useKeyboardViewport\(\);/);
   assert.match(bottomSheet, /keyboardOpen \? "max-h-\[calc\(100%-1rem\)\] pb-3" : "max-h-\[calc\(100%-2rem\)\] pb-\[calc\(1rem\+env\(safe-area-inset-bottom\)\)\]"/);
-  assert.match(bottomSheet, /aria-label="닫기"[\s\S]*?className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-600 disabled:opacity-50"/);
+  assert.match(bottomSheet, /aria-label="닫기"[\s\S]*?className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-\[var\(--surface-subtle\)\] text-\[var\(--text-secondary\)\] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-\[var\(--focus-ring\)\] disabled:opacity-50"/);
   // 세 입력 시트가 모두 같은 겉모양을 쓰고, 화면에서 키보드 영역을 따로 계산하지 않는다.
   const quickAdd = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-quick-add-sheet.tsx"), "utf8");
   const editSheet = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-edit-sheet.tsx"), "utf8");

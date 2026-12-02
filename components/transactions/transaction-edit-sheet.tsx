@@ -18,6 +18,7 @@ import { formatCurrencyInput, formatIntegerAmount } from "@/lib/fx/money";
 import { formatCurrencyAmount, getCurrencyFractionDigits, sanitizeCurrencyAmount } from "@/lib/fx/currency";
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
 import { focusMemoOnTab } from "@/lib/input/memo-navigation";
+import { hasTransactionEditDraft } from "@/lib/transactions/sheet-draft";
 import { buildTransactionRecordAmounts, isStoredRate, resolveStoredInputToKrw } from "@/lib/transactions/transaction-record";
 import type { CalendarTransaction } from "@/types/calendar";
 
@@ -47,14 +48,36 @@ export function TransactionEditSheet({
   const { ratesToKrw } = useAppSettings();
   const initialInputAmount = transaction.inputAmount
     ?? (transaction.inputCurrency === "VND" ? transaction.amountVnd : transaction.amountKrw);
+  const initialMemo = transaction.memo ?? "";
   const [form, setForm] = useState<EditFormState>({
     spentDate: transaction.spentDate,
     category: transaction.category,
     inputAmount: initialInputAmount,
     activeCurrency: transaction.inputCurrency,
-    memo: transaction.memo ?? "",
+    memo: initialMemo,
   });
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const busy = saving || deleting;
+  const hasDraft = hasTransactionEditDraft(
+    {
+      spentDate: transaction.spentDate,
+      category: transaction.category,
+      inputAmount: initialInputAmount,
+      memo: initialMemo,
+    },
+    form,
+  );
+
+  function requestClose() {
+    if (busy) return;
+    if (hasDraft) {
+      setConfirmingDiscard(true);
+      return;
+    }
+    onClose();
+  }
+
   // 옛 거래의 대체값은 수정 API와 같은 규칙(resolveStoredInputToKrw)으로 정한다.
   const storedInputToKrw = resolveStoredInputToKrw(transaction);
   const inputToKrw = isStoredRate(storedInputToKrw) ? storedInputToKrw : ratesToKrw[transaction.inputCurrency];
@@ -78,8 +101,8 @@ export function TransactionEditSheet({
     return record ? { amountVnd: record.amountVnd, amountKrw: record.amountKrw } : { amountVnd: "", amountKrw: "" };
   }, [form.inputAmount, initialInputAmount, inputToKrw, transaction.amountKrw, transaction.amountVnd, transaction.inputCurrency, vndToKrw]);
   const { dialogRef, initialFocusRef } = useModalDialogFocus({
-    closeDisabled: saving || deleting,
-    onClose,
+    closeDisabled: busy,
+    onClose: requestClose,
   });
 
   // iPhone 키보드의 ∨·∧로 이동할 때 날짜 칸은 건너뛴다(금액 ↔ 메모). 날짜 칸을 직접 누르면 그대로 열린다.
@@ -95,8 +118,7 @@ export function TransactionEditSheet({
     }));
   }
 
-  const submitDisabled = saving
-    || deleting
+  const submitDisabled = busy
     || !form.activeCurrency
     || !amounts.amountVnd
     || !amounts.amountKrw
@@ -106,91 +128,116 @@ export function TransactionEditSheet({
     <BottomSheet
       dialogRef={dialogRef}
       closeButtonRef={initialFocusRef}
+      scrollBodyRef={scrollBodyRef}
       titleId="transaction-edit-title"
       eyebrow="소비 수정"
       title={formatDateLabel(transaction.spentDate)}
-      busy={saving || deleting}
-      closeDisabled={saving || deleting}
-      onClose={onClose}
-      overlay={confirmingDelete && (
-        <ConfirmDialog
-          title="이 소비 내역을 삭제할까요?"
-          details={[
-            ["날짜", formatDateLabel(transaction.spentDate)],
-            ["카테고리", transaction.category],
-            ["금액", formatCurrencyAmount(initialInputAmount, transaction.inputCurrency)],
-            ...(transaction.memo ? [["메모", transaction.memo] as [string, string]] : []),
-          ]}
-          confirmLabel="삭제"
-          onCancel={() => setConfirmingDelete(false)}
-          onConfirm={() => {
-            setConfirmingDelete(false);
-            onDelete();
-          }}
-        />
+      busy={busy}
+      draft={Boolean(hasDraft || confirmingDelete || confirmingDiscard)}
+      closeDisabled={busy}
+      onClose={requestClose}
+      overlay={(
+        <>
+          {confirmingDelete && (
+            <ConfirmDialog
+              title="이 소비 내역을 삭제할까요?"
+              details={[
+                ["날짜", formatDateLabel(transaction.spentDate)],
+                ["카테고리", transaction.category],
+                ["금액", formatCurrencyAmount(initialInputAmount, transaction.inputCurrency)],
+                ...(transaction.memo ? [["메모", transaction.memo] as [string, string]] : []),
+              ]}
+              confirmLabel="삭제"
+              onCancel={() => setConfirmingDelete(false)}
+              onConfirm={() => {
+                setConfirmingDelete(false);
+                onDelete();
+              }}
+            />
+          )}
+
+          {confirmingDiscard && (
+            <ConfirmDialog
+              title="수정한 내용을 버릴까요?"
+              description="저장하지 않은 수정 내용은 사라집니다. 이미 저장한 거래 기록은 그대로입니다."
+              details={[
+                ["날짜", formatDateLabel(form.spentDate || transaction.spentDate)],
+                ["카테고리", form.category],
+                ...(form.inputAmount ? [["금액", formatCurrencyAmount(form.inputAmount, transaction.inputCurrency)] as [string, string]] : []),
+                ...(form.memo.trim() ? [["메모", form.memo.trim()] as [string, string]] : []),
+              ]}
+              confirmLabel="버리기"
+              onCancel={() => setConfirmingDiscard(false)}
+              onConfirm={() => {
+                setConfirmingDiscard(false);
+                onClose();
+              }}
+            />
+          )}
+        </>
       )}
     >
-        <form
-          className="flex min-h-0 flex-col"
-          onSubmit={(event) => {
-            event.preventDefault();
+      <form
+        className="flex min-h-0 flex-col"
+        onSubmit={(event) => {
+          event.preventDefault();
 
-            if (!submitDisabled) {
-              onSave({ ...form, amountVnd: amounts.amountVnd, amountKrw: amounts.amountKrw });
-            }
-          }}
-        >
+          if (!submitDisabled) {
+            onSave({ ...form, amountVnd: amounts.amountVnd, amountKrw: amounts.amountKrw });
+          }
+        }}
+      >
         <div
           ref={scrollBodyRef}
           onFocusCapture={(event) => keepFocusedFieldVisible(event.currentTarget, event.target)}
           className="scrollbar-hidden min-h-0 space-y-3 overflow-y-auto overscroll-contain"
         >
-          <CategoryChips
-            value={form.category}
-            disabled={saving || deleting}
-            onChange={(category) => setForm((prev) => ({ ...prev, category }))}
-          />
-
           <fieldset className="space-y-2">
-            <legend className="text-xs font-semibold text-slate-600">금액</legend>
+            <legend className="text-xs font-semibold text-[var(--text-secondary)]">사용금액</legend>
             <div className="grid grid-cols-2 gap-2">
               <label className="block w-full min-w-0">
-                <span className="mb-1 block text-xs font-medium text-slate-500">{transaction.inputCurrency}</span>
+                <span className="mb-1 block text-xs font-medium text-[var(--text-muted)]">{transaction.inputCurrency}</span>
                 <input
                   ref={amountRef}
                   inputMode={getCurrencyFractionDigits(transaction.inputCurrency) > 0 ? "decimal" : "numeric"}
                   value={formatCurrencyInput(form.inputAmount, transaction.inputCurrency)}
-                  disabled={saving || deleting}
+                  disabled={busy}
                   onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}
                   onChange={(event) => {
                     preserveFormattedNumberCaret(event.currentTarget, isDecimalCaretToken);
                     handleInputChange(event.currentTarget.value);
                   }}
-                  className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold outline-none focus:border-[var(--accent)] disabled:bg-slate-100 disabled:text-slate-500"
+                  className="h-11 w-full min-w-0 appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-sm font-semibold tabular-nums text-[var(--foreground)] outline-none focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)]"
                 />
               </label>
               <label className="block w-full min-w-0">
-                <span className="mb-1 block text-xs font-medium text-slate-500">KRW 환산</span>
+                <span className="mb-1 block text-xs font-medium text-[var(--text-muted)]">KRW</span>
                 <input
                   inputMode="numeric"
                   value={formatIntegerAmount(amounts.amountKrw)}
                   disabled
                   readOnly
                   onKeyDown={(event) => focusMemoOnTab(event, memoRef.current)}
-                  className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold outline-none focus:border-[var(--accent)] disabled:bg-slate-100 disabled:text-slate-500"
+                  className="h-11 w-full min-w-0 appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-sm font-semibold tabular-nums text-[var(--foreground)] outline-none focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)]"
                 />
               </label>
             </div>
           </fieldset>
 
+          <CategoryChips
+            value={form.category}
+            disabled={busy}
+            onChange={(category) => setForm((prev) => ({ ...prev, category }))}
+          />
+
           <label className="block w-full min-w-0">
-            <span className="mb-1 block text-xs font-semibold text-slate-600">소비일자</span>
+            <span className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">소비일자</span>
             <input
               type="date"
               {...dateFieldSkip}
               value={form.spentDate}
               onChange={(event) => setForm((prev) => ({ ...prev, spentDate: event.target.value }))}
-              className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-[var(--accent)]"
+              className="h-11 w-full min-w-0 appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)] outline-none focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             />
           </label>
 
@@ -203,7 +250,7 @@ export function TransactionEditSheet({
                 setForm((prev) => ({ ...prev, category: nextCategory }));
               }
             }}
-            submitBlocked={saving || deleting}
+            submitBlocked={busy}
             textareaRef={memoRef}
             suggestions={memoSuggestions}
           />
@@ -211,23 +258,23 @@ export function TransactionEditSheet({
 
         <div className="mt-4 grid shrink-0 grid-cols-2 gap-2">
           <ActionButton
-            type="submit"
-            disabled={submitDisabled}
-            size="md"
-          >
-            {saving ? "저장 중" : "수정 저장"}
-          </ActionButton>
-          <ActionButton
             type="button"
-            disabled={saving || deleting}
+            disabled={busy}
             onClick={() => setConfirmingDelete(true)}
             size="md"
             variant="danger"
           >
             {deleting ? "삭제 중" : "항목 삭제"}
           </ActionButton>
+          <ActionButton
+            type="submit"
+            disabled={submitDisabled}
+            size="md"
+          >
+            {saving ? "저장 중" : "수정 저장"}
+          </ActionButton>
         </div>
-        </form>
+      </form>
     </BottomSheet>
   );
 }

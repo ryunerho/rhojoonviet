@@ -168,8 +168,8 @@ export function MemoField({
       }}
     >
       <span className="mb-1 flex items-baseline justify-between">
-        <label htmlFor={textareaId} className="text-xs font-semibold text-slate-600">메모</label>
-        <span id={counterId} className={`text-xs tabular-nums ${length >= MEMO_MAX_LENGTH ? "font-semibold text-red-600" : "text-slate-400"}`}>
+        <label htmlFor={textareaId} className="text-xs font-semibold text-[var(--text-secondary)]">메모</label>
+        <span id={counterId} className={`text-xs tabular-nums ${length >= MEMO_MAX_LENGTH ? "font-semibold text-[var(--danger-fg)]" : "text-[var(--text-muted)]"}`}>
           {length}/{MEMO_MAX_LENGTH}
         </span>
       </span>
@@ -241,7 +241,7 @@ export function MemoField({
               event.currentTarget.form?.requestSubmit();
             }
           }}
-          className="w-full min-w-0 resize-none appearance-none rounded-md border border-slate-300 bg-white py-2 pl-3 pr-11 text-sm text-slate-950 outline-none focus:border-[var(--accent)]"
+          className="w-full min-w-0 resize-none appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--surface)] py-2 pl-3 pr-11 text-sm text-[var(--foreground)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
           placeholder={placeholder}
         />
         {value ? (
@@ -256,7 +256,7 @@ export function MemoField({
               // 지운 뒤 바로 다시 쓸 수 있게 메모칸에 포커스를 둔다.
               event.currentTarget.parentElement?.querySelector("textarea")?.focus();
             }}
-            className="absolute right-0 top-0 grid h-11 w-11 place-items-center rounded-md text-slate-400 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] disabled:opacity-50"
+            className="absolute right-0 top-0 grid h-11 w-11 place-items-center rounded-md text-[var(--text-muted)] hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -267,7 +267,7 @@ export function MemoField({
           id={listboxId}
           role="listbox"
           aria-label="메모 추천"
-          className="mt-1.5 max-h-48 space-y-0.5 overflow-y-auto rounded-md border border-slate-200 bg-white p-1 shadow-sm"
+          className="mt-1.5 max-h-48 space-y-0.5 overflow-y-auto rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] p-1 shadow-sm"
           onPointerDownCapture={beginOptionPointer}
           onPointerUpCapture={releaseOptionPointerSoon}
           onPointerCancelCapture={() => { optionPointerDownRef.current = false; }}
@@ -291,14 +291,14 @@ export function MemoField({
                 onClick={() => selectSuggestion(item)}
                 className={[
                   "flex min-h-10 w-full items-center rounded px-3 py-2 text-left text-sm transition",
-                  isActive ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "text-slate-700 hover:bg-slate-50",
+                  isActive ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)]",
                 ].join(" ")}
               >
                 <span className="min-w-0 break-all">
                   {highlight ? (
                     <>
                       {item.memo.slice(0, highlight.start)}
-                      <strong className="font-semibold text-slate-950">{item.memo.slice(highlight.start, highlight.end)}</strong>
+                      <strong className="font-semibold text-[var(--foreground)]">{item.memo.slice(highlight.start, highlight.end)}</strong>
                       {item.memo.slice(highlight.end)}
                     </>
                   ) : item.memo}

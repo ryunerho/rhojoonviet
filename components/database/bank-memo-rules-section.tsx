@@ -321,6 +321,7 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
     <BottomSheet
       dialogRef={dialogRef}
       closeButtonRef={initialFocusRef}
+      scrollBodyRef={scrollBodyRef}
       titleId={`${fieldId}-title`}
       title="Customize"
       draft={Boolean(addDirty || editDirty || confirmingDelete || confirmingDiscard)}
@@ -459,11 +460,11 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
                     </div>
                     <CategoryChips value={edit.category} disabled={savingEdit} onChange={(category) => setEdit({ ...edit, category })} />
                     <div className="grid grid-cols-2 gap-2">
-                      <ActionButton type="submit" size="md" variant="dark" disabled={savingEdit}>
-                        {savingEdit ? "저장 중" : "수정 저장"}
-                      </ActionButton>
                       <ActionButton type="button" size="md" variant="muted" disabled={savingEdit} onClick={() => setEdit(null)}>
                         취소
+                      </ActionButton>
+                      <ActionButton type="submit" size="md" variant="dark" disabled={savingEdit}>
+                        {savingEdit ? "저장 중" : "수정 저장"}
                       </ActionButton>
                     </div>
                   </form>
