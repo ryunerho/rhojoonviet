@@ -80,7 +80,7 @@ export async function saveNewTransaction(draft: TransactionDraft): Promise<Trans
       vndToKrw: draft.vndToKrw,
       memo: draft.memo ?? null,
     });
-    recordMemoSuggestionInCache(draft.memo, draft.spentDate);
+    recordMemoSuggestionInCache(draft.memo, draft.spentDate, draft.category);
   } else {
     invalidateMonthlyTransactionsCache();
   }
@@ -116,8 +116,12 @@ export async function saveTransactionEdit(
       }),
       vndToKrw: transaction.vndToKrw,
     });
-    if ((transaction.memo ?? "").trim() !== (edit.memo ?? "").trim()) {
-      // 이전 메모가 유일한 기록이었을 수 있으므로 메모 추천 캐시를 비워 다음 열기 때 서버와 맞춘다.
+    const prevMemo = (transaction.memo ?? "").trim();
+    const nextMemo = (edit.memo ?? "").trim();
+    const memoChanged = prevMemo !== nextMemo;
+    const categoryChangedWithMemo = transaction.category !== edit.category && Boolean(nextMemo);
+    if (memoChanged || categoryChangedWithMemo) {
+      // 메모나(메모가 있는 거래의) 카테고리가 바뀌면 추천 목록·대표 카테고리가 달라질 수 있으므로 캐시를 비운다.
       invalidateMemoSuggestionsCache();
     }
   }

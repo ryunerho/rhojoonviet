@@ -62,9 +62,13 @@ function fetchMemoSuggestions(): Promise<MemoSuggestion[] | null> {
   return request;
 }
 
+function hasCategoryMetadata(suggestions: MemoSuggestion[]): boolean {
+  return suggestions.length === 0 || suggestions.every((item) => Boolean(item.category));
+}
+
 /**
  * 소비 입력·수정 시트에서 쓸 고유 메모 추천 목록을 불러온다.
- * 메모리·localStorage 캐시를 먼저 돌려주고, 캐시가 만료되었으면 백그라운드에서 갱신한다.
+ * 메모리·localStorage 캐시를 먼저 돌려주고, 캐시가 만료되었거나 카테고리 정보가 없는 구버전이면 백그라운드에서 갱신한다.
  * 오프라인·네트워크 오류 시에는 소비 입력을 방해하지 않고 조용히 캐시(또는 빈 목록)를 유지한다.
  */
 export function useMemoSuggestions(): MemoSuggestion[] {
@@ -73,7 +77,11 @@ export function useMemoSuggestions(): MemoSuggestion[] {
   useEffect(() => {
     const memoryCached = getCachedResponse<MemoSuggestionsResponse>(MEMO_SUGGESTIONS_QUERY_KEY);
 
-    if (memoryCached && isCachedResponseFresh(memoryCached, CACHE_MAX_AGE_MS)) {
+    if (
+      memoryCached
+      && isCachedResponseFresh(memoryCached, CACHE_MAX_AGE_MS)
+      && hasCategoryMetadata(memoryCached.data.suggestions)
+    ) {
       return;
     }
 

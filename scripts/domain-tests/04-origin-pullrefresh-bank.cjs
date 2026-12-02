@@ -401,7 +401,7 @@ function createTransactionEditHarness({ fetchResponse }) {
           applyTransactionToCache: (row) => cache.applied.push(row),
           invalidateMonthlyTransactionsCache: () => { cache.invalidated += 1; },
           invalidateMemoSuggestionsCache: () => { cache.memoInvalidated = (cache.memoInvalidated ?? 0) + 1; },
-          recordMemoSuggestionInCache: (memo, spentDate) => { (cache.recordedMemos ??= []).push({ memo, spentDate }); },
+          recordMemoSuggestionInCache: (memo, spentDate, category) => { (cache.recordedMemos ??= []).push({ memo, spentDate, category }); },
         };
       }
       return requireProject(request.slice(2));

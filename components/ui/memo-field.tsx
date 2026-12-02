@@ -21,6 +21,8 @@ type MemoFieldProps = {
   textareaRef?: Ref<HTMLTextAreaElement>;
   /** 자동완성 후보 목록. 생략하면 일반 메모 입력칸으로 동작한다. */
   suggestions?: MemoSuggestion[];
+  /** 자동완성 후보를 선택했을 때 호출된다(대표 카테고리 자동 지정 등). */
+  onSelectSuggestion?: (suggestion: MemoSuggestion) => void;
 };
 
 const EMPTY_SUGGESTIONS: MemoSuggestion[] = [];
@@ -48,6 +50,7 @@ export function MemoField({
   placeholder,
   textareaRef,
   suggestions = EMPTY_SUGGESTIONS,
+  onSelectSuggestion,
 }: MemoFieldProps) {
   const counterId = useId();
   const textareaId = useId();
@@ -139,12 +142,13 @@ export function MemoField({
     }, 500);
   }
 
-  function selectSuggestion(memo: string) {
+  function selectSuggestion(suggestion: MemoSuggestion) {
     clearOptionReleaseTimer();
     optionPointerDownRef.current = false;
-    setDismissedValue(memo);
+    setDismissedValue(suggestion.memo);
     setActiveIndex(-1);
-    onChange(memo);
+    onChange(suggestion.memo);
+    onSelectSuggestion?.(suggestion);
     containerRef.current?.querySelector("textarea")?.focus();
   }
 
@@ -229,7 +233,7 @@ export function MemoField({
             event.preventDefault();
 
             if (safeActiveIndex >= 0) {
-              selectSuggestion(matchedSuggestions[safeActiveIndex].memo);
+              selectSuggestion(matchedSuggestions[safeActiveIndex]);
               return;
             }
 
@@ -284,7 +288,7 @@ export function MemoField({
                 tabIndex={-1}
                 aria-selected={isActive}
                 onMouseDown={(event) => event.preventDefault()}
-                onClick={() => selectSuggestion(item.memo)}
+                onClick={() => selectSuggestion(item)}
                 className={[
                   "flex min-h-10 w-full items-center rounded px-3 py-2 text-left text-sm transition",
                   isActive ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "text-slate-700 hover:bg-slate-50",

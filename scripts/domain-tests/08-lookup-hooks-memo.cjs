@@ -18,6 +18,7 @@ const {
   NETWORK_FAILURE,
   jsonResponse,
   htmlResponse,
+  loadSaveGatewayModule,
   runTranspiledInContext,
 } = require("./harness.cjs");
 
@@ -792,7 +793,7 @@ test("Task 113: GET /api/transactions/memo-suggestions reads all pages, filters 
   assert.equal(result.status, 200);
   assert.equal(result.payload.supabaseConfigured, true);
   assert.equal(result.queries.length, 2, "reads past the 1000-row Supabase cap");
-  assert.equal(result.queries[0].columns, "id, memo, spent_date");
+  assert.equal(result.queries[0].columns, "id, memo, spent_date, category");
   assert.deepEqual(
     result.payload.suggestions.map((item) => [item.memo, item.count, item.lastUsedDate]),
     [
@@ -1030,4 +1031,337 @@ test("Task 113: MemoField shows suggestions on input, selects via click or Arrow
   assert.equal(escapeStopped, 1);
   tree = render();
   assert.equal(findAll(tree, (n) => n.props?.role === "listbox").length, 0);
+});
+
+// ---- Task 114: 메모 자동완성 선택 시 카테고리 자동 지정 ----
+
+test("Task 114: memo autocomplete picks most frequent category (latest on tie) and records category on new memo", () => {
+  const {
+    aggregateMemoSuggestions,
+    recordMemoSuggestion,
+  } = requireProject("lib/transactions/memo-autocomplete.ts");
+
+  const aggregated = aggregateMemoSuggestions([
+    // '살라 주차': 생활 2회(11-01, 11-10), 기타 1회(11-20, 더 최근이지만 횟수 적음) → 대표 카테고리 '생활'
+    { memo: "살라 주차", spent_date: "2026-11-01", category: "생활" },
+    { memo: "살라 주차", spent_date: "2026-11-10", category: "생활" },
+    { memo: "살라 주차", spent_date: "2026-11-20", category: "기타" },
+    // '살라 카페': 식비 1회(11-01), 유흥 1회(11-15) → 동률이므로 최근 사용일 '유흥'
+    { memo: "살라 카페", spent_date: "2026-11-01", category: "식비" },
+    { memo: "살라 카페", spent_date: "2026-11-15", category: "유흥" },
+    // 잘못된 카테고리·null은 무시하고 유효 카테고리만 반영한다.
+    { memo: "살라 마트", spent_date: "2026-11-18", category: "알수없음" },
+    { memo: "살라 마트", spent_date: "2026-11-12", category: "식비" },
+    { memo: "카테고리없음", spent_date: "2026-11-12", category: null },
+  ]);
+
+  assert.deepEqual(
+    aggregated,
+    [
+      { memo: "살라 주차", count: 3, lastUsedDate: "2026-11-20", category: "생활" },
+      { memo: "살라 마트", count: 2, lastUsedDate: "2026-11-18", category: "식비" },
+      { memo: "살라 카페", count: 2, lastUsedDate: "2026-11-15", category: "유흥" },
+      { memo: "카테고리없음", count: 1, lastUsedDate: "2026-11-12" },
+    ],
+  );
+
+  // 새 메모 저장 시 카테고리가 함께 기록된다.
+  const withNew = recordMemoSuggestion(aggregated, "살라 세차", "2026-11-25", "생활");
+  assert.deepEqual(
+    withNew.find((item) => item.memo === "살라 세차"),
+    { memo: "살라 세차", count: 1, lastUsedDate: "2026-11-25", category: "생활" },
+  );
+
+  // 카테고리가 없던 기존 항목에 저장되면 카테고리가 채워진다.
+  const filled = recordMemoSuggestion(withNew, "카테고리없음", "2026-11-26", "주거");
+  assert.equal(filled.find((item) => item.memo === "카테고리없음").category, "주거");
+});
+
+test("Task 114: GET /api/transactions/memo-suggestions returns representative category per memo", async () => {
+  const rows = [
+    lookupRow(1, { memo: "살라 주차", spent_date: "2026-11-01", category: "생활" }),
+    lookupRow(2, { memo: "살라 주차", spent_date: "2026-11-05", category: "생활" }),
+    lookupRow(3, { memo: "살라 주차", spent_date: "2026-11-20", category: "기타" }),
+    lookupRow(4, { memo: "살라 커피", spent_date: "2026-11-02", category: "식비" }),
+    lookupRow(5, { memo: "살라 커피", spent_date: "2026-11-19", category: "유흥" }),
+  ];
+
+  const result = await invokeLookupRoute(
+    "app/api/transactions/memo-suggestions/route.ts",
+    "/api/transactions/memo-suggestions",
+    rows,
+  );
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.payload.suggestions, [
+    { memo: "살라 주차", count: 3, lastUsedDate: "2026-11-20", category: "생활" },
+    { memo: "살라 커피", count: 2, lastUsedDate: "2026-11-19", category: "유흥" },
+  ]);
+});
+
+test("Task 114: memo suggestion cache keeps same-category saves, invalidates on category mismatch or edit, and refreshes legacy cache", async () => {
+  const originalWindow = globalThis.window;
+  const fakeStorage = createFakeStorage();
+  globalThis.window = { localStorage: fakeStorage };
+
+  try {
+    const responseCache = requireProject("lib/client/response-cache.ts");
+    const persistentCache = requireProject("lib/client/persistent-cache.ts");
+    const transactionCache = requireProject("lib/client/transaction-cache.ts");
+    const key = transactionCache.MEMO_SUGGESTIONS_QUERY_KEY;
+
+    const initialPayload = {
+      suggestions: [{ memo: "살라 주차", count: 2, lastUsedDate: "2026-11-10", category: "생활" }],
+      supabaseConfigured: true,
+    };
+    responseCache.setCachedResponse(key, initialPayload);
+    persistentCache.writePersistedEntry(key, initialPayload);
+
+    // 같은 카테고리로 저장하면 캐시가 즉시 갱신된다.
+    transactionCache.recordMemoSuggestionInCache("살라 주차", "2026-11-12", "생활");
+    assert.deepEqual(responseCache.getCachedResponse(key).data.suggestions, [
+      { memo: "살라 주차", count: 3, lastUsedDate: "2026-11-12", category: "생활" },
+    ]);
+
+    // 새 메모 저장 시 카테고리와 함께 즉시 추가된다.
+    transactionCache.recordMemoSuggestionInCache("살라 세탁", "2026-11-15", "생활");
+    assert.deepEqual(
+      responseCache.getCachedResponse(key).data.suggestions.find((item) => item.memo === "살라 세탁"),
+      { memo: "살라 세탁", count: 1, lastUsedDate: "2026-11-15", category: "생활" },
+    );
+
+    // 기존 대표 카테고리와 다른 카테고리로 저장하면 최빈도·동률 순위가 바뀔 수 있어 캐시를 비운다.
+    transactionCache.recordMemoSuggestionInCache("살라 주차", "2026-11-20", "기타");
+    assert.equal(responseCache.getCachedResponse(key), undefined);
+    assert.equal(persistentCache.readPersistedEntry(key), null);
+
+    // 저장 게이트웨이: 새 저장 시 카테고리 전달, 메모가 있는 거래의 카테고리 수정 시 추천 캐시 무효화.
+    const gatewayCache = { applied: [], invalidated: 0, memoInvalidated: 0, recordedMemos: [] };
+    const gateway = loadSaveGatewayModule({
+      fetch: async () => jsonResponse(200, { transaction: { id: "tx-1" } }),
+      cache: gatewayCache,
+    });
+    await gateway.saveNewTransaction({
+      spentDate: "2026-11-20",
+      category: "생활",
+      amountVnd: "100000",
+      amountKrw: "5500",
+      inputCurrency: "VND",
+      inputAmount: "100000",
+      inputToKrw: "0.055",
+      vndToKrw: "0.055",
+      exchangeRateStatus: "정상",
+      memo: "살라 주차",
+    });
+    assert.deepEqual(gatewayCache.recordedMemos, [
+      { memo: "살라 주차", spentDate: "2026-11-20", category: "생활" },
+    ]);
+
+    const baseTx = {
+      id: "tx-1",
+      spentDate: "2026-11-20",
+      category: "식비",
+      amountVnd: "100000",
+      amountKrw: "5500",
+      inputCurrency: "VND",
+      inputAmount: "100000",
+      inputToKrw: "0.055",
+      vndToKrw: "0.055",
+      memo: "살라 주차",
+    };
+    const baseEdit = {
+      spentDate: "2026-11-20",
+      category: "생활",
+      amountVnd: "100000",
+      amountKrw: "5500",
+      inputCurrency: "VND",
+      inputAmount: "100000",
+      memo: "살라 주차",
+    };
+    await gateway.saveTransactionEdit(baseTx, baseEdit);
+    assert.equal(gatewayCache.memoInvalidated, 1, "invalidates memo suggestions when category changes on a memo transaction");
+
+    // 메모가 비어 있는 거래의 카테고리 변경은 추천 캐시를 불필요하게 비우지 않는다.
+    await gateway.saveTransactionEdit({ ...baseTx, memo: null }, { ...baseEdit, memo: null });
+    assert.equal(gatewayCache.memoInvalidated, 1);
+
+    // 구버전(카테고리 없는) fresh 캐시가 남아 있어도 useMemoSuggestions가 서버에서 재조회한다.
+    let fetchedCount = 0;
+    const effects = [];
+    const hookStates = [];
+    let hookIndex = 0;
+    const legacyPayload = {
+      suggestions: [{ memo: "살라 주차", count: 2, lastUsedDate: "2026-11-10" }],
+      supabaseConfigured: true,
+    };
+    responseCache.setCachedResponse(key, legacyPayload);
+
+    const hookContext = vm.createContext({ exports: {} });
+    hookContext.require = (request) => {
+      if (request === "react") {
+        return {
+          useState: (initial) => {
+            const idx = hookIndex++;
+            if (!(idx in hookStates)) hookStates[idx] = typeof initial === "function" ? initial() : initial;
+            return [hookStates[idx], (next) => { hookStates[idx] = typeof next === "function" ? next(hookStates[idx]) : next; }];
+          },
+          useEffect: (fn) => { effects.push(fn); },
+        };
+      }
+      if (request === "@/lib/client/api-request") {
+        return {
+          requestApi: async () => {
+            fetchedCount += 1;
+            return {
+              kind: "response",
+              ok: true,
+              status: 200,
+              payload: {
+                suggestions: [{ memo: "살라 주차", count: 2, lastUsedDate: "2026-11-10", category: "생활" }],
+                supabaseConfigured: true,
+              },
+            };
+          },
+        };
+      }
+      if (request === "@/lib/client/response-cache") return responseCache;
+      if (request === "@/lib/client/persistent-cache") return persistentCache;
+      if (request === "@/lib/client/transaction-cache") return transactionCache;
+      return requireProject(request.slice(2));
+    };
+    runTranspiledInContext("components/transactions/use-memo-suggestions.ts", hookContext);
+    hookContext.exports.useMemoSuggestions();
+    effects.forEach((fn) => fn());
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(fetchedCount, 1, "refetches when cached suggestions lack category metadata");
+    assert.equal(hookStates[0][0].category, "생활");
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  }
+});
+
+test("Task 114: MemoField passes selected suggestion with category without showing category text, and spending sheets wire it", () => {
+  const file = "components/ui/memo-field.tsx";
+  const jsx = (type, props) => ({ type, props });
+  const states = [];
+  const refs = [];
+  let stateIndex = 0;
+  let refIndex = 0;
+  let idCount = 0;
+  const context = vm.createContext({ exports: {} });
+  context.require = (request) => {
+    if (request === "react") {
+      return {
+        useCallback: (fn) => fn,
+        useEffect: () => {},
+        useId: () => `id-${++idCount}`,
+        useMemo: (fn) => fn(),
+        useRef: (initial) => {
+          const idx = refIndex++;
+          if (!(idx in refs)) refs[idx] = { current: initial };
+          return refs[idx];
+        },
+        useState: (initial) => {
+          const idx = stateIndex++;
+          if (!(idx in states)) states[idx] = typeof initial === "function" ? initial() : initial;
+          return [
+            states[idx],
+            (next) => { states[idx] = typeof next === "function" ? next(states[idx]) : next; },
+          ];
+        },
+      };
+    }
+    if (request === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "Fragment" };
+    if (request === "lucide-react") return { X: "X" };
+    return requireProject(request.slice(2));
+  };
+  runTranspiledInContext(file, context, { jsx: true });
+
+  const findAll = (node, predicate, out = []) => {
+    if (!node || typeof node !== "object") return out;
+    if (Array.isArray(node)) {
+      node.forEach((child) => findAll(child, predicate, out));
+      return out;
+    }
+    if (predicate(node)) out.push(node);
+    findAll(node.props?.children, predicate, out);
+    return out;
+  };
+  const collectText = (node) => {
+    if (typeof node === "string" || typeof node === "number") return String(node);
+    if (Array.isArray(node)) return node.map(collectText).join("");
+    if (node && typeof node === "object") return collectText(node.props?.children);
+    return "";
+  };
+
+  const suggestions = [
+    { memo: "살라 주차", count: 5, lastUsedDate: "2026-11-20", category: "생활" },
+    { memo: "살라 커피", count: 2, lastUsedDate: "2026-11-18", category: "식비" },
+  ];
+
+  let currentValue = "살라";
+  let selectedCategory = "식비";
+  const render = () => {
+    stateIndex = 0;
+    refIndex = 0;
+    idCount = 0;
+    return context.exports.MemoField({
+      value: currentValue,
+      onChange: (next) => { currentValue = next; },
+      onSelectSuggestion: (suggestion) => {
+        if (suggestion.category) {
+          selectedCategory = suggestion.category;
+        }
+      },
+      submitBlocked: false,
+      suggestions,
+    });
+  };
+
+  let tree = render();
+  const textarea = findAll(tree, (n) => n.type === "textarea")[0];
+  tree.props.ref.current = { querySelector: () => ({ focus: () => {} }) };
+  textarea.props.onFocus();
+  tree = render();
+
+  const options = findAll(tree, (n) => n.props?.role === "option");
+  assert.equal(options.length, 2);
+  // 추천 목록에는 메모만 표시하고 카테고리 이름은 표시하지 않는다.
+  assert.equal(collectText(options[0]), "살라 주차");
+  assert.equal(collectText(options[1]), "살라 커피");
+
+  // 클릭으로 선택하면 메모와 카테고리가 함께 바뀐다.
+  options[0].props.onClick();
+  assert.equal(currentValue, "살라 주차");
+  assert.equal(selectedCategory, "생활");
+
+  // ArrowDown + Enter 선택에서도 동일하게 카테고리가 바뀐다.
+  currentValue = "살라";
+  tree = render();
+  findAll(tree, (n) => n.type === "textarea")[0].props.onChange({ target: { value: "살라" } });
+  tree = render();
+  const ta = findAll(tree, (n) => n.type === "textarea")[0];
+  ta.props.onKeyDown({
+    key: "ArrowDown", shiftKey: false, keyCode: 40,
+    nativeEvent: { isComposing: false }, preventDefault: () => {}, stopPropagation: () => {},
+  });
+  tree = render();
+  findAll(tree, (n) => n.type === "textarea")[0].props.onKeyDown({
+    key: "ArrowDown", shiftKey: false, keyCode: 40,
+    nativeEvent: { isComposing: false }, preventDefault: () => {}, stopPropagation: () => {},
+  });
+  tree = render();
+  findAll(tree, (n) => n.type === "textarea")[0].props.onKeyDown({
+    key: "Enter", shiftKey: false, keyCode: 13,
+    nativeEvent: { isComposing: false }, preventDefault: () => {}, stopPropagation: () => {},
+    currentTarget: { form: { requestSubmit: () => {} } },
+  });
+  assert.equal(currentValue, "살라 커피");
+  assert.equal(selectedCategory, "식비");
+
+  // 소비 입력·수정 시트 모두 onSelectSuggestion으로 대표 카테고리를 반영한다.
+  const quickAddSource = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-quick-add-sheet.tsx"), "utf8");
+  assert.match(quickAddSource, /onSelectSuggestion=\{\(suggestion\) => \{\s*if \(suggestion\.category\) \{\s*handleCategoryChange\(suggestion\.category\);/);
+  const editSheetSource = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-edit-sheet.tsx"), "utf8");
+  assert.match(editSheetSource, /onSelectSuggestion=\{\(suggestion\) => \{\s*const nextCategory = suggestion\.category;\s*if \(nextCategory\) \{\s*setForm\(\(prev\) => \(\{ \.\.\.prev, category: nextCategory \}\)\);/);
 });

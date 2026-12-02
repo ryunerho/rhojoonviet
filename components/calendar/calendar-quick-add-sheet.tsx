@@ -230,6 +230,11 @@ export function CalendarQuickAddSheet({
           <MemoField
             value={memo}
             onChange={setMemo}
+            onSelectSuggestion={(suggestion) => {
+              if (suggestion.category) {
+                handleCategoryChange(suggestion.category);
+              }
+            }}
             submitBlocked={saving}
             placeholder="선택 입력"
             textareaRef={memoRef}

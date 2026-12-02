@@ -1,21 +1,30 @@
-// 소비 입력·수정 메모 자동완성 도메인 로직 (Task 113).
-// 기존 거래의 고유 메모 집계, 한글 자모 조합 중 깜빡임 없는 매칭, 정렬, 낙관적 캐시 갱신을 담당한다.
+// 소비 입력·수정 메모 자동완성 도메인 로직 (Task 113, Task 114).
+// 기존 거래의 고유 메모·대표 카테고리 집계, 한글 자모 조합 중 깜빡임 없는 매칭, 정렬, 낙관적 캐시 갱신을 담당한다.
+
+import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
 
 export type MemoSuggestion = {
   memo: string;
   count: number;
   lastUsedDate: string;
+  /** 이 메모에서 가장 자주 쓴 카테고리(동률이면 가장 최근 사용). */
+  category?: SpendingCategory;
 };
 
 export type MemoSuggestionRow = {
   memo: string | null;
   spent_date: string;
+  category?: string | null;
 };
 
 export type MemoSuggestionsResponse = {
   suggestions: MemoSuggestion[];
   supabaseConfigured: boolean;
 };
+
+export function isSpendingCategory(value: unknown): value is SpendingCategory {
+  return typeof value === "string" && (SPENDING_CATEGORIES as readonly string[]).includes(value);
+}
 
 export const DEFAULT_MEMO_SUGGESTION_LIMIT = 6;
 
@@ -109,13 +118,60 @@ export function compareMemoSuggestions(left: MemoSuggestion, right: MemoSuggesti
   return left.memo.localeCompare(right.memo, "ko");
 }
 
+type CategoryStat = {
+  count: number;
+  lastUsedDate: string;
+};
+
+function pickRepresentativeCategory(stats: Map<SpendingCategory, CategoryStat>): SpendingCategory | undefined {
+  let bestCategory: SpendingCategory | undefined;
+  let bestStat: CategoryStat | undefined;
+
+  for (const [category, stat] of stats) {
+    if (!bestStat || !bestCategory) {
+      bestCategory = category;
+      bestStat = stat;
+      continue;
+    }
+
+    if (stat.count !== bestStat.count) {
+      if (stat.count > bestStat.count) {
+        bestCategory = category;
+        bestStat = stat;
+      }
+      continue;
+    }
+
+    if (stat.lastUsedDate !== bestStat.lastUsedDate) {
+      if (stat.lastUsedDate > bestStat.lastUsedDate) {
+        bestCategory = category;
+        bestStat = stat;
+      }
+      continue;
+    }
+
+    if (SPENDING_CATEGORIES.indexOf(category) < SPENDING_CATEGORIES.indexOf(bestCategory)) {
+      bestCategory = category;
+      bestStat = stat;
+    }
+  }
+
+  return bestCategory;
+}
+
 /**
- * 거래 행 목록에서 고유 메모를 집계한다.
+ * 거래 행 목록에서 고유 메모와 대표 카테고리를 집계한다.
  * - 앞뒤 공백을 제거하고 빈 메모는 제외한다.
  * - 대소문자만 다른 메모는 하나로 합치고, 가장 최근 거래의 표기를 대표로 쓴다.
+ * - 대표 카테고리는 해당 메모에서 가장 자주 쓴 카테고리(동률이면 가장 최근 사용일)를 고른다.
  */
 export function aggregateMemoSuggestions(rows: MemoSuggestionRow[]): MemoSuggestion[] {
-  const byKey = new Map<string, MemoSuggestion>();
+  const byKey = new Map<string, {
+    memo: string;
+    count: number;
+    lastUsedDate: string;
+    categoryStats: Map<SpendingCategory, CategoryStat>;
+  }>();
 
   for (const row of rows) {
     const trimmed = row.memo?.trim() ?? "";
@@ -124,25 +180,46 @@ export function aggregateMemoSuggestions(rows: MemoSuggestionRow[]): MemoSuggest
     }
 
     const key = trimmed.toLowerCase();
-    const existing = byKey.get(key);
+    let entry = byKey.get(key);
 
-    if (!existing) {
-      byKey.set(key, {
+    if (!entry) {
+      entry = {
         memo: trimmed,
         count: 1,
         lastUsedDate: row.spent_date,
-      });
-      continue;
+        categoryStats: new Map<SpendingCategory, CategoryStat>(),
+      };
+      byKey.set(key, entry);
+    } else {
+      entry.count += 1;
+      if (row.spent_date >= entry.lastUsedDate) {
+        entry.lastUsedDate = row.spent_date;
+        entry.memo = trimmed;
+      }
     }
 
-    existing.count += 1;
-    if (row.spent_date >= existing.lastUsedDate) {
-      existing.lastUsedDate = row.spent_date;
-      existing.memo = trimmed;
+    if (isSpendingCategory(row.category)) {
+      const stat = entry.categoryStats.get(row.category);
+      if (!stat) {
+        entry.categoryStats.set(row.category, { count: 1, lastUsedDate: row.spent_date });
+      } else {
+        stat.count += 1;
+        if (row.spent_date >= stat.lastUsedDate) {
+          stat.lastUsedDate = row.spent_date;
+        }
+      }
     }
   }
 
-  return Array.from(byKey.values()).sort(compareMemoSuggestions);
+  return Array.from(byKey.values(), ({ memo, count, lastUsedDate, categoryStats }) => {
+    const category = pickRepresentativeCategory(categoryStats);
+    return {
+      memo,
+      count,
+      lastUsedDate,
+      ...(category ? { category } : {}),
+    };
+  }).sort(compareMemoSuggestions);
 }
 
 /**
@@ -191,11 +268,12 @@ export function filterMemoSuggestions(
   return matches.slice(0, limit).map((entry) => entry.item);
 }
 
-/** 새 거래 저장 직후 캐시된 추천 목록에 메모를 즉시 반영한다. */
+/** 새 거래 저장 직후 캐시된 추천 목록에 메모와 카테고리를 즉시 반영한다. */
 export function recordMemoSuggestion(
   suggestions: MemoSuggestion[],
   memo: string | null | undefined,
   spentDate: string,
+  category?: SpendingCategory,
 ): MemoSuggestion[] {
   const trimmed = memo?.trim() ?? "";
 
@@ -203,6 +281,7 @@ export function recordMemoSuggestion(
     return suggestions;
   }
 
+  const validCategory = isSpendingCategory(category) ? category : undefined;
   const key = trimmed.toLowerCase();
   let matched = false;
 
@@ -213,11 +292,13 @@ export function recordMemoSuggestion(
 
     matched = true;
     const isLatest = spentDate >= item.lastUsedDate;
+    const nextCategory = item.category ?? validCategory;
 
     return {
       memo: isLatest ? trimmed : item.memo,
       count: item.count + 1,
       lastUsedDate: isLatest ? spentDate : item.lastUsedDate,
+      ...(nextCategory ? { category: nextCategory } : {}),
     };
   });
 
@@ -226,6 +307,7 @@ export function recordMemoSuggestion(
       memo: trimmed,
       count: 1,
       lastUsedDate: spentDate,
+      ...(validCategory ? { category: validCategory } : {}),
     });
   }
 

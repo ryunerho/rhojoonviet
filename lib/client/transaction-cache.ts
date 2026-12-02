@@ -1,7 +1,8 @@
-import { deletePersistedEntries, updatePersistedEntries } from "@/lib/client/persistent-cache";
-import { deleteCachedResponses, updateCachedResponses } from "@/lib/client/response-cache";
-import { recordMemoSuggestion, type MemoSuggestionsResponse } from "@/lib/transactions/memo-autocomplete";
+import { deletePersistedEntries, readPersistedEntry, updatePersistedEntries } from "@/lib/client/persistent-cache";
+import { deleteCachedResponses, getCachedResponse, updateCachedResponses } from "@/lib/client/response-cache";
+import { recordMemoSuggestion, type MemoSuggestion, type MemoSuggestionsResponse } from "@/lib/transactions/memo-autocomplete";
 import type { CalendarTransaction } from "@/types/calendar";
+import type { SpendingCategory } from "@/types/transactions";
 
 const CALENDAR_QUERY_PREFIX = "/api/transactions/calendar";
 const ANALYTICS_QUERY_PREFIX = "/api/transactions/analytics";
@@ -19,9 +20,34 @@ export function invalidateMemoSuggestionsCache() {
   deletePersistedEntries((key) => key === MEMO_SUGGESTIONS_QUERY_KEY);
 }
 
+function findCachedMemoSuggestion(trimmedMemo: string): MemoSuggestion | undefined {
+  const key = trimmedMemo.toLowerCase();
+  const cached = getCachedResponse<MemoSuggestionsResponse>(MEMO_SUGGESTIONS_QUERY_KEY)
+    ?? readPersistedEntry<MemoSuggestionsResponse>(MEMO_SUGGESTIONS_QUERY_KEY);
+  const suggestions = cached?.data.suggestions;
+
+  if (!Array.isArray(suggestions)) {
+    return undefined;
+  }
+
+  return suggestions.find((item) => item.memo.toLowerCase() === key);
+}
+
 // 새 거래 저장 직후 새 메모를 추천 캐시에 먼저 반영해, 재조회 전에도 다음 입력에서 바로 추천되게 한다.
-export function recordMemoSuggestionInCache(memo: string | null | undefined, spentDate: string) {
-  if (!memo?.trim()) {
+export function recordMemoSuggestionInCache(
+  memo: string | null | undefined,
+  spentDate: string,
+  category?: SpendingCategory,
+) {
+  const trimmed = memo?.trim() ?? "";
+  if (!trimmed) {
+    return;
+  }
+
+  const existing = findCachedMemoSuggestion(trimmed);
+  if (existing?.category && category && existing.category !== category) {
+    // 기존 대표 카테고리와 다른 카테고리로 저장되면 최빈도·동률 최신 순위가 바뀔 수 있어 캐시를 비운다.
+    invalidateMemoSuggestionsCache();
     return;
   }
 
@@ -33,7 +59,7 @@ export function recordMemoSuggestionInCache(memo: string | null | undefined, spe
 
     return {
       ...data,
-      suggestions: recordMemoSuggestion(data.suggestions, memo, spentDate),
+      suggestions: recordMemoSuggestion(data.suggestions, trimmed, spentDate, category),
     };
   };
 

@@ -197,6 +197,12 @@ export function TransactionEditSheet({
           <MemoField
             value={form.memo}
             onChange={(memo) => setForm((prev) => ({ ...prev, memo }))}
+            onSelectSuggestion={(suggestion) => {
+              const nextCategory = suggestion.category;
+              if (nextCategory) {
+                setForm((prev) => ({ ...prev, category: nextCategory }));
+              }
+            }}
             submitBlocked={saving || deleting}
             textareaRef={memoRef}
             suggestions={memoSuggestions}

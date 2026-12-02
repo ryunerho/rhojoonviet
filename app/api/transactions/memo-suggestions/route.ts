@@ -26,7 +26,7 @@ export async function GET() {
     const rows = await readAllTransactionPages<MemoSuggestionPageRow>(
       () => supabase
         .from("transactions")
-        .select("id, memo, spent_date", { count: "exact" })
+        .select("id, memo, spent_date, category", { count: "exact" })
         .is("user_id", null)
         .not("memo", "is", null),
       "Transaction memo suggestions",
