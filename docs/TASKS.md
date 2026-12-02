@@ -2,34 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~105는 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~107은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 106: 계산 탭 계좌 잔고 (2026-11-26)
-
-- 배경: 사용자 요청. 계산 탭 환율 계산 위에 `계좌 잔고: 3,500,000 동`과 [금액수정]·[입금]을 보이고, 달력에 입력한 지출('기타' 제외)만큼 자동 차감한다.
-- 범위: migration `20261126000000_account_balance.sql`(`account_balance`·`account_deposits` 테이블, `transactions.excluded_from_balance`, `get_account_balance()`·`set_account_balance()`, `replace_transactions`에 업로드 표시 추가), `app/api/account-balance/route.ts`(GET/PUT/POST), `lib/account-balance/amount.ts`, `components/forms/account-balance-card.tsx`·`use-account-balance.ts`, `exchange-calculator.tsx`(카드 1줄), 테스트, `DECISIONS.md` D-030.
-- 완료 기준: 잔고 조회·수정·입금이 되고, 기준 시각 뒤 입력된 '기타'·Excel 업로드가 아닌 거래만 차감되며 `npm run verify:isolated`가 통과한다.
-- 결과: 규칙은 D-030. 잔고는 저장하지 않고 SQL 함수에서 합산(1000행 제한 무관). 기준 시각은 DB `now()`. 새 테이블은 RLS on, anon·authenticated 권한 회수. `/api/settings`는 건드리지 않았다. 계산 탭을 열 때마다 잔고를 새로 읽는다(캐시 없음 → 로그아웃 경로 변경 불필요). 미설정이면 "미설정"과 [입금] 비활성. 잔고가 음수가 되면 그대로 음수로 보인다.
-- 테스트: 도메인 2개(금액 파싱·표시, migration의 기타·업로드 제외·권한 회수), route 6개(GET 503, 깨진 JSON·음수·0 입금·배열 400, 유효 PUT 503) + 비인증 401.
-- 검증: `npm run verify:isolated` exit 0. 도메인 125(123 → 125), PWA 문법, build, 인증 설정, Origin 49, intake 15, route 47(41 → 47).
-- 운영 DB: 사용자 승인 후 `db push`로 `20261126000000` 적용(대기 migration은 이것 하나). `supabase-access-smoke-test`에 새 테이블 2개·함수 2개 검사 추가 → 통과(anon 42501 거부, service role 조회 정상, 기준 잔고 0행). `db advisors --linked` 문제 없음.
-- 미실행: 실제 차감 동작(SQL 함수)은 자동 테스트로 확인하지 못했다(첫 잔고 입력 후 실사용으로 확인). 실제 브라우저 화면 확인 없음, iPhone 실기기 미검증.
-- 배포: 앱 `27286ec`·docs `ceebe29` push 후 CI는 성공했으나 Vercel production이 `Deployment was blocked`. 원인은 Task 105부터 Mac에서 만든 커밋의 작성자 메일이 `ryan@Ryanui-MacBookPro.local`(git 미설정 기본값)이라 Vercel 계정과 연결되지 않은 것. Task 105(`42c033f`·`c933b89`)도 같은 이유로 운영에 반영되지 않았었다. 저장소 `git config user.email`을 GitHub 계정 메일로 설정하고 빈 커밋 `b1fd3d4`를 push → CI 성공, Vercel Production 배포 성공(Task 105·106 함께 반영). 운영 smoke: `/login` 200, 비인증 `/` 307, `/api/transactions` 401, `/api/account-balance` 401, manifest 200, `/sw.js` 200. 배포가 막혀 있던 동안(19:20 Ready 이전) 접수된 새 형식 카드 알림(19:02, Google One 2,777,778 VND)은 옛 규칙으로 "해석 불가"가 됐다. 현재 코드로는 `card_approval`·2777778·`Google One`으로 해석됨을 로컬에서 확인했다.
-- 환경: 이 세션부터 macOS(`/Users/ryan/projects/rhojoon`)에서 작업한다. Vercel CLI 67.0.0을 npm 전역으로 설치했다. CLAUDE.md 작업 위치·함정 항목을 갱신했다.
-
-### Task 107: 계좌 잔고 [+]/[−] 칸과 VND 표기 (2026-11-26)
-
-- 배경: 사용자 요청. [금액수정] 창에서 잔고 아래 [+]·[−] 칸으로 더하거나 뺄 수 있게 하고, 한 칸에 입력하면 나머지 두 칸은 입력 불가. 잔고 영역의 "동"을 "VND"로 표기.
-- 사용자 결정: 표기만 "VND"로 바꾸고 환산하지 않는다(D-030 단위 규칙 유지). [−]는 DB 변경 없이 서버가 현재 잔고 − 금액을 새 기준 잔고로 저장.
-- 범위: `lib/account-balance/amount.ts`(`resolveBalanceEdit`, `subtractAccountBalance`, 표기 VND), `app/api/account-balance/route.ts`(POST `direction: "withdraw"`), `components/forms/account-balance-card.tsx`·`use-account-balance.ts`, 테스트, D-030 문구.
-- 완료 기준: 세 칸 중 한 칸만 입력 가능, [+]는 입금, [−]는 차감, 잔고 칸은 새 잔고로 저장. 화면·오류 문구에 "동" 대신 "VND". `npm run verify:isolated` 통과.
-- 결과: 잔고 칸은 처음 값에서 바뀌면 "입력함"으로 보고 [+]·[−]를 막는다. 잔고 미설정이면 [+]·[−]는 입력 불가. [−] 결과가 음수면 "현재 잔고보다 큰 금액은 뺄 수 없습니다." 좁은 폭에서 큰 금액이 잘리지 않게 세 칸은 세로로 쌓았다. [입금] 버튼·창은 그대로 두고 단위만 VND.
-- 테스트: 도메인 1개(세 칸 입력 가능 규칙, 차감 BigInt·음수 거부, 카드에 "동" 없음) + 기존 표기 기대값 VND로 변경. route 3개(0 출금 400, 알 수 없는 direction 400, 유효 출금 503).
-- 검증: `npm run verify:isolated` exit 0. 도메인 125 → 126, route 47 → 50.
-- 남은 위험: [−]는 "읽기 → 새 기준 잔고 저장" 두 단계라 그 사이(수십 ms)에 다른 기기에서 입력된 거래는 차감에서 빠질 수 있다(단일 사용자라 수용). 실제 브라우저 화면 확인 없음, iPhone 실기기 미검증.
 
 ### Task 108: 계좌 잔고 [수정] 버튼 하나로 정리 (2026-11-26)
 
@@ -177,3 +153,23 @@
   - `npm audit`: `found 0 vulnerabilities` (exit 0).
   - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 133, PWA 문법, 프로덕션 빌드 26/26, 인증 설정, Origin 49, intake 15, route 50). 로그 `.scratch/verify-task116.log`.
 - 실행하지 못한 항목: DB 변경 없음(`supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포 확인은 사용자 승인 전.
+
+### Task 117: 시맨틱 디자인 토큰·명암비·시스템 외관·공통 컨트롤 기반 구축 (2026-12-02)
+
+- 배경: Apple HIG UI/UX 개선 티켓 01(`.scratch/apple-hig-ui-polish/issues/01-design-tokens-contrast-and-shared-controls.md`). 라이트·OS 다크·고대비·투명도 줄이기 시맨틱 토큰과 전역 키보드 포커스 링을 도입하고, 주요 강조색 및 공통 UI 컨트롤을 WCAG 2.1 4.5:1 명암비와 접근성 계약에 맞게 정비한다.
+- 범위: `app/globals.css`, `app/layout.tsx`, `components/ui/action-button.tsx`, `components/ui/currency-toggle.tsx`, `components/ui/status-message.tsx`, `components/ui/month-nav.tsx`, `components/tabs/bottom-tab-nav.tsx`, `components/ui/modal-card.tsx`, `components/ui/confirm-dialog.tsx`, `components/ui/notice-dialog.tsx`, `app/login/login-form.tsx`, `components/layout/error-screen.tsx`, `components/layout/app-shell.tsx`, `components/calendar/calendar-view.tsx`·`components/analytics/analytics-view.tsx`(상단 헤더 보조 문구 대비), `scripts/domain-tests/09-design-tokens-shared-controls.cjs`, `scripts/domain-smoke-test.cjs`, `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`.
+- 완료 기준:
+  - 라이트·OS 다크(`prefers-color-scheme: dark`)·고대비(`prefers-contrast: more`)·투명도 줄이기(`prefers-reduced-transparency: reduce`) 시맨틱 토큰 및 전역 `:focus-visible` 링 정의(앱 내 수동 테마 스위치 없음).
+  - 주요 버튼, 헤더 보조 문구, 통화 토글, 모달·로그인·오류 화면의 전경/배경 조합이 라이트·다크·고대비 모드 모두 WCAG 2.1 명암비 4.5:1 이상.
+  - `CurrencyToggle` `aria-pressed`, `StatusMessage` `tone="error"` 기본 `role="alert"`, `MonthNav` 입력 14px+ 유지, `BottomTabNav` 5개 탭(D-027) 유지 + 활성 아이콘 채움 구분 + 투명도 줄이기 불투명 배경 폴백.
+  - 도메인 테스트 스위트에 토큰 명암비 수학 검증 및 공통 컨트롤 ARIA/시맨틱 토큰 계약을 추가하고 `npm run verify:isolated` 통과.
+- 결과:
+  - 디자인 토큰·시스템 외관·포커스 링(`app/globals.css`, `app/layout.tsx`): 라이트(`:root`), OS 다크(`prefers-color-scheme: dark`, 기본 `--app-background` vs 상승 `--surface-elevated` 계층 구분), 고대비(`prefers-contrast: more`, 라이트/다크 모두), 투명도 줄이기(`prefers-reduced-transparency: reduce`, `.app-tabbar-surface` 블러 해제 및 불투명 배경) 시맨틱 토큰과 전역 `@layer base` `:focus-visible` 링을 정의. 주요 강조색을 `#0f7e5f`(hover `#0c684e`, 라이트/다크 전경-배경 쌍 전부 4.5:1 이상)로 조정하고 `viewport.themeColor`를 라이트/다크 미디어 배열로 갱신(앱 내 수동 테마 스위치 없음).
+  - 공통 컨트롤(`components/ui/currency-toggle.tsx`, `components/ui/status-message.tsx`, `components/ui/month-nav.tsx`, `components/tabs/bottom-tab-nav.tsx`, `components/tabs/tab-icons.tsx`, `components/tabs/tab-config.ts`): `CurrencyToggle` `aria-pressed` 및 고대비 기본 스타일 추가, `StatusMessage` `tone="error"` 기본 `role="alert"` 자동 지정 및 시맨틱 상태 토큰 전환, `MonthNav` 월 입력을 14px(`text-sm`) 및 고대비 포커스 링으로 통일, `BottomTabNav` 5개 탭(D-027) 유지 + 활성 탭 아이콘 채움(`fill="currentColor"` + 분석 막대 전용 `AnalyticsTabIcon`) + `.app-tabbar-surface` 적용.
+  - 버튼·모달·로그인·오류 화면·헤더(`components/ui/action-button.tsx`, `components/ui/modal-card.tsx`, `components/ui/confirm-dialog.tsx`, `components/ui/notice-dialog.tsx`, `app/login/login-form.tsx`, `components/layout/error-screen.tsx`, `components/layout/app-shell.tsx`, `components/calendar/calendar-view.tsx`, `components/analytics/analytics-view.tsx`): 하드코딩 라이트 색(`bg-white`, `text-slate-*`, `text-white/75·80` 등)을 시맨틱 토큰으로 교체.
+  - 테스트(`scripts/domain-tests/09-design-tokens-shared-controls.cjs`, `scripts/domain-tests/harness.cjs`, `scripts/domain-tests/07-screens-electric-analytics.cjs`): `.tsx` 트랜스파일 로딩을 추가하고 라이트·다크·고대비 4모드 WCAG 2.1 명암비(>= 4.5:1) 수학 검증, 공통 컨트롤 JSX 렌더 ARIA/크기/아이콘 계약, 시맨틱 토큰·수동 테마 스위치 부재 검증 3건을 TDD(Red → Green)로 추가. 구 `07-screens-electric-analytics.cjs`의 하드코딩 클래스 문자열 단언 5곳을 시맨틱 토큰에 맞게 갱신.
+  - 문서 정리: `Task 106~107`을 `docs/TASKS_ARCHIVE.md`로 이동(보관본 `Task 1~107`, `docs/TASKS.md` 10개 항목 유지).
+- 검증:
+  - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
+  - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 136건 [신규 3건 포함], PWA 문법, 프로덕션 빌드, 인증 설정, Origin 49, 단축어 intake 15, route 50).
+- 실행하지 못한 항목: iPhone Safari·설치형 PWA·VoiceOver·실제 OS 다크/고대비/투명도 줄이기 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포는 사용자 승인 전.
