@@ -123,6 +123,7 @@
   - 소비 입력(`calendar-quick-add-sheet.tsx`)과 소비 수정(`transaction-edit-sheet.tsx`)에 연결.
 - 검증: `npx tsc --noEmit --incremental false` 통과. `npm run verify:isolated` exit 0 (lint 0 경고, 도메인 테스트 129건 통과 [Task 113 신규 4건 포함], PWA 문법 검사, 프로덕션 빌드, 인증 설정 검사, Origin 49, 단축어 intake 15, 메모 추천 미인증 401·인증 200 `no-store` 확인, route 50).
 - 실행하지 못한 항목: iPhone Safari 가상 키보드·설치형 PWA 터치 스크롤 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push는 사용자 승인 전.
+- 실기기 QA(2026-12-02 사용자 확인): 통과.
 
 ### Task 114: 메모 자동완성 선택 시 카테고리 자동 지정 (2026-12-02)
 
@@ -140,7 +141,7 @@
   - UI 연동: `components/ui/memo-field.tsx`는 추천 목록에 기존처럼 메모만 표시하되, 클릭 또는 `Arrow`+`Enter` 선택 시 `onSelectSuggestion(suggestion)`을 호출하도록 확장. `components/calendar/calendar-quick-add-sheet.tsx`와 `components/transactions/transaction-edit-sheet.tsx` 모두 선택된 추천의 대표 카테고리를 자동 지정하도록 연결.
 - 검증: `npx tsc --noEmit --incremental false` 통과(exit 0). `npm run verify:isolated` 통과(exit 0: lint 0 경고, 도메인 테스트 133건 [Task 114 신규 4건 포함], PWA 문법 검사, 프로덕션 빌드, 인증 설정 검사, Origin 49, 단축어 intake 15, route 50). 로그 `.scratch/verify-task114.log`.
 - 실행하지 못한 항목: iPhone Safari·설치형 PWA 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push는 사용자 승인 전.
-
+- 실기기 QA(2026-12-02 사용자 확인): 통과.
 
 ### Task 115: CI `Audit production dependencies` 실패 복구 — `minimatch` 취약점 업데이트 (2026-12-02)
 
@@ -159,3 +160,20 @@
   - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 133, PWA 문법, 프로덕션 빌드 26/26, 인증 설정, Origin 49, intake 15, route 50). 로그 `.scratch/verify-task115.log`.
   - 문서 구조 확인: `find docs -maxdepth 1 -type f | sort`.
 - 실행하지 못한 항목: devDependencies 전체 기준 `npm audit`에 `cross-spawn 7.0.0 - 7.0.6`(critical, `GHSA-ghv9-86vm-4v8m`, Windows 배치 실행 관련) 1건이 남아 있으나 운영 의존성(`--omit=dev`)과 무관하고 이번 승인 범위 밖이라 건드리지 않았다. DB 변경 없음(`supabase-access-smoke-test` 생략). 커밋·push·CI 재확인·Vercel 배포는 사용자 승인 전.
+
+
+### Task 116: 개발 의존성 `cross-spawn` 취약점 업데이트 (2026-12-02)
+
+- 배경: Task 115 진행 중 확인된 devDependencies 취약점 1건(`cross-spawn 7.0.0 - 7.0.6`, critical, `GHSA-ghv9-86vm-4v8m`)을 사용자 요청·승인으로 즉시 해결한다. 함께 Task 113·114 실기기 테스트 통과 결과를 기록한다.
+- 범위: `package-lock.json`, `docs/TASKS.md`. (`package.json` 변경 없음)
+- 완료 기준:
+  - `npm audit fix`로 `cross-spawn`을 취약 범위 밖(`7.1.2`)으로 갱신한다.
+  - `npm audit` 및 `npm audit --omit=dev` 모두 0건, `npm run verify:isolated` 통과.
+- 결과:
+  - `package-lock.json`: `node_modules/cross-spawn` `7.0.6` → `7.1.2` (`dev: true`, `package.json` 변경 없음).
+  - `docs/TASKS.md`: Task 113·114 항목에 2026-12-02 사용자 실기기 QA 통과 기록 추가.
+- 검증:
+  - `npm audit --omit=dev`: `found 0 vulnerabilities` (exit 0).
+  - `npm audit`: `found 0 vulnerabilities` (exit 0).
+  - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 133, PWA 문법, 프로덕션 빌드 26/26, 인증 설정, Origin 49, intake 15, route 50). 로그 `.scratch/verify-task116.log`.
+- 실행하지 못한 항목: DB 변경 없음(`supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포 확인은 사용자 승인 전.
