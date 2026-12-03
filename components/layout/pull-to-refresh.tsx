@@ -3,6 +3,7 @@
 import { ArrowDown, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { measureRefreshPull, PULL_REFRESH_THRESHOLD, refreshPageSafely } from "@/lib/pwa/pull-refresh";
 
 const EDITABLE = "input,textarea,select,label,[contenteditable=true]";
@@ -11,7 +12,16 @@ type View = { phase: string; distance: number; message: string };
 
 export function PullToRefresh({ scrollRef, mode }: { scrollRef: RefObject<HTMLDivElement | null>; mode: "custom" | "native-safari" }) {
   const [view, setView] = useState({ phase: "idle", distance: 0, message: "" });
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const running = useRef(false);
+  const discardResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
+
+  function resolveDiscardConfirm(confirmed: boolean) {
+    const resolve = discardResolverRef.current;
+    discardResolverRef.current = null;
+    setConfirmingDiscard(false);
+    resolve?.(confirmed);
+  }
 
   useEffect(() => {
     const scroller = scrollRef.current;
@@ -44,7 +54,8 @@ export function PullToRefresh({ scrollRef, mode }: { scrollRef: RefObject<HTMLDi
       });
     }
 
-    const modalOpen = () => Array.from(document.querySelectorAll('[role="dialog"],dialog[open],[data-app-overlay]')).some((node) => node.getClientRects().length > 0);
+    const modalOpen = () => Array.from(document.querySelectorAll('[role="dialog"],dialog[open],[data-app-overlay]'))
+      .some((node) => !node.closest("[data-pull-refresh-confirm]") && node.getClientRects().length > 0);
     const keyboardActive = () => document.activeElement?.matches("input,textarea,select,[contenteditable=true]")
       || Boolean(window.visualViewport && window.visualViewport.scale === 1 && window.visualViewport.height < window.innerHeight * 0.75);
     function excludedTarget(target: EventTarget | null) {
@@ -114,7 +125,14 @@ export function PullToRefresh({ scrollRef, mode }: { scrollRef: RefObject<HTMLDi
         online: () => navigator.onLine && !disposed,
         busy,
         dirty,
-        confirmDiscard: () => window.confirm("이 화면 또는 다른 탭에 저장하지 않은 입력이 있습니다. 새로고침하면 입력이 사라집니다. 계속할까요? 취소하면 입력을 유지합니다."),
+        confirmDiscard: () => new Promise<boolean>((resolve) => {
+          if (disposed) {
+            resolve(false);
+            return;
+          }
+          discardResolverRef.current = resolve;
+          setConfirmingDiscard(true);
+        }),
         probe: async () => {
           const response = await fetch(window.location.href, { cache: "no-store", credentials: "same-origin", redirect: "error", signal: controller!.signal });
           const ok = response.ok && (response.headers.get("content-type") ?? "").includes("text/html");
@@ -176,6 +194,11 @@ export function PullToRefresh({ scrollRef, mode }: { scrollRef: RefObject<HTMLDi
     }
     return () => {
       disposed = true; controller?.abort(); running.current = false;
+      if (discardResolverRef.current) {
+        const resolve = discardResolverRef.current;
+        discardResolverRef.current = null;
+        resolve(false);
+      }
       window.cancelAnimationFrame(frame); window.clearTimeout(settle);
       if (content) { content.style.transform = ""; content.style.transition = ""; content.style.willChange = ""; }
       gestureHost.removeEventListener("click", click, true);
@@ -189,13 +212,31 @@ export function PullToRefresh({ scrollRef, mode }: { scrollRef: RefObject<HTMLDi
   }, [scrollRef, mode]);
 
   return (
-    <div data-pull-refresh-state={view.phase} role="status" aria-live="polite" aria-atomic="true"
-      className="pointer-events-none absolute inset-x-3 top-[env(safe-area-inset-top)] z-40 flex justify-center transition-[opacity,transform] duration-200 motion-reduce:transition-none"
-      style={{ opacity: view.phase === "idle" ? 0 : 1, transform: `translateY(${view.phase === "error" ? 8 : Math.max(0, view.distance / 2 - 16)}px)` }}>
-      <div className="flex min-h-11 items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold text-slate-800 shadow-md ring-1 ring-slate-200">
-        {view.phase === "loading" ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <ArrowDown aria-hidden="true" className="h-4 w-4 transition-transform motion-reduce:transition-none" style={{ transform: `rotate(${view.phase === "ready" ? 180 : Math.min(160, view.distance * 2)}deg)` }} />}
-        <span>{view.message}</span>
+    <>
+      <div data-pull-refresh-state={view.phase} role="status" aria-live="polite" aria-atomic="true"
+        className="pointer-events-none absolute inset-x-3 top-[env(safe-area-inset-top)] z-40 flex justify-center transition-[opacity,transform] duration-200 motion-reduce:transition-none"
+        style={{ opacity: view.phase === "idle" ? 0 : 1, transform: `translateY(${view.phase === "error" ? 8 : Math.max(0, view.distance / 2 - 16)}px)` }}>
+        <div className="flex min-h-11 items-center gap-2 rounded-full bg-[var(--surface-elevated)] px-4 py-2 text-xs font-semibold text-[var(--foreground)] shadow-md ring-1 ring-[var(--border)]">
+          {view.phase === "loading" ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <ArrowDown aria-hidden="true" className="h-4 w-4 transition-transform motion-reduce:transition-none" style={{ transform: `rotate(${view.phase === "ready" ? 180 : Math.min(160, view.distance * 2)}deg)` }} />}
+          <span>{view.message}</span>
+        </div>
       </div>
-    </div>
+
+      {confirmingDiscard ? (
+        <div data-pull-refresh-confirm className="contents">
+          <ConfirmDialog
+            title="저장하지 않은 입력이 있습니다"
+            description="새로고침하면 이 화면 또는 다른 탭에 저장하지 않은 입력이 사라집니다. 취소하면 입력을 유지합니다."
+            details={[
+              ["동작", "화면 새로고침"],
+              ["영향", "저장하지 않은 입력 삭제"],
+            ]}
+            confirmLabel="새로고침"
+            onCancel={() => resolveDiscardConfirm(false)}
+            onConfirm={() => resolveDiscardConfirm(true)}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }

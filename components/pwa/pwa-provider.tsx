@@ -34,7 +34,7 @@ type BeforeInstallPromptEvent = Event & {
 
 type QueueInput = Omit<OfflineTransactionDraft, "queuedAt">;
 
-type PwaContextValue = {
+export type PwaContextValue = {
   // 사용자가 내용을 확인하고 지우기로 한 저장 불가 항목을 대기열에서 지운다.
   discardRejectedTransaction: (clientTransactionId: string) => Promise<void>;
   error: string | null;
@@ -48,7 +48,7 @@ type PwaContextValue = {
   syncing: boolean;
 };
 
-const PwaContext = createContext<PwaContextValue | null>(null);
+export const PwaContext = createContext<PwaContextValue | null>(null);
 
 // 사파리 개인정보 보호 모드·저장소 차단 환경에서는 localStorage 접근이 예외를 던진다.
 // 설치 안내 표시 여부만 다루는 값이므로 실패하면 없는 것으로 보고 앱은 계속 동작한다.

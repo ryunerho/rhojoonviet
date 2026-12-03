@@ -788,7 +788,7 @@ test("Task 67: a rejected offline item does not block the items after it", async
   assert.match(provider, /event\.data\?\.type === "OUTBOX_REJECTED"\) \{[\s\S]*?void retryPending\(\);/);
 
   const banner = fs.readFileSync(path.join(rootDir, "components/pwa/pwa-status-banner.tsx"), "utf8");
-  assert.match(banner, /window\.confirm\([\s\S]*?\)\) \{\s*void discardRejectedTransaction\(entry\.item\.clientTransactionId\);/, "items are removed only after confirmation");
+  assert.match(banner, /<ConfirmDialog[\s\S]*?onConfirm=\{\(\) => \{[\s\S]*?void discardRejectedTransaction\(targetId\);/, "items are removed only after confirmation");
   assert.match(banner, /\{entry\.reason\}/, "the server's reason is shown");
 });
 

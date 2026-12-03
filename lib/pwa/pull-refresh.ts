@@ -20,7 +20,7 @@ type RefreshDependencies = {
   online: () => boolean;
   busy: () => boolean;
   dirty: () => boolean;
-  confirmDiscard: () => boolean;
+  confirmDiscard: () => boolean | Promise<boolean>;
   probe: () => Promise<boolean>;
   reload: () => void;
 };
@@ -34,7 +34,13 @@ export async function refreshPageSafely(deps: RefreshDependencies) {
     // while the connection is checked. Never discard without confirmation.
     if (!deps.online()) return "offline";
     if (deps.busy()) return "busy";
-    if (deps.dirty() && !deps.confirmDiscard()) return "cancelled";
+    if (deps.dirty()) {
+      if (!(await deps.confirmDiscard())) return "cancelled";
+      // Recheck after an asynchronous confirmation dialog in case connectivity
+      // dropped or another action started while waiting for the user's answer.
+      if (!deps.online()) return "offline";
+      if (deps.busy()) return "busy";
+    }
     deps.reload();
     return "reloading";
   } catch {

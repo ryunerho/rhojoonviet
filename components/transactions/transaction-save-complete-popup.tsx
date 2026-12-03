@@ -1,7 +1,6 @@
 "use client";
 
-import { Check, Trash2, type LucideIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Check, Trash2, X, type LucideIcon } from "lucide-react";
 
 type TransactionSaveCompletePopupProps = {
   title?: string;
@@ -16,7 +15,7 @@ type TransactionSaveCompletePopupProps = {
 
 export type SaveCompleteAction = "saved" | "updated" | "deleted";
 
-// 저장·수정·삭제 완료 팝업의 제목·아이콘·색. 설명 문구는 화면마다 달라서 받아서 넣는다.
+// 저장·수정·삭제 완료 배너의 제목·아이콘·색. 설명 문구는 화면마다 달라서 받아서 넣는다.
 export function saveCompletePopupProps<A extends SaveCompleteAction>(action: A, descriptions: Record<A, string>) {
   const description = descriptions[action];
   if (action === "deleted") return { title: "삭제 완료", description, icon: Trash2, tone: "danger" as const };
@@ -30,43 +29,41 @@ export function TransactionSaveCompletePopup({
   tone = "default",
   onClose,
 }: TransactionSaveCompletePopupProps) {
-  const buttonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    buttonRef.current?.focus({ preventScroll: true });
-  }, []);
-
   return (
-    <button
-      data-app-overlay
-      ref={buttonRef}
-      type="button"
-      aria-label={`${title} 메시지 닫기`}
-      onClick={onClose}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === "Escape") {
-          event.preventDefault();
-          onClose();
-        }
-      }}
-      className="absolute inset-0 z-50 grid place-items-center bg-slate-950/35 px-8 focus-visible:outline-none"
-    >
-      <span className="w-full rounded-3xl bg-white px-5 py-7 text-center shadow-2xl ring-1 ring-emerald-100">
+    <div className="pointer-events-none absolute inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-40 flex justify-center">
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="pointer-events-auto flex w-full items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] py-2 pl-3 pr-1.5 text-left shadow-lg"
+      >
         <span
           className={[
-            "mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full",
-            tone === "danger" ? "bg-red-50 text-red-600" : "bg-[var(--accent-soft)] text-[var(--accent-strong)]",
+            "grid h-9 w-9 shrink-0 place-items-center rounded-full",
+            tone === "danger"
+              ? "bg-[var(--danger-bg)] text-[var(--danger-fg)]"
+              : "bg-[var(--accent-soft)] text-[var(--accent-strong)]",
           ].join(" ")}
         >
-          <Icon aria-hidden="true" className="h-8 w-8" strokeWidth={Icon === Check ? 3 : 2.4} />
+          <Icon aria-hidden="true" className="h-5 w-5" strokeWidth={Icon === Check ? 3 : 2.4} />
         </span>
-        <span className="block text-xl font-semibold text-slate-950">{title}</span>
-        {description && (
-          <span className="mt-2 block text-sm font-medium text-slate-500">
-            {description}
-          </span>
-        )}
-      </span>
-    </button>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-[var(--foreground)]">{title}</p>
+          {description && (
+            <p className="mt-0.5 text-xs font-medium leading-4 text-[var(--text-secondary)]">
+              {description}
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          aria-label={`${title} 알림 닫기`}
+          onClick={onClose}
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[var(--text-secondary)] transition hover:bg-[var(--surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+        >
+          <X aria-hidden="true" className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
   );
 }

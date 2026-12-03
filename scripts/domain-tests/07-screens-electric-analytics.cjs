@@ -129,7 +129,7 @@ test("Task 72: day totals and analytics averages show both currencies, and delet
   assert.match(popup, /return \{ title: action === "updated" \? "수정 완료" : "저장 완료", description \};/);
   // 실제로 실행해 세 경우의 팝업 값을 확인한다.
   const context = vm.createContext({ exports: {}, require: (request) => {
-    if (request === "lucide-react") return { Check: "Check", Trash2: "Trash2" };
+    if (request === "lucide-react") return { Check: "Check", Trash2: "Trash2", X: "X" };
     if (request === "react") return { useEffect: () => {}, useRef: () => ({ current: null }) };
     if (request === "react/jsx-runtime") return require(request);
     throw new Error(`Unexpected popup import: ${request}`);
@@ -158,7 +158,7 @@ test("Task 72: analytics and electric deletes also confirm with the delete popup
 test("Task 73: red delete icon, no delete warning copy, month and category totals in two currencies, full daily averages", () => {
   const popup = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-save-complete-popup.tsx"), "utf8");
   assert.match(popup, /tone = "default",/, "save and update keep the accent icon");
-  assert.match(popup, /tone === "danger" \? "bg-red-50 text-red-600" : "bg-\[var\(--accent-soft\)\] text-\[var\(--accent-strong\)\]"/);
+  assert.match(popup, /tone === "danger"\s*\?\s*"bg-\[var\(--danger-bg\)\] text-\[var\(--danger-fg\)\]"\s*:\s*"bg-\[var\(--accent-soft\)\] text-\[var\(--accent-strong\)\]"/);
 
   const dialog = fs.readFileSync(path.join(rootDir, "components/ui/confirm-dialog.tsx"), "utf8");
   assert.match(dialog, /description\?: string;/);
