@@ -190,7 +190,7 @@ export function TransactionEditSheet({
         <div
           ref={scrollBodyRef}
           onFocusCapture={(event) => keepFocusedFieldVisible(event.currentTarget, event.target)}
-          className="scrollbar-hidden min-h-0 space-y-3 overflow-y-auto overscroll-contain"
+          className="scrollbar-hidden -mx-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-1"
         >
           <fieldset className="space-y-2">
             <legend className="text-xs font-semibold text-[var(--text-secondary)]">사용금액</legend>

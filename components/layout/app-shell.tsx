@@ -67,9 +67,12 @@ export function AppShell({ initialTab = "calendar" }: AppShellProps) {
   return (
     <AppSettingsProvider>
     <main data-refresh-mode={refreshMode} style={nativeScroll ? { overflow: "visible" } : undefined} className="min-h-dvh overflow-hidden bg-[var(--background)] text-[var(--foreground)] sm:flex sm:items-center sm:justify-center sm:p-6">
-      <div style={nativeScroll ? { height: "auto", minHeight: "100dvh", maxHeight: "none", overflow: "visible" } : undefined} className="relative h-dvh w-full overflow-hidden bg-[var(--app-background)] shadow-none sm:h-[844px] sm:max-h-[calc(100dvh-3rem)] sm:w-[402px] sm:rounded-[2rem] sm:border sm:border-[var(--border)] sm:shadow-[var(--shadow)]">
+      <div style={nativeScroll ? { height: "auto", minHeight: "100dvh", maxHeight: "none", overflow: "visible" } : undefined} className="relative flex h-dvh w-full flex-col overflow-hidden bg-[var(--app-background)] shadow-none sm:h-[844px] sm:max-h-[calc(100dvh-3rem)] sm:w-[402px] sm:rounded-[2rem] sm:border sm:border-[var(--border)] sm:shadow-[var(--shadow)]">
         <PullToRefresh scrollRef={scrollRef} mode={refreshMode} />
-        <div ref={scrollRef} data-app-scroller className={nativeScroll ? "min-h-dvh" : "scrollbar-hidden h-full overflow-y-auto overscroll-contain"}>
+        {!nativeScroll && (
+          <div aria-hidden="true" data-pwa-top-guard className="pwa-top-safe-guard shrink-0 bg-[var(--app-background)] sm:hidden" />
+        )}
+        <div ref={scrollRef} data-app-scroller className={nativeScroll ? "min-h-dvh" : "scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain"}>
           <div data-pull-refresh-content>
             <TabPlaceholder description={activeConfig.description}>
               <PwaStatusBanner />

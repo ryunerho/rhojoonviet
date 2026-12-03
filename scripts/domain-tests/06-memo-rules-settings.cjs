@@ -326,9 +326,9 @@ test("settings rules confirm before deleting, show a save-complete popup after a
   assert.match(popup, /description\?: string \| null;/);
   assert.match(popup, /\{description && \(/);
   assert.match(popup, /description = "소비 내역이 기록되었습니다\."/);
-  // 설정 탭 첫 칸이 알림 자동 분류 규칙이고, 그 다음이 메모 검색이다.
+  // 설정 탭 첫 칸이 알림 자동 분류 규칙이고, 화면 모드 선택 다음이 메모 검색이다.
   const view = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
-  assert.match(view, /data-pull-refresh-busy=\{[^}]*\}>\s*<BankMemoRulesSection \/>\s*<section className="space-y-3 border-t border-\[var\(--border\)\] pt-4">\s*<div>\s*<label htmlFor=\{`\$\{fieldId\}-search`\}/);
+  assert.match(view, /data-pull-refresh-busy=\{[^}]*\}>\s*<BankMemoRulesSection \/>\s*<ThemeSelectionSection \/>\s*<section className="space-y-3 border-t border-\[var\(--border\)\] pt-4">\s*<div>\s*<label htmlFor=\{`\$\{fieldId\}-search`\}/);
   assert.match(section, /return \(\s*<section>\s*<button/);
 });
 

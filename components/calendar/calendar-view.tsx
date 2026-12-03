@@ -169,11 +169,6 @@ export function CalendarView() {
     setBankNotificationDraft(notification);
   }
 
-  function openQuickAddForDate(date: string) {
-    setBankNotificationDraft(null);
-    gestures.openQuickAdd(date);
-  }
-
   function finishBankNotification(id: string, nextMessage = "") {
     setBankNotificationDraft(null);
     bankNotifications.remove(id);
@@ -275,7 +270,6 @@ export function CalendarView() {
         currency={currency}
         ratesToKrw={ratesToKrw}
         transactionEdit={transactionEdit}
-        onQuickAdd={openQuickAddForDate}
       />
 
       {quickAddDate && (

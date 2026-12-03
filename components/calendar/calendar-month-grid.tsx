@@ -10,7 +10,7 @@ import type { CurrencyCode } from "@/lib/fx/currency";
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const DAILY_AMOUNT_TONE_CLASSES: Record<DailyAmountTone, string> = {
   neutral: "bg-[var(--neutral-bg)] text-[var(--neutral-fg)]",
-  low: "border border-dashed border-[var(--success-fg)]/60 bg-[var(--success-bg)] text-[var(--success-fg)]",
+  low: "border border-[var(--success-fg)]/60 bg-[var(--success-bg)] text-[var(--success-fg)]",
   normal: "border border-[var(--warning-fg)]/60 bg-[var(--warning-bg)] text-[var(--warning-fg)]",
   high: "border border-[var(--danger-fg)] bg-[var(--danger-bg)] text-[var(--danger-fg)]",
 };
@@ -19,12 +19,6 @@ const DAILY_AMOUNT_TONE_LABELS: Record<DailyAmountTone, string> = {
   low: "평균 대비 낮음",
   normal: "평균 대비 보통",
   high: "평균 대비 높음",
-};
-const DAILY_AMOUNT_TONE_INDICATORS: Record<DailyAmountTone, string> = {
-  neutral: "",
-  low: "↓",
-  normal: "•",
-  high: "↑",
 };
 
 type CalendarMonthGridProps = {
@@ -95,7 +89,6 @@ export function CalendarMonthGrid({
             dailyAverageBasis.dateCount,
           );
           const toneLabel = day.isCurrentMonth ? DAILY_AMOUNT_TONE_LABELS[amountTone] : "";
-          const toneIndicator = day.isCurrentMonth ? DAILY_AMOUNT_TONE_INDICATORS[amountTone] : "";
           const displayAmountToneClass = day.isCurrentMonth
             ? DAILY_AMOUNT_TONE_CLASSES[amountTone]
             : "bg-[var(--neutral-bg)] text-[var(--neutral-fg)] opacity-75";
@@ -162,7 +155,7 @@ export function CalendarMonthGrid({
               }}
               onDragStart={(event) => event.preventDefault()}
               className={[
-                "flex min-h-16 select-none flex-col items-start border-b border-r border-[var(--border)] p-1 text-left transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)]",
+                "flex min-h-16 select-none flex-col items-start border-b border-r border-[var(--border)] px-0.5 py-1 text-left transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)]",
                 getDayCellBackgroundClass(day.isCurrentMonth, isWeekendColumn, day.isToday),
                 isSelected ? "ring-2 ring-inset ring-[var(--accent-strong)]" : "",
               ].join(" ")}
@@ -196,17 +189,12 @@ export function CalendarMonthGrid({
                   <p
                     data-amount-tone={day.isCurrentMonth ? amountTone : "outside"}
                     className={[
-                      "block w-full max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-px text-center text-[11px] font-semibold leading-4 tabular-nums tracking-[-0.02em]",
+                      "block w-full max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-0 text-center text-[10px] font-semibold leading-4 tabular-nums tracking-[-0.03em]",
                       displayAmountToneClass,
                     ].join(" ")}
                     title={formatFullAmount(dailyTotal, currency)}
                   >
                     {toneLabel && <span className="sr-only">{toneLabel} </span>}
-                    {toneIndicator && (
-                      <span aria-hidden="true" className="mr-0.5">
-                        {toneIndicator}
-                      </span>
-                    )}
                     {formatCalendarAmount(dailyTotal, currency)}
                   </p>
                 </div>

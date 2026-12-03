@@ -20,6 +20,7 @@ require("./domain-tests/14-calculator-copy-dark-mode.cjs");
 require("./domain-tests/15-electric-tab-copy-sizing-dark-mode.cjs");
 require("./domain-tests/16-settings-tab-copy-targets-dark-mode.cjs");
 require("./domain-tests/17-pwa-icon-and-global-hig-contract.cjs");
+require("./domain-tests/18-real-device-feedback-fixes.cjs");
 
 
 (async () => {

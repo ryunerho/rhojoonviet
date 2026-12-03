@@ -58,7 +58,7 @@ export function ElectricRateForm({
             }
           }}
           onChange={(event) => setRateDraft(sanitizeCurrencyAmount(event.target.value, selectedCurrency))}
-          className={`h-11 min-w-0 flex-1 rounded-md border px-3 text-sm font-semibold tabular-nums outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${isEditingRate ? "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--foreground)] focus:border-[var(--accent)]" : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-muted)]"}`}
+          className={`h-11 min-w-0 flex-1 appearance-none rounded-md border px-3 text-sm font-semibold tabular-nums outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${isEditingRate ? "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--foreground)] focus:border-[var(--accent)]" : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-muted)]"}`}
         />
         <span className="shrink-0 text-xs font-semibold text-[var(--text-muted)]">{selectedCurrency} / kWh</span>
         <button

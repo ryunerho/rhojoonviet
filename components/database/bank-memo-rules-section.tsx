@@ -29,7 +29,7 @@ import { MEMO_MAX_LENGTH, type SpendingCategory } from "@/types/transactions";
 type Status = { tone: StatusMessageTone; message: string } | null;
 type RuleEdit = { id: string; keyword: string; memo: string; category: SpendingCategory };
 
-const TEXT_INPUT_CLASS = "h-11 w-full min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)] placeholder:text-[var(--text-muted)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]";
+const TEXT_INPUT_CLASS = "h-11 w-full min-w-0 appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)] placeholder:text-[var(--text-muted)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]";
 
 const SAVED_BUT_LIST_STALE_MESSAGE = "저장했지만 목록을 새로 읽지 못했습니다. 화면을 닫았다가 다시 열어 주세요.";
 
@@ -379,7 +379,7 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
         <div
           ref={scrollBodyRef}
           onFocusCapture={(event) => keepFocusedFieldVisible(event.currentTarget, event.target)}
-          className="scrollbar-hidden min-h-0 space-y-3 overflow-y-auto overscroll-contain text-sm text-[var(--text-secondary)]"
+          className="scrollbar-hidden -mx-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-1 text-sm text-[var(--text-secondary)]"
         >
           <form className="space-y-2" onSubmit={handleAdd}>
             <div className="grid grid-cols-2 gap-2">

@@ -16,6 +16,16 @@ import {
   CATEGORY_PIE_LABEL_COLORS,
 } from "@/lib/analytics/chart-colors";
 import {
+  computePieLabelPositions,
+  PIE_CENTER_X,
+  PIE_CENTER_Y,
+  PIE_CHART_HEIGHT,
+  PIE_CHART_WIDTH,
+  PIE_DONUT_CIRCUMFERENCE,
+  PIE_DONUT_RADIUS,
+  PIE_DONUT_STROKE_WIDTH,
+} from "@/lib/analytics/pie-labels";
+import {
   filterTransactionsByCategory,
   getTransactionAmount,
   summarizeByCategory,
@@ -307,7 +317,7 @@ function getQueryErrorMessage(kind: MonthlyTransactionsErrorKind | null) {
 }
 
 function PieChart({ summaries }: { summaries: CategorySummary[] }) {
-  const circumference = 238.761;
+  const circumference = PIE_DONUT_CIRCUMFERENCE;
   const segments = summaries.reduce<Array<CategorySummary & { dash: number; offset: number }>>((acc, summary, index) => {
     const usedDash = acc.reduce((total, segment) => total + segment.dash, 0);
     const dash = index === summaries.length - 1
@@ -316,22 +326,7 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
 
     return [...acc, { ...summary, dash, offset: -usedDash }];
   }, []);
-  const labels = summaries.reduce<Array<CategorySummary & { left: number; top: number; usedPercent: number }>>((acc, summary, index) => {
-    const previousUsedPercent = acc.at(-1)?.usedPercent ?? 0;
-    const nextUsedPercent = previousUsedPercent + summary.percent;
-    const midPercent = previousUsedPercent + summary.percent / 2;
-    const angle = (midPercent / 100) * Math.PI * 2 - Math.PI / 2;
-    const radius = 38 + (index % 3) * 3 + (summary.percent < 8 ? 4 : 0);
-    const rawLeft = 50 + Math.cos(angle) * radius;
-    const rawTop = 50 + Math.sin(angle) * radius;
-
-    return [...acc, {
-      ...summary,
-      left: Math.min(Math.max(rawLeft, 12), 88),
-      top: Math.min(Math.max(rawTop, 8), 92),
-      usedPercent: nextUsedPercent,
-    }];
-  }, []);
+  const labels = computePieLabelPositions(summaries);
 
   if (summaries.length === 0) {
     return (
@@ -344,20 +339,39 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
   const ariaLabel = buildPieChartAriaLabel(summaries);
 
   return (
-    <div className="flex justify-center py-3">
-      <div className="relative h-60 w-60">
-        <svg role="img" aria-label={ariaLabel} viewBox="0 0 120 120" className="h-full w-full -rotate-90">
-          {segments.map((summary) => (
-            <circle
-              key={summary.category}
-              cx="60"
-              cy="60"
-              r="38"
-              fill="transparent"
-              stroke={summary.color}
-              strokeWidth="28"
-              strokeDasharray={`${summary.dash} ${circumference}`}
-              strokeDashoffset={summary.offset}
+    <div className="flex justify-center py-2">
+      <div className="relative aspect-[4/3] w-full max-w-[320px]">
+        <svg
+          role="img"
+          aria-label={ariaLabel}
+          viewBox={`0 0 ${PIE_CHART_WIDTH} ${PIE_CHART_HEIGHT}`}
+          className="h-full w-full"
+        >
+          <g transform={`rotate(-90 ${PIE_CENTER_X} ${PIE_CENTER_Y})`}>
+            {segments.map((summary) => (
+              <circle
+                key={summary.category}
+                cx={PIE_CENTER_X}
+                cy={PIE_CENTER_Y}
+                r={PIE_DONUT_RADIUS}
+                fill="transparent"
+                stroke={summary.color}
+                strokeWidth={PIE_DONUT_STROKE_WIDTH}
+                strokeDasharray={`${summary.dash} ${circumference}`}
+                strokeDashoffset={summary.offset}
+              />
+            ))}
+          </g>
+          {labels.map((label) => (
+            <polyline
+              key={`line-${label.category}`}
+              aria-hidden="true"
+              fill="none"
+              stroke={label.color}
+              strokeWidth="1.25"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              points={`${label.anchorX.toFixed(1)},${label.anchorY.toFixed(1)} ${label.bendX.toFixed(1)},${label.y.toFixed(1)} ${label.connectorX.toFixed(1)},${label.y.toFixed(1)}`}
             />
           ))}
         </svg>
@@ -371,8 +385,8 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
             ].join(" ")}
             style={{
               border: `1px solid ${summary.color}`,
-              left: `${summary.left}%`,
-              top: `${summary.top}%`,
+              left: `${summary.leftPercent}%`,
+              top: `${summary.topPercent}%`,
             }}
           >
             {summary.category} {summary.percent.toFixed(1)}%

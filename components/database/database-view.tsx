@@ -4,6 +4,7 @@ import { Download, FileSpreadsheet, Search, Upload } from "lucide-react";
 import { useId } from "react";
 
 import { BankMemoRulesSection } from "@/components/database/bank-memo-rules-section";
+import { ThemeSelectionSection } from "@/components/settings/theme-selection-section";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
@@ -80,6 +81,8 @@ export function DatabaseView() {
       data-pull-refresh-busy={downloading || previewing || committing || searching || transactionEdit.saving || transactionEdit.deleting}>
       <BankMemoRulesSection />
 
+      <ThemeSelectionSection />
+
       <section className="space-y-3 border-t border-[var(--border)] pt-4">
         <div>
           <label htmlFor={`${fieldId}-search`} className="block font-semibold text-[var(--foreground)]">메모 검색</label>
@@ -106,7 +109,7 @@ export function DatabaseView() {
               setSearchInputError(false);
               setSearchStatus({ type: "idle", message: "" });
             }}
-            className="h-11 min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)] placeholder:text-[var(--text-muted)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            className="h-11 min-w-0 appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)] placeholder:text-[var(--text-muted)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             placeholder="메모 검색"
           />
           <ActionButton

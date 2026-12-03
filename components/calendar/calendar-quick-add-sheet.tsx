@@ -212,7 +212,7 @@ export function CalendarQuickAddSheet({
         <div
           ref={scrollBodyRef}
           onFocusCapture={(event) => keepFocusedFieldVisible(event.currentTarget, event.target)}
-          className="scrollbar-hidden min-h-0 space-y-3 overflow-y-auto overscroll-contain"
+          className="scrollbar-hidden -mx-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-1 py-1"
         >
           {bankNotification && (
             <div data-bank-notification-source className="rounded-md bg-[var(--surface-subtle)] px-3 py-2">

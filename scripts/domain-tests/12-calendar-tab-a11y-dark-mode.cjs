@@ -51,7 +51,7 @@ function extractCssVars(cssText) {
 function readLightAndDarkTokens() {
   const css = fs.readFileSync(path.join(rootDir, "app/globals.css"), "utf8");
   const lightMatch = css.match(/:root\s*\{([^}]+)\}/);
-  const darkMatch = css.match(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{([^}]+)\}/);
+  const darkMatch = css.match(/@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root(?::not\(\[data-theme="light"\]\))?\s*\{([^}]+)\}/);
   assert.ok(lightMatch && darkMatch, "globals.css에 라이트·다크 :root 토큰 블록이 있어야 합니다");
   const light = extractCssVars(lightMatch[1]);
   const dark = { ...light, ...extractCssVars(darkMatch[1]) };
@@ -147,9 +147,9 @@ test("CalendarMonthGrid: aria-pressed·단일 탭/소비 수준 aria-label·이�
 
   const html = renderToStaticMarkup(React.createElement(CalendarMonthGrid, props));
 
-  // 1. 하드코딩 라이트 색상 및 9px/10px 폰트 제거
+  // 1. 하드코딩 라이트 색상 및 9px 폰트 제거 (달력 셀 금액 뱃지만 7열 PWA 잘림 방지를 위해 10px 허용)
   assert.doesNotMatch(html, FORBIDDEN_HARDCODES, "CalendarMonthGrid에 하드코딩 라이트 색상이 남아있으면 안 됩니다");
-  assert.doesNotMatch(html, FORBIDDEN_TINY_TEXT, "오늘 배지·일별 금액에 9px/10px 폰트가 없어야 합니다");
+  assert.doesNotMatch(html, /(?:^|[\s"])text-\[9px\](?=[\s"])/, "CalendarMonthGrid에 9px 폰트가 없어야 합니다");
 
   // 2. aria-pressed 및 단일 탭 동작·일별 소비 수준 aria-label 검증
   const tree = CalendarMonthGrid(props);
@@ -193,18 +193,13 @@ test("CalendarMonthGrid: aria-pressed·단일 탭/소비 수준 aria-label·이�
     [normalBadge, "평균 대비 보통"],
     [highBadge, "평균 대비 높음"],
   ]) {
-    assert.match(badge.props.className, /\btext-\[11px\]|\btext-xs\b/, "일별 금액은 11px 이상이어야 합니다");
+    assert.match(badge.props.className, /\btext-\[10px\]|\btext-\[11px\]|\btext-xs\b/, "일별 금액은 10px 이상이어야 합니다");
     assert.match(badge.props.className, /\btabular-nums\b/, "일별 금액은 tabular-nums를 사용해야 합니다");
+    assert.doesNotMatch(badge.props.className, /\bborder-dashed\b/, "일별 금액 테두리는 실선이어야 합니다");
     const badgeHtml = renderToStaticMarkup(badge);
     assert.match(badgeHtml, new RegExp(`class="sr-only"[^>]*>[^<]*${expectedLabel}`), `스크린 리더 텍스트 이중 부호화 필요: ${expectedLabel}`);
-    assert.match(badgeHtml, /aria-hidden="true"/, "색상 외 시각 지표(기호)가 aria-hidden으로 함께 표시되어야 합니다");
+    assert.doesNotMatch(badgeHtml, /[↓•↑]/, "달력 셀 금액 잘림 방지를 위해 ↓/•/↑ 기호를 표시하지 않아야 합니다");
   }
-
-  // 세 수준의 시각 지표 기호가 서로 구분되어야 한다
-  const lowIndicator = renderToStaticMarkup(lowBadge).match(/aria-hidden="true"[^>]*>([^<]+)</)?.[1];
-  const normalIndicator = renderToStaticMarkup(normalBadge).match(/aria-hidden="true"[^>]*>([^<]+)</)?.[1];
-  const highIndicator = renderToStaticMarkup(highBadge).match(/aria-hidden="true"[^>]*>([^<]+)</)?.[1];
-  assert.equal(new Set([lowIndicator, normalIndicator, highIndicator]).size, 3, "low/normal/high 시각 지표가 서로 달라야 합니다");
 
   // 오늘 배지 11px 이상
   const todayBadgeMatch = html.match(/<span[^>]*>오늘<\/span>/);
@@ -226,9 +221,8 @@ test("CalendarMonthGrid: aria-pressed·단일 탭/소비 수준 aria-label·이�
   assert.deepEqual(calls[calls.length - 1], ["handleTouchDateRelease", "2026-11-03", 1200]);
 });
 
-test("CalendarDayDetail: 헤더·빈 상태 44px '+ 소비 입력' 버튼·tabular-nums·시맨틱 다크 토큰과 focus-visible 링을 충족한다", () => {
+test("CalendarDayDetail: tabular-nums·시맨틱 다크 토큰·focus-visible 링을 충족하고 별도 '+ 소비 입력' 버튼을 두지 않는다", () => {
   const { CalendarDayDetail } = requireProject("components/calendar/calendar-day-detail.tsx");
-  const quickAddCalls = [];
   const editCalls = [];
   const sampleTx = {
     id: "tx-1",
@@ -251,7 +245,6 @@ test("CalendarDayDetail: 헤더·빈 상태 44px '+ 소비 입력' 버튼·tabul
     currency: "VND",
     ratesToKrw: { VND: "0.055", KRW: "1" },
     transactionEdit: { openEdit: (tx) => editCalls.push(tx) },
-    onQuickAdd: (date) => quickAddCalls.push(date),
   };
 
   // 1. 거래 기록이 있는 날짜 상세
@@ -259,18 +252,9 @@ test("CalendarDayDetail: 헤더·빈 상태 44px '+ 소비 입력' 버튼·tabul
   assert.doesNotMatch(filledHtml, FORBIDDEN_HARDCODES, "CalendarDayDetail(내역 있음)에 하드코딩 라이트 색상이 없어야 합니다");
   assert.doesNotMatch(filledHtml, FORBIDDEN_TINY_TEXT);
   assert.match(filledHtml, /bg-\[var\(--surface\)\]/);
+  assert.doesNotMatch(filledHtml, /\+\s*소비 입력/);
 
   const filledTree = CalendarDayDetail(baseProps);
-  const headerAddBtn = findElements(
-    filledTree,
-    (n) => n.type === "button" && renderToStaticMarkup(n).includes("+ 소비 입력"),
-  );
-  assert.equal(headerAddBtn.length, 1, "거래 기록이 있을 때 헤더에 '+ 소비 입력' 버튼 1개가 있어야 합니다");
-  assert.match(headerAddBtn[0].props.className, /\b(h-11|min-h-11)\b/);
-  assert.match(headerAddBtn[0].props.className, /focus-visible:/);
-  headerAddBtn[0].props.onClick();
-  assert.deepEqual(quickAddCalls, ["2026-11-04"]);
-
   const dayTotalEl = findElements(filledTree, (n) => n.props && n.props["data-selected-day-total"])[0];
   assert.ok(dayTotalEl, "선택 날짜 합계 요소가 있어야 합니다");
   assert.match(dayTotalEl.props.className, /\btabular-nums\b/);
@@ -295,21 +279,9 @@ test("CalendarDayDetail: 헤더·빈 상태 44px '+ 소비 입력' 버튼·tabul
   };
   const emptyHtml = renderToStaticMarkup(React.createElement(CalendarDayDetail, emptyProps));
   assert.doesNotMatch(emptyHtml, FORBIDDEN_HARDCODES, "CalendarDayDetail(빈 상태)에 하드코딩 라이트 색상이 없어야 합니다");
+  assert.doesNotMatch(emptyHtml, /\+\s*소비 입력/);
 
-  const emptyTree = CalendarDayDetail(emptyProps);
-  const emptyAddButtons = findElements(
-    emptyTree,
-    (n) => n.type === "button" && renderToStaticMarkup(n).includes("+ 소비 입력"),
-  );
-  assert.equal(emptyAddButtons.length, 2, "빈 상태에서는 헤더와 빈 상태 영역 모두에 '+ 소비 입력' 버튼이 있어야 합니다");
-  for (const btn of emptyAddButtons) {
-    assert.match(btn.props.className, /\b(h-11|min-h-11)\b/);
-    assert.match(btn.props.className, /focus-visible:/);
-    btn.props.onClick();
-  }
-  assert.deepEqual(quickAddCalls, ["2026-11-04", "2026-11-04", "2026-11-04"]);
-
-  // 3. 선택 날짜가 없을 때는 '+ 소비 입력' 버튼이 나오지 않는다
+  // 3. 선택 날짜가 없을 때도 '+ 소비 입력' 버튼이 나오지 않는다
   const noDateTree = CalendarDayDetail({ ...emptyProps, selectedDate: null });
   const noDateAddButtons = findElements(
     noDateTree,
@@ -577,18 +549,17 @@ test("CalendarView: 월 헤더 연·월 중복 제거·사용자 친화 문구·
   // 3. 환경변수 문구 제거 및 사용자 친화 안내 문구
   assert.doesNotMatch(html, /Supabase|환경변수/, "내부 구현 용어(Supabase 환경변수)가 노출되면 안 됩니다");
 
-  // 4. 하드코딩 라이트 색상 및 9px/10px 폰트 제거
+  // 4. 하드코딩 라이트 색상 및 9px 폰트 제거 (달력 셀 금액 뱃지만 10px 허용)
   assert.doesNotMatch(html, FORBIDDEN_HARDCODES, "CalendarView 전체에 하드코딩 라이트 색상이 없어야 합니다");
-  assert.doesNotMatch(html, FORBIDDEN_TINY_TEXT);
+  assert.doesNotMatch(html, /(?:^|[\s"])text-\[9px\](?=[\s"])/);
 
-  // 5. CalendarDayDetail의 '+ 소비 입력' 클릭 시 선택 날짜로 소비 입력 시트가 열린다
-  const dayDetailEl = findElements(tree, (n) => n.type === CalendarDayDetail)[0];
-  assert.ok(dayDetailEl, "CalendarDayDetail이 렌더링되어야 합니다");
-  assert.equal(typeof dayDetailEl.props.onQuickAdd, "function", "CalendarDayDetail에 onQuickAdd가 전달되어야 합니다");
-  dayDetailEl.props.onQuickAdd(todayValue);
+  // 5. 달력 셀 더블클릭(D-004)으로 선택 날짜의 소비 입력 시트가 열린다
+  const gridEl = findElements(tree, (n) => n.type === CalendarMonthGrid)[0];
+  assert.ok(gridEl, "CalendarMonthGrid가 렌더링되어야 합니다");
+  gridEl.props.gestures.openQuickAddWithFocus(todayValue);
 
   const reopenedTree = renderView();
   const sheet = findElements(reopenedTree, (n) => n.type === QuickAddSheetStub)[0];
-  assert.ok(sheet, "'+ 소비 입력' 클릭 후 CalendarQuickAddSheet가 열려야 합니다");
+  assert.ok(sheet, "날짜 셀 제스처 후 CalendarQuickAddSheet가 열려야 합니다");
   assert.equal(sheet.props.initialDate, todayValue);
 });

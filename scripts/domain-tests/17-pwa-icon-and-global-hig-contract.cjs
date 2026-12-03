@@ -145,7 +145,13 @@ test("전역 HIG 계약: UI 전체에서 9~10px·window.confirm·금지 용어·
   assert.ok(uiFiles.length >= 30, "전역 검사 대상 UI 파일이 충분해야 한다");
 
   const forbiddenPatterns = [
-    { name: "9px/10px 폰트", regex: /text-\[(?:9|10)px\]/ },
+    { name: "9px 폰트", regex: /text-\[9px\]/ },
+    {
+      name: "10px 폰트",
+      regex: /text-\[10px\]/,
+      // 7열 모바일 달력 셀의 VND 금액(예: 12,500k)은 PWA 잘림 방지를 위해 10px 1곳만 예외 허용(Task 121).
+      allowFiles: new Set(["components/calendar/calendar-month-grid.tsx"]),
+    },
     { name: "window.confirm", regex: /\bwindow\.confirm\b/ },
     { name: "Electricity Price", regex: /Electricity Price/ },
     { name: "Customize", regex: /\bCustomize\b/ },
@@ -163,6 +169,7 @@ test("전역 HIG 계약: UI 전체에서 9~10px·window.confirm·금지 용어·
   for (const { relPath, fullPath } of uiFiles) {
     const content = fs.readFileSync(fullPath, "utf8");
     for (const rule of forbiddenPatterns) {
+      if (rule.allowFiles?.has(relPath)) continue;
       if (rule.regex.test(content)) {
         violations.push(`${relPath}: ${rule.name}`);
       }

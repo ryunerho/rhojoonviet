@@ -37,8 +37,45 @@
   --shadow: 0 24px 70px rgba(17, 24, 39, 0.16);
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #090d10;
+  --foreground: #f3f6f8;
+  --app-background: #0f1419;
+  --surface: #161d24;
+  --surface-elevated: #1e2731;
+  --surface-subtle: #24303c;
+  --text-secondary: #cbd5e1;
+  --text-muted: #9fb0c2;
+  --muted: #9fb0c2;
+  --border: #31404e;
+  --border-strong: #4e6173;
+  --accent: #0f7e5f;
+  --accent-hover: #0c684e;
+  --accent-strong: #5eead4;
+  --accent-soft: #12372d;
+  --accent-fg: #ffffff;
+  --header-secondary: rgba(255, 255, 255, 0.96);
+  --warning: #fbbf24;
+  --danger-bg: #3b171b;
+  --danger-fg: #fca5a5;
+  --warning-bg: #38260c;
+  --warning-fg: #fcd34d;
+  --success-bg: #0f3329;
+  --success-fg: #6ee7b7;
+  --neutral-bg: #24303c;
+  --neutral-fg: #cbd5e1;
+  --control-dark-bg: #e2e8f0;
+  --control-dark-fg: #0f172a;
+  --focus-ring: #5eead4;
+  --overlay: rgba(0, 0, 0, 0.68);
+  --tabbar-bg: rgba(30, 39, 49, 0.92);
+  --tabbar-border: #31404e;
+  --shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --background: #090d10;
     --foreground: #f3f6f8;
@@ -92,7 +129,23 @@
 }
 
 @media (prefers-color-scheme: dark) and (prefers-contrast: more) {
-  :root {
+  :root:not([data-theme="light"]) {
+    --foreground: #ffffff;
+    --text-secondary: #e2e8f0;
+    --text-muted: #cbd5e1;
+    --muted: #cbd5e1;
+    --border: #7c90a4;
+    --border-strong: #cbd5e1;
+    --accent: #0c684e;
+    --accent-hover: #084f3b;
+    --accent-strong: #99f6e4;
+    --focus-ring: #99f6e4;
+    --tabbar-border: #7c90a4;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-theme="dark"] {
     --foreground: #ffffff;
     --text-secondary: #e2e8f0;
     --text-muted: #cbd5e1;
@@ -122,6 +175,17 @@
     background-color: var(--surface-elevated);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+  }
+}
+
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
   }
 }
 
@@ -170,6 +234,16 @@ button {
 
 .safe-bottom {
   padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.pwa-top-safe-guard {
+  height: env(safe-area-inset-top, 0px);
+}
+
+@media (display-mode: standalone) {
+  .pwa-top-safe-guard {
+    height: max(0.75rem, env(safe-area-inset-top, 0px));
+  }
 }
 
 .scrollbar-hidden {

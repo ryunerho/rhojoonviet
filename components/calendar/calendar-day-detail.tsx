@@ -17,7 +17,6 @@ type CalendarDayDetailProps = {
   currency: CurrencyCode;
   ratesToKrw: Record<string, string>;
   transactionEdit: ReturnType<typeof useTransactionEdit>;
-  onQuickAdd: (date: string) => void;
 };
 
 export function CalendarDayDetail({
@@ -30,51 +29,27 @@ export function CalendarDayDetail({
   currency,
   ratesToKrw,
   transactionEdit,
-  onQuickAdd,
 }: CalendarDayDetailProps) {
   return (
     <section className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 text-[var(--foreground)]">
-      <div className="mb-3 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-[var(--foreground)]">
-            {selectedDate ? formatDateLabel(selectedDate) : "날짜 선택"}
-          </p>
-          {loading ? (
-            <span className="mt-0.5 block text-xs text-[var(--text-muted)]">불러오는 중</span>
-          ) : selectedTransactions.length > 0 && (
-            <span data-selected-day-total className="mt-0.5 block text-xs font-semibold tabular-nums text-[var(--text-secondary)]">
-              {selectedTransactions.length}건 · {formatFullAmount(selectedTotal, currency)}
-              {secondaryCurrency && selectedSecondaryTotal !== null && ` / ${formatFullAmount(selectedSecondaryTotal, secondaryCurrency)}`}
-            </span>
-          )}
-        </div>
-        {selectedDate && (
-          <button
-            type="button"
-            data-day-detail-quick-add
-            onClick={() => onQuickAdd(selectedDate)}
-            aria-label={`${formatDateLabel(selectedDate)} 소비 입력`}
-            className="inline-flex h-11 shrink-0 items-center justify-center rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
-          >
-            + 소비 입력
-          </button>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-[var(--foreground)]">
+          {selectedDate ? formatDateLabel(selectedDate) : "날짜 선택"}
+        </p>
+        {loading ? (
+          <span className="text-xs text-[var(--text-muted)]">불러오는 중</span>
+        ) : selectedTransactions.length > 0 && (
+          <span data-selected-day-total className="ml-3 shrink-0 text-xs font-semibold tabular-nums text-[var(--text-secondary)]">
+            {selectedTransactions.length}건 · {formatFullAmount(selectedTotal, currency)}
+            {secondaryCurrency && selectedSecondaryTotal !== null && ` / ${formatFullAmount(selectedSecondaryTotal, secondaryCurrency)}`}
+          </span>
         )}
       </div>
 
       {selectedTransactions.length === 0 ? (
-        <div className="rounded-md bg-[var(--surface-subtle)] p-3 text-sm text-[var(--text-secondary)]">
-          <p>{selectedDate ? "선택한 날짜의 거래 기록이 없습니다." : "달력에서 날짜를 선택해 주세요."}</p>
-          {selectedDate && (
-            <button
-              type="button"
-              data-day-detail-empty-quick-add
-              onClick={() => onQuickAdd(selectedDate)}
-              className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
-            >
-              + 소비 입력
-            </button>
-          )}
-        </div>
+        <p className="rounded-md bg-[var(--surface-subtle)] p-3 text-sm text-[var(--text-secondary)]">
+          {selectedDate ? "선택한 날짜의 거래 기록이 없습니다." : "달력에서 날짜를 선택해 주세요."}
+        </p>
       ) : (
         <div className="space-y-2">
           {selectedTransactions.map((transaction) => (

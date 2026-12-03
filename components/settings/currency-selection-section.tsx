@@ -143,7 +143,7 @@ export function CurrencySelectionSection() {
             }}
             placeholder="통화 검색"
             disabled={!editingCurrency || loadingSettings || currencySaving}
-            className={`h-11 w-full rounded-md border px-3 text-sm placeholder:text-[var(--text-muted)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${editingCurrency ? "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--foreground)]" : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-muted)]"}`}
+            className={`h-11 w-full appearance-none rounded-md border px-3 text-sm placeholder:text-[var(--text-muted)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${editingCurrency ? "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--foreground)]" : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-muted)]"}`}
           />
         </label>
         {editingCurrency && currencySearchOpen && (
