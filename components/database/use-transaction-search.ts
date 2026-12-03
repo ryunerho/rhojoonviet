@@ -53,7 +53,7 @@ export function useTransactionSearch({ selectedCurrency }: { selectedCurrency: C
     setSearchSubmitted(true);
 
     if (!result.result.supabaseConfigured) {
-      setSearchStatus({ type: "error", message: "Supabase 환경변수가 없어 검색할 수 없습니다." });
+      setSearchStatus({ type: "error", message: "저장소 연결이 설정되지 않아 검색할 수 없습니다." });
     }
   }
 

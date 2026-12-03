@@ -88,17 +88,17 @@ export function CurrencySelectionSection() {
 
   return (
     <section
-      className="space-y-3 border-t border-slate-100 pt-4 text-sm text-slate-700"
+      className="space-y-3 border-t border-[var(--border)] pt-4 text-sm text-[var(--text-secondary)]"
       data-pull-refresh-draft={editingCurrency}
       data-pull-refresh-busy={currencySaving}
     >
-      <p className="font-semibold text-slate-950">통화 선택</p>
+      <p className="font-semibold text-[var(--foreground)]">통화 선택</p>
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <p className="shrink-0 font-semibold text-slate-950">
+          <p className="shrink-0 font-semibold text-[var(--foreground)]">
             {editingCurrency ? "선택된 통화" : "저장된 통화"}: {editingCurrency ? currencyDraft : selectedCurrency}
           </p>
-          <p className="min-w-0 flex-1 text-right font-semibold tabular-nums text-slate-700" aria-label={`${editingCurrency ? currencyDraft : selectedCurrency} 환율`}>
+          <p className="min-w-0 flex-1 text-right font-semibold tabular-nums text-[var(--text-secondary)]" aria-label={`${editingCurrency ? currencyDraft : selectedCurrency} 환율`}>
             {formatCurrencyToKrwRate(ratesToKrw[editingCurrency ? currencyDraft : selectedCurrency]) || "—"}
           </p>
         </div>
@@ -107,7 +107,7 @@ export function CurrencySelectionSection() {
             type="button"
             onClick={toggleCurrencyEditing}
             disabled={loadingSettings || currencySaving}
-            className="h-10 rounded-md bg-slate-100 px-3 text-sm font-semibold text-slate-700 disabled:opacity-50"
+            className="h-11 rounded-md bg-[var(--surface-subtle)] px-3 text-sm font-semibold text-[var(--foreground)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50"
           >
             {editingCurrency ? "취소" : "수정"}
           </button>
@@ -115,7 +115,7 @@ export function CurrencySelectionSection() {
             type="button"
             onClick={() => void saveCurrency()}
             disabled={!editingCurrency || loadingSettings || currencySaving}
-            className="h-10 rounded-md bg-[var(--accent)] px-3 text-sm font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400"
+            className="h-11 rounded-md bg-[var(--accent)] px-3 text-sm font-semibold text-[var(--accent-fg)] transition hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)]"
           >
             {currencySaving ? "저장 중" : "저장"}
           </button>
@@ -143,14 +143,14 @@ export function CurrencySelectionSection() {
             }}
             placeholder="통화 검색"
             disabled={!editingCurrency || loadingSettings || currencySaving}
-            className={`h-11 w-full rounded-md border px-3 text-sm outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] ${editingCurrency ? "border-slate-300 bg-white text-slate-950" : "border-slate-200 bg-slate-100 text-slate-500"}`}
+            className={`h-11 w-full rounded-md border px-3 text-sm placeholder:text-[var(--text-muted)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${editingCurrency ? "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--foreground)]" : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-muted)]"}`}
           />
         </label>
         {editingCurrency && currencySearchOpen && (
           <div
             role="listbox"
             aria-label="통화 검색 결과"
-            className="max-h-52 space-y-1 overflow-y-auto rounded-md border border-slate-200 bg-white p-1"
+            className="max-h-52 space-y-1 overflow-y-auto rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] p-1 shadow-sm"
             onPointerDownCapture={beginCurrencyOptionPointer}
             onPointerUpCapture={releaseCurrencyOptionPointerSoon}
             onPointerCancelCapture={() => { currencyOptionPointerDownRef.current = false; }}
@@ -159,7 +159,7 @@ export function CurrencySelectionSection() {
             onTouchCancelCapture={() => { currencyOptionPointerDownRef.current = false; }}
           >
             {filteredCurrencyOptions.length === 0 ? (
-              <p className="px-3 py-2 text-xs text-slate-500">지원 통화를 찾을 수 없습니다.</p>
+              <p className="px-3 py-2 text-xs text-[var(--text-muted)]">지원 통화를 찾을 수 없습니다.</p>
             ) : filteredCurrencyOptions.map((option) => (
               <button
                 key={option.code}
@@ -168,10 +168,13 @@ export function CurrencySelectionSection() {
                 aria-selected={currencyDraft === option.code}
                 disabled={currencySaving}
                 onClick={() => selectCurrencyOption(option)}
-                className="flex min-h-10 w-full items-center justify-between rounded px-3 text-left text-sm hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                className={[
+                  "flex min-h-11 w-full items-center justify-between rounded px-3 text-left text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]",
+                  currencyDraft === option.code ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "hover:bg-[var(--surface-subtle)]",
+                ].join(" ")}
               >
-                <span className="font-medium text-slate-700">{option.nameKo} <span className="text-xs text-slate-400">{option.nameEn}</span></span>
-                <span className="font-semibold text-slate-950">{option.code}</span>
+                <span className="font-medium text-[var(--text-secondary)]">{option.nameKo} <span className="text-xs text-[var(--text-muted)]">{option.nameEn}</span></span>
+                <span className="font-semibold text-[var(--foreground)]">{option.code}</span>
               </button>
             ))}
           </div>
@@ -183,11 +186,11 @@ export function CurrencySelectionSection() {
       {localQaMode && (
         <StatusMessage tone="info" size="xs">
           {qaRatesSnapshot
-            ? "로컬 QA 모드입니다. 통화 선택은 이 브라우저에만 저장되며, 환율은 2026-10-14 기준 테스트용 스냅샷입니다."
-            : "로컬 QA 모드입니다. 통화 선택은 이 브라우저에만 저장되며, 앱 DB에는 반영되지 않습니다."}
+            ? "로컬 테스트 모드입니다. 통화 선택은 이 브라우저에만 저장되며, 환율은 2026-10-14 기준 테스트용 스냅샷입니다."
+            : "로컬 테스트 모드입니다. 통화 선택은 이 브라우저에만 저장되며, 서버 기록에는 반영되지 않습니다."}
         </StatusMessage>
       )}
-      {currencySaving && <p role="status" className="text-xs text-slate-500">통화 설정을 저장하고 있습니다.</p>}
+      {currencySaving && <p role="status" className="text-xs text-[var(--text-muted)]">통화 설정을 저장하고 있습니다.</p>}
       {status.message && (
         <StatusMessage role="status" tone={status.type} size="xs" showIcon>
           {status.message}

@@ -14,6 +14,12 @@ require("./domain-tests/08-lookup-hooks-memo.cjs");
 require("./domain-tests/09-design-tokens-shared-controls.cjs");
 require("./domain-tests/10-bottom-sheet-form-consistency.cjs");
 require("./domain-tests/11-nonblocking-feedback-confirm-dialogs.cjs");
+require("./domain-tests/12-calendar-tab-a11y-dark-mode.cjs");
+require("./domain-tests/13-analytics-chart-contrast-a11y.cjs");
+require("./domain-tests/14-calculator-copy-dark-mode.cjs");
+require("./domain-tests/15-electric-tab-copy-sizing-dark-mode.cjs");
+require("./domain-tests/16-settings-tab-copy-targets-dark-mode.cjs");
+require("./domain-tests/17-pwa-icon-and-global-hig-contract.cjs");
 
 
 (async () => {

@@ -31,15 +31,15 @@ export function CalendarBankNotificationList({
   openBankNotification,
 }: CalendarBankNotificationListProps) {
   return (
-    <section data-bank-notifications className="rounded-md border border-[var(--border)] bg-white p-3">
+    <section data-bank-notifications className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 text-[var(--foreground)]">
       <div className="mb-3 flex items-center justify-between">
-        <p className="text-sm font-semibold text-slate-900">분류 대기</p>
-        <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--accent-strong)]">
+        <p className="text-sm font-semibold text-[var(--foreground)]">분류 대기</p>
+        <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--accent-strong)]">
           {bankNotifications.notifications.length}건
         </span>
       </div>
       {bankNotifications.error && (
-        <p className="mb-2 text-xs font-medium text-slate-500">{bankNotifications.error}</p>
+        <p role="alert" className="mb-2 text-xs font-medium text-[var(--danger-fg)]">{bankNotifications.error}</p>
       )}
       <div className="space-y-2">
         {(showAllBankNotifications
@@ -56,21 +56,21 @@ export function CalendarBankNotificationList({
           const registering = quickRegister.registeringId === notification.id;
 
           return (
-            <div key={notification.id} data-bank-notification-row className="flex items-center rounded-md bg-slate-50">
+            <div key={notification.id} data-bank-notification-row className="flex items-center rounded-md bg-[var(--surface-subtle)]">
               <button
                 type="button"
                 disabled={registering}
                 onClick={() => openBankNotification(notification)}
                 aria-label={`${formatDateLabel(notification.spentDate)} ${memoLabel} ${amountLabel}. 분류해서 등록하기`}
-                className="flex min-w-0 flex-1 items-center justify-between px-3 py-3 text-left"
+                className="flex min-h-11 min-w-0 flex-1 items-center justify-between rounded-md px-3 py-3 text-left transition hover:bg-[var(--accent-soft)]/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)]"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900">{memoLabel}</p>
-                  <p className="truncate text-xs text-slate-500">
+                  <p className="truncate text-sm font-semibold text-[var(--foreground)]">{memoLabel}</p>
+                  <p className="truncate text-xs text-[var(--text-muted)]">
                     {formatDateLabel(notification.spentDate)} · {kindLabel}{registrable ? ` · ${registrable.category}` : ""}
                   </p>
                 </div>
-                <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">{amountLabel}</p>
+                <p className="ml-3 shrink-0 text-sm font-semibold tabular-nums text-[var(--foreground)]">{amountLabel}</p>
               </button>
               {registrable && (
                 <button
@@ -79,7 +79,7 @@ export function CalendarBankNotificationList({
                   disabled={quickRegister.registeringId !== null}
                   onClick={() => quickRegister.register(registrable)}
                   aria-label={`${formatDateLabel(registrable.spentDate)} ${memoLabel} ${amountLabel} ${registrable.category}. 바로 등록하기`}
-                  className="mr-2 h-11 shrink-0 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-white disabled:bg-slate-300 disabled:text-slate-500"
+                  className="mr-2 h-11 shrink-0 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:bg-[var(--neutral-bg)] disabled:text-[var(--text-muted)]"
                 >
                   {registering ? "등록 중" : "등록"}
                 </button>
@@ -93,7 +93,7 @@ export function CalendarBankNotificationList({
           type="button"
           aria-expanded={showAllBankNotifications}
           onClick={() => setShowAllBankNotifications((current) => !current)}
-          className="mt-2 h-11 w-full rounded-md text-xs font-semibold text-[var(--accent-strong)]"
+          className="mt-2 h-11 w-full rounded-md text-xs font-semibold text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
         >
           {showAllBankNotifications ? "접기" : `${bankNotifications.notifications.length}건 모두 보기`}
         </button>

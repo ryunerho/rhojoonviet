@@ -75,15 +75,15 @@ export function DatabaseView() {
   });
 
   return (
-    <div className="space-y-5 text-sm text-slate-700"
+    <div className="space-y-5 text-sm text-[var(--text-secondary)]"
       data-pull-refresh-draft={Boolean(file || preview || searchQuery || transactionEdit.editingTransaction || scope !== "all" || rangeChanged)}
       data-pull-refresh-busy={downloading || previewing || committing || searching || transactionEdit.saving || transactionEdit.deleting}>
       <BankMemoRulesSection />
 
-      <section className="space-y-3 border-t border-slate-100 pt-4">
+      <section className="space-y-3 border-t border-[var(--border)] pt-4">
         <div>
-          <label htmlFor={`${fieldId}-search`} className="block font-semibold text-slate-950">메모 검색</label>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
+          <label htmlFor={`${fieldId}-search`} className="block font-semibold text-[var(--foreground)]">메모 검색</label>
+          <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
             소비 내역의 메모에 포함된 단어를 기준으로 최대 50건까지 검색합니다.
           </p>
         </div>
@@ -106,7 +106,7 @@ export function DatabaseView() {
               setSearchInputError(false);
               setSearchStatus({ type: "idle", message: "" });
             }}
-            className="h-11 min-w-0 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+            className="h-11 min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)] placeholder:text-[var(--text-muted)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             placeholder="메모 검색"
           />
           <ActionButton
@@ -128,13 +128,13 @@ export function DatabaseView() {
         )}
 
         {searching && (
-          <p role="status" aria-atomic="true" className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
+          <p role="status" aria-atomic="true" className="rounded-md bg-[var(--surface-subtle)] px-3 py-2 text-xs font-semibold text-[var(--text-muted)]">
             검색 중입니다.
           </p>
         )}
 
         {searchSubmitted && !searching && searchResults.length === 0 && !searchStatus.message && (
-          <p role="status" aria-atomic="true" className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">
+          <p role="status" aria-atomic="true" className="rounded-md bg-[var(--surface-subtle)] px-3 py-2 text-xs font-semibold text-[var(--text-muted)]">
             검색 결과가 없습니다.
           </p>
         )}
@@ -149,19 +149,19 @@ export function DatabaseView() {
                   transactionEdit.openEdit(transaction);
                   setSearchStatus({ type: "idle", message: "" });
                 }}
-                className="block w-full rounded-md border border-slate-200 bg-white p-3 text-left transition hover:border-[var(--accent)] hover:bg-slate-50 focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-soft)]"
+                className="block w-full rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--accent)] hover:bg-[var(--surface-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
                 <div className="mb-2 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-slate-950">{formatDateLabel(transaction.spentDate)}</p>
-                    <p className="mt-0.5 text-xs font-medium text-slate-500">{transaction.category}</p>
+                    <p className="text-sm font-semibold text-[var(--foreground)]">{formatDateLabel(transaction.spentDate)}</p>
+                    <p className="mt-0.5 text-xs font-medium text-[var(--text-muted)]">{transaction.category}</p>
                   </div>
-                  <div className="shrink-0 text-right text-xs font-semibold text-slate-700">
+                  <div className="shrink-0 text-right text-xs font-semibold tabular-nums text-[var(--text-secondary)]">
                     <p>{formatCurrencyAmount(transaction.inputAmount ?? transaction.amountVnd, transaction.inputCurrency)}</p>
                     <p className="mt-0.5">{formatIntegerString(transaction.amountKrw)} KRW</p>
                   </div>
                 </div>
-                <p className="break-words rounded-md bg-slate-50 px-2 py-2 text-xs leading-5 text-slate-600">
+                <p className="break-words rounded-md bg-[var(--surface-subtle)] px-2 py-2 text-xs leading-5 text-[var(--text-secondary)]">
                   {transaction.memo}
                 </p>
               </button>
@@ -170,29 +170,31 @@ export function DatabaseView() {
         )}
       </section>
 
-      <section className="space-y-3 border-t border-slate-100 pt-4">
-        <div className="flex items-center gap-2 text-slate-950">
+      <section className="space-y-3 border-t border-[var(--border)] pt-4">
+        <div className="flex items-center gap-2 text-[var(--foreground)]">
           <FileSpreadsheet className="h-4 w-4 text-[var(--accent-strong)]" />
-          <h2 className="text-base font-semibold">거래 데이터 관리</h2>
+          <h2 className="text-base font-semibold">거래 기록 관리</h2>
         </div>
 
-        <div className="grid grid-cols-2 rounded-md bg-slate-100 p-1">
+        <div className="grid grid-cols-2 rounded-md bg-[var(--surface-subtle)] p-1">
           <button
             type="button"
+            aria-pressed={scope === "all"}
             onClick={() => handleScopeChange("all")}
             className={[
-              "h-10 rounded-md text-sm font-semibold transition",
-              scope === "all" ? "bg-white text-slate-950 shadow-sm" : "text-slate-500",
+              "h-11 rounded-md text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]",
+              scope === "all" ? "bg-[var(--surface)] text-[var(--foreground)] shadow-sm" : "text-[var(--text-muted)] hover:text-[var(--foreground)]",
             ].join(" ")}
           >
             전체 기간
           </button>
           <button
             type="button"
+            aria-pressed={scope === "range"}
             onClick={() => handleScopeChange("range")}
             className={[
-              "h-10 rounded-md text-sm font-semibold transition",
-              scope === "range" ? "bg-white text-slate-950 shadow-sm" : "text-slate-500",
+              "h-11 rounded-md text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]",
+              scope === "range" ? "bg-[var(--surface)] text-[var(--foreground)] shadow-sm" : "text-[var(--text-muted)] hover:text-[var(--foreground)]",
             ].join(" ")}
           >
             특정 기간
@@ -202,7 +204,7 @@ export function DatabaseView() {
         {scope === "range" && (
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
             <label className="block min-w-0">
-              <span className="mb-1 block text-xs font-semibold text-slate-500">시작일</span>
+              <span className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">시작일</span>
               <input
                 type="date"
                 value={from}
@@ -212,11 +214,11 @@ export function DatabaseView() {
                   setFrom(event.target.value);
                   resetPreview();
                 }}
-                className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+                className="h-11 w-full min-w-0 appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-sm text-[var(--foreground)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               />
             </label>
             <label className="block min-w-0">
-              <span className="mb-1 block text-xs font-semibold text-slate-500">종료일</span>
+              <span className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">종료일</span>
               <input
                 type="date"
                 value={to}
@@ -226,19 +228,19 @@ export function DatabaseView() {
                   setTo(event.target.value);
                   resetPreview();
                 }}
-                className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+                className="h-11 w-full min-w-0 appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-sm text-[var(--foreground)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               />
             </label>
           </div>
         )}
 
-        {rangeError && <p id={`${fieldId}-range-error`} className="text-xs font-semibold text-red-600">{rangeError}</p>}
+        {rangeError && <p id={`${fieldId}-range-error`} className="text-xs font-semibold text-[var(--danger-fg)]">{rangeError}</p>}
       </section>
 
-      <section className="space-y-3 border-t border-slate-100 pt-4">
+      <section className="space-y-3 border-t border-[var(--border)] pt-4">
         <div>
-          <p className="font-semibold text-slate-950">Excel 다운로드</p>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
+          <p className="font-semibold text-[var(--foreground)]">Excel 다운로드</p>
+          <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
             {selectedCurrency}로 입력한 내역을 선택한 기간에서 Excel(.xlsx) 파일로 내려받습니다.
           </p>
         </div>
@@ -252,16 +254,16 @@ export function DatabaseView() {
         </ActionButton>
       </section>
 
-      <section className="space-y-3 border-t border-slate-100 pt-4">
+      <section className="space-y-3 border-t border-[var(--border)] pt-4">
         <div>
-          <p className="font-semibold text-slate-950">Excel 업로드</p>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            업로드 직후에는 DB를 변경하지 않습니다. 미리보기 후 선택 기간의 {selectedCurrency} 내역만 교체합니다.
+          <p className="font-semibold text-[var(--foreground)]">Excel 업로드</p>
+          <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
+            업로드 직후에는 기존 거래 기록을 변경하지 않습니다. 미리보기 후 선택 기간의 {selectedCurrency} 내역만 교체합니다.
           </p>
         </div>
 
         <label className="block">
-          <span id={`${fieldId}-file-label`} className="mb-1 block text-xs font-semibold text-slate-500">Excel 파일</span>
+          <span id={`${fieldId}-file-label`} className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">Excel 파일</span>
           <input
             type="file"
             aria-labelledby={`${fieldId}-file-label`}
@@ -269,9 +271,9 @@ export function DatabaseView() {
             aria-describedby={`${fieldId}-file-hint${visibleFileInputError ? ` ${fieldId}-file-error` : ""}`}
             accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={(event) => handleFileChange(event.target.files?.[0] ?? null)}
-            className="block w-full text-sm text-slate-600 file:mr-3 file:h-10 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:text-sm file:font-semibold file:text-slate-700"
+            className="block w-full rounded-md text-sm text-[var(--text-secondary)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] file:mr-3 file:h-11 file:rounded-md file:border-0 file:bg-[var(--surface-subtle)] file:px-3 file:text-sm file:font-semibold file:text-[var(--foreground)]"
           />
-          <span id={`${fieldId}-file-hint`} className="mt-1 block text-xs text-slate-500">최대 2MB, 5,000행까지 업로드할 수 있습니다.</span>
+          <span id={`${fieldId}-file-hint`} className="mt-1 block text-xs text-[var(--text-muted)]">최대 2MB, 5,000행까지 업로드할 수 있습니다.</span>
         </label>
 
         <ActionButton
@@ -292,18 +294,18 @@ export function DatabaseView() {
       )}
 
       {preview && (
-        <section className="space-y-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+        <section className="space-y-3 rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] p-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="font-semibold text-slate-950">업로드 미리보기</p>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="font-semibold text-[var(--foreground)]">업로드 미리보기</p>
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
                 {preview.scope === "all" ? `${preview.currency} 전체 기간 교체` : `${preview.from} ~ ${preview.to} · ${preview.currency} 교체`}
               </p>
             </div>
             <span
               className={[
                 "rounded-md px-2 py-1 text-xs font-semibold",
-                preview.canCommit ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700",
+                preview.canCommit ? "bg-[var(--success-bg)] text-[var(--success-fg)]" : "bg-[var(--warning-bg)] text-[var(--warning-fg)]",
               ].join(" ")}
             >
               {preview.canCommit ? "반영 가능" : "확인 필요"}
@@ -319,36 +321,36 @@ export function DatabaseView() {
 
           {!preview.supabaseConfigured && (
             <StatusMessage tone="error" size="xs">
-              Supabase 환경변수가 없어 DB 반영을 할 수 없습니다.
+              저장소 연결이 설정되지 않아 내역을 교체할 수 없습니다.
             </StatusMessage>
           )}
 
           {preview.supabaseConfigured && !preview.commitAuthorizationConfigured && (
             <StatusMessage tone="error" size="xs">
-              APP_SESSION_SECRET가 없어 미리보기를 DB에 반영할 수 없습니다.
+              보안 설정이 완료되지 않아 미리보기 내역을 교체할 수 없습니다.
             </StatusMessage>
           )}
 
           {preview.errors.length > 0 && (
-            <div className="max-h-44 space-y-2 overflow-y-auto rounded-md bg-white p-2">
+            <div className="max-h-44 space-y-2 overflow-y-auto rounded-md border border-[var(--border)] bg-[var(--surface)] p-2">
               {preview.errors.map((error, index) => (
-                <p key={`${error.row ?? "global"}-${error.column ?? "file"}-${index}`} className="text-xs leading-5 text-red-700">
+                <p key={`${error.row ?? "global"}-${error.column ?? "file"}-${index}`} className="text-xs leading-5 text-[var(--danger-fg)]">
                   {error.row ? `${error.row}행` : "파일"} {error.column ? `(${error.column})` : ""}: {error.message}
                 </p>
               ))}
             </div>
           )}
 
-          <label className="flex gap-2 rounded-md bg-white p-3 text-xs font-semibold leading-5 text-slate-700">
+          <label className="flex min-h-11 items-start gap-2 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 text-xs font-semibold leading-5 text-[var(--text-secondary)]">
             <input
               type="checkbox"
               checked={confirmed}
               disabled={!preview.canCommit}
               onChange={(event) => setConfirmed(event.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded accent-[var(--accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
             />
             <span>
-              미리보기 내용을 확인했으며, 선택한 통화 {selectedCurrency}의 범위 내 기존 데이터만 Excel 데이터로 교체합니다.
+              미리보기 내용을 확인했으며, 선택한 통화 {selectedCurrency}의 범위 내 기존 거래 기록만 Excel 내역으로 교체합니다.
             </span>
           </label>
 
@@ -358,7 +360,7 @@ export function DatabaseView() {
             disabled={!canCommit}
             variant="dark"
           >
-            {committing ? "반영 중" : "미리보기 내용으로 DB 반영"}
+            {committing ? "교체 중" : "선택 기간 내역 교체"}
           </ActionButton>
         </section>
       )}
@@ -374,10 +376,10 @@ export function DatabaseView() {
         />
       )}
 
-      <section className="space-y-3 border-t border-slate-100 pt-4">
+      <section className="space-y-3 border-t border-[var(--border)] pt-4">
         <div>
-          <p className="font-semibold text-slate-950">접근 제어</p>
-          <p className="mt-1 text-xs leading-5 text-slate-500">
+          <p className="font-semibold text-[var(--foreground)]">접근 제어</p>
+          <p className="mt-1 text-xs leading-5 text-[var(--text-muted)]">
             이 기기의 앱 세션과 저장된 앱 화면 캐시를 정리합니다. 오프라인 입력 대기열은 삭제하지 않습니다.
           </p>
         </div>
@@ -389,9 +391,9 @@ export function DatabaseView() {
 
 function Metric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-md bg-white px-3 py-2">
-      <p className="text-slate-500">{label}</p>
-      <p className="mt-1 text-lg font-semibold text-slate-950">{value.toLocaleString("en-US")}</p>
+    <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+      <p className="text-[var(--text-muted)]">{label}</p>
+      <p className="mt-1 text-lg font-semibold tabular-nums text-[var(--foreground)]">{value.toLocaleString("en-US")}</p>
     </div>
   );
 }

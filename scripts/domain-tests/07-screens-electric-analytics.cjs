@@ -191,11 +191,11 @@ test("Task 73: red delete icon, no delete warning copy, month and category total
 
   const calendar = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-view.tsx"), "utf8");
   assert.match(calendar, /const monthSecondaryTotal = secondaryCurrency\s*\? sumTransactions\(transactions, secondaryCurrency, ratesToKrw\)\s*: null;/);
-  assert.match(calendar, /\{formatFullAmount\(monthTotal, currency\)\}\s*<\/p>\s*\{secondaryCurrency && monthSecondaryTotal !== null && \(\s*<p data-month-secondary-total className="mt-1 text-xs text-\[var\(--header-secondary\)\]">\s*\{formatFullAmount\(monthSecondaryTotal, secondaryCurrency\)\}/, "same style as the analytics average line, right under the month total");
+  assert.match(calendar, /\{formatFullAmount\(monthTotal, currency\)\}\s*<\/p>\s*\{secondaryCurrency && monthSecondaryTotal !== null && \(\s*<p data-month-secondary-total className="mt-1 text-xs tabular-nums text-\[var\(--header-secondary\)\]">\s*\{formatFullAmount\(monthSecondaryTotal, secondaryCurrency\)\}/, "same style as the analytics average line, right under the month total");
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
-  assert.match(analytics, /<p data-analytics-comparison className="mt-1 text-xs text-\[var\(--header-secondary\)\]">/, "month total second line copies this style");
+  assert.match(analytics, /<p data-analytics-comparison className="mt-1 text-xs tabular-nums text-\[var\(--header-secondary\)\]">/, "month total second line copies this style");
   assert.match(analytics, /const selectedCategoryTotal = sumTransactions\(selectedTransactions, currency, ratesToKrw\);/);
-  assert.match(analytics, /<span data-category-detail-total className="ml-3 shrink-0 text-xs font-semibold text-slate-600">\s*\{selectedTransactions\.length\}건 · \{formatFullAmount\(selectedCategoryTotal, currency\)\}\s*\{secondaryCurrency && selectedCategorySecondaryTotal !== null && ` \/ \$\{formatFullAmount\(selectedCategorySecondaryTotal, secondaryCurrency\)\}`\}/);
+  assert.match(analytics, /<span data-category-detail-total className="ml-3 shrink-0 text-xs font-semibold tabular-nums text-\[var\(--text-secondary\)\]">\s*\{selectedTransactions\.length\}건 · \{formatFullAmount\(selectedCategoryTotal, currency\)\}\s*\{secondaryCurrency && selectedCategorySecondaryTotal !== null && ` \/ \$\{formatFullAmount\(selectedCategorySecondaryTotal, secondaryCurrency\)\}`\}/);
 
   const base = { loading: false, refreshing: false, hasData: true, supabaseConfigured: true, error: "", errorKind: null, retry: () => {} };
   const tx = (id, amountVnd, amountKrw) => ({ ...monthlyTransaction, id, category: "식비", amountVnd, amountKrw, inputCurrency: "VND", inputAmount: amountVnd });
@@ -224,10 +224,10 @@ test("Task 74: daily average leaves out housing, and the rate status label sits 
   assert.match(analytics, /getDailyAverage\(sumTransactions\(averageTransactions, currency, ratesToKrw\), elapsedDays, currency\)/);
 
   const calculator = fs.readFileSync(path.join(rootDir, "components/forms/exchange-calculator.tsx"), "utf8");
-  assert.match(calculator, /<div className="flex items-center justify-between gap-3 rounded-md bg-\[var\(--accent-soft\)\] px-3 py-3">/, "label block is vertically centered in the card");
+  assert.match(calculator, /<div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-\[var\(--border\)\] bg-\[var\(--accent-soft\)\] px-3 py-3">/, "label block is vertically centered and wraps cleanly at 200% text scale");
   assert.match(calculator, /<span className="whitespace-nowrap text-lg font-semibold text-\[var\(--accent-strong\)\]">환율 상태<\/span>\s*<button/, "label and button on one row; text-lg line height 28px");
   assert.match(calculator, /<RefreshCw\s*aria-hidden="true"\s*className=\{refreshingRates \? "h-4 w-4 animate-spin/);
-  assert.match(calculator, /<span className="w-full rounded-md bg-white px-2 py-1 text-center">/, "status badge is text-sm + py-1 = 28px");
+  assert.match(calculator, /shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-center/, "status badge uses semantic tokens without fixed width clipping");
 });
 
 test("Task 75: analytics edits confirm with the update popup, daily average keeps 기타, comparison leftovers are gone", () => {
@@ -516,7 +516,7 @@ test("Task 80: the electric tab browses other months and hints the latest meter 
   assert.match(view, /disabled=\{monthNavDisabled \|\| \(viewedMonth \?\? ""\) >= lastMonth\}/);
   assert.match(view, /const lastMonth = \[todayValue\.slice\(0, 7\), electricQuery\.latestMonth \?\? ""\]\.sort\(\)\.at\(-1\)/);
   assert.match(view, /placeholder=\{latestMeterHint \|\| "0"\}/);
-  assert.match(view, /placeholder:text-slate-400/);
+  assert.match(view, /placeholder:text-\[var\(--text-muted\)\]/);
   assert.doesNotMatch(view, /setMeterValue\(electricQuery\.latestReading/, "the hint never becomes the value");
-  assert.equal((view.match(/className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-slate-600/g) ?? []).length, 2, "44px targets");
+  assert.equal((view.match(/className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-\[var\(--text-secondary\)\]/g) ?? []).length, 2, "44px targets");
 });

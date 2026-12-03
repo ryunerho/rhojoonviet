@@ -9,10 +9,22 @@ import type { CurrencyCode } from "@/lib/fx/currency";
 
 const weekdays = ["일", "월", "화", "수", "목", "금", "토"];
 const DAILY_AMOUNT_TONE_CLASSES: Record<DailyAmountTone, string> = {
-  neutral: "text-slate-400",
-  low: "bg-emerald-50 text-emerald-600",
-  normal: "bg-amber-50 text-amber-600",
-  high: "bg-red-50 text-red-600",
+  neutral: "bg-[var(--neutral-bg)] text-[var(--neutral-fg)]",
+  low: "border border-dashed border-[var(--success-fg)]/60 bg-[var(--success-bg)] text-[var(--success-fg)]",
+  normal: "border border-[var(--warning-fg)]/60 bg-[var(--warning-bg)] text-[var(--warning-fg)]",
+  high: "border border-[var(--danger-fg)] bg-[var(--danger-bg)] text-[var(--danger-fg)]",
+};
+const DAILY_AMOUNT_TONE_LABELS: Record<DailyAmountTone, string> = {
+  neutral: "",
+  low: "평균 대비 낮음",
+  normal: "평균 대비 보통",
+  high: "평균 대비 높음",
+};
+const DAILY_AMOUNT_TONE_INDICATORS: Record<DailyAmountTone, string> = {
+  neutral: "",
+  low: "↓",
+  normal: "•",
+  high: "↑",
 };
 
 type CalendarMonthGridProps = {
@@ -37,7 +49,6 @@ export function CalendarMonthGrid({
     lastTouchPointerUpAtRef,
     clearLongPressTimer,
     clearTextSelection,
-    openQuickAdd,
     openQuickAddWithFocus,
     handleSelectDate,
     handleTouchDateRelease,
@@ -49,7 +60,7 @@ export function CalendarMonthGrid({
 
   return (
     <section
-      className="select-none overflow-hidden rounded-md border border-[var(--border)] bg-white"
+      className="select-none overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)]"
       style={{
         userSelect: "none",
         WebkitUserSelect: "none",
@@ -57,13 +68,13 @@ export function CalendarMonthGrid({
         touchAction: "manipulation",
       }}
     >
-      <div className="grid grid-cols-7 border-b border-slate-100 bg-slate-50 text-center text-[11px] font-semibold text-slate-500">
+      <div className="grid grid-cols-7 border-b border-[var(--border)] bg-[var(--surface-subtle)] text-center text-[11px] font-semibold text-[var(--text-muted)]">
         {weekdays.map((day) => (
           <div
             key={day}
             className={[
               "py-2",
-              day === "일" || day === "토" ? "bg-red-50 text-red-600" : "",
+              day === "일" || day === "토" ? "bg-[var(--danger-bg)] text-[var(--danger-fg)]" : "",
             ].join(" ")}
           >
             {day}
@@ -78,19 +89,22 @@ export function CalendarMonthGrid({
           const colorBasisTotal = totals?.colorBasisTotal ?? "0";
           const isSelected = day.date === selectedDate;
           const isWeekendColumn = index % 7 === 0 || index % 7 === 6;
-          const amountToneClass = DAILY_AMOUNT_TONE_CLASSES[getDailyAmountTone(
+          const amountTone = getDailyAmountTone(
             colorBasisTotal,
             dailyAverageBasis.total,
             dailyAverageBasis.dateCount,
-          )];
+          );
+          const toneLabel = day.isCurrentMonth ? DAILY_AMOUNT_TONE_LABELS[amountTone] : "";
+          const toneIndicator = day.isCurrentMonth ? DAILY_AMOUNT_TONE_INDICATORS[amountTone] : "";
           const displayAmountToneClass = day.isCurrentMonth
-            ? amountToneClass
-            : "bg-slate-300/70 text-slate-600 opacity-70";
+            ? DAILY_AMOUNT_TONE_CLASSES[amountTone]
+            : "bg-[var(--neutral-bg)] text-[var(--neutral-fg)] opacity-75";
 
           return (
             <button
               key={day.date}
               type="button"
+              aria-pressed={isSelected}
               onPointerDown={(event) => {
                 if (event.pointerType !== "mouse") {
                   clearTextSelection();
@@ -142,23 +156,17 @@ export function CalendarMonthGrid({
                 clearLongPressTimer();
                 openQuickAddWithFocus(day.date);
               }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  openQuickAdd(day.date);
-                }
-              }}
               onContextMenu={(event) => {
                 event.preventDefault();
                 clearTextSelection();
               }}
               onDragStart={(event) => event.preventDefault()}
               className={[
-                "flex min-h-16 select-none flex-col items-start border-b border-r border-slate-100 p-1 text-left transition",
+                "flex min-h-16 select-none flex-col items-start border-b border-r border-[var(--border)] p-1 text-left transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)]",
                 getDayCellBackgroundClass(day.isCurrentMonth, isWeekendColumn, day.isToday),
-                isSelected ? "ring-2 ring-inset ring-[var(--accent)]" : "",
+                isSelected ? "ring-2 ring-inset ring-[var(--accent-strong)]" : "",
               ].join(" ")}
-              aria-label={`${day.date}${hasTransactions ? `, ${formatFullAmount(dailyTotal, currency)}` : ", 소비 내역 없음"}. 소비 입력 열기`}
+              aria-label={`${day.date}${day.isToday ? ", 오늘" : ""}${hasTransactions ? `, ${formatFullAmount(dailyTotal, currency)}${toneLabel ? `, ${toneLabel}` : ""}` : ", 거래 기록 없음"}. 날짜 선택`}
               style={{
                 userSelect: "none",
                 WebkitUserSelect: "none",
@@ -168,17 +176,17 @@ export function CalendarMonthGrid({
             >
               <span
                 className={[
-                  "inline-flex h-6 max-w-full items-center gap-0.5 whitespace-nowrap rounded-md px-0.5 text-xs font-semibold leading-none",
+                  "inline-flex h-6 max-w-full items-center gap-0.5 whitespace-nowrap rounded-md px-0.5 text-xs font-semibold leading-none tabular-nums",
                   day.isToday
-                    ? "text-yellow-950"
+                    ? "text-[var(--warning-fg)]"
                     : day.isCurrentMonth
-                      ? "text-slate-600"
-                      : "text-slate-500 opacity-70",
+                      ? "text-[var(--foreground)]"
+                      : "text-[var(--text-muted)] opacity-75",
                 ].join(" ")}
               >
                 <span>{day.dayNumber}</span>
                 {day.isToday && (
-                  <span className="inline-flex shrink-0 rounded bg-yellow-200 px-0.5 text-[10px] font-semibold leading-3 text-yellow-900">
+                  <span className="inline-flex shrink-0 rounded bg-[var(--warning-fg)] px-1 py-0.5 text-[11px] font-semibold leading-none text-[var(--warning-bg)]">
                     오늘
                   </span>
                 )}
@@ -186,12 +194,19 @@ export function CalendarMonthGrid({
               {hasTransactions && (
                 <div className="mt-1 w-full min-w-0">
                   <p
+                    data-amount-tone={day.isCurrentMonth ? amountTone : "outside"}
                     className={[
-                      "block w-full max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-px text-center text-[10px] font-semibold leading-4 tracking-[-0.02em]",
+                      "block w-full max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded px-px text-center text-[11px] font-semibold leading-4 tabular-nums tracking-[-0.02em]",
                       displayAmountToneClass,
                     ].join(" ")}
                     title={formatFullAmount(dailyTotal, currency)}
                   >
+                    {toneLabel && <span className="sr-only">{toneLabel} </span>}
+                    {toneIndicator && (
+                      <span aria-hidden="true" className="mr-0.5">
+                        {toneIndicator}
+                      </span>
+                    )}
                     {formatCalendarAmount(dailyTotal, currency)}
                   </p>
                 </div>
@@ -206,16 +221,16 @@ export function CalendarMonthGrid({
 
 function getDayCellBackgroundClass(isCurrentMonth: boolean, isWeekendColumn: boolean, isToday: boolean) {
   if (isToday) {
-    return "border-yellow-300 bg-yellow-100 text-yellow-950";
+    return "bg-[var(--warning-bg)] text-[var(--warning-fg)]";
   }
 
   if (!isCurrentMonth) {
-    return "bg-slate-200/80 text-slate-500 saturate-50";
+    return "bg-[var(--surface-subtle)] text-[var(--text-muted)]";
   }
 
   if (isWeekendColumn) {
-    return "bg-red-50/40";
+    return "bg-[var(--danger-bg)]/45 text-[var(--foreground)]";
   }
 
-  return "bg-white";
+  return "bg-[var(--surface)] text-[var(--foreground)]";
 }

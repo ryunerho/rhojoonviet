@@ -1,3 +1,4 @@
+import { CATEGORY_COLORS } from "@/lib/analytics/chart-colors";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import {
   compareDisplayAmounts,
@@ -8,16 +9,6 @@ import {
 import type { CalendarTransaction } from "@/types/calendar";
 import type { CategorySummary } from "@/types/analytics";
 import { SPENDING_CATEGORIES, type SpendingCategory } from "@/types/transactions";
-
-
-const CATEGORY_COLORS: Record<SpendingCategory, string> = {
-  식비: "#f85f5a",
-  생활: "#ff9f4a",
-  유흥: "#ffd34f",
-  깨비: "#62c96b",
-  주거: "#4fc9c1",
-  기타: "#5b8def",
-};
 
 export function getTransactionAmount(
   transaction: CalendarTransaction,

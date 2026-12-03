@@ -22,14 +22,14 @@ import { MEMO_MAX_LENGTH, type SpendingCategory } from "@/types/transactions";
 // 설정 탭 "알림 메모 바꾸기" (Task 54). 목록은 캐시하지 않고 화면을 열 때마다 읽는다.
 // 규칙마다 카테고리를 고른다(Task 56). 기본 선택은 입력 시트 기본값과 같은 식비.
 // 휴지통 옆 수정 버튼을 누르면 그 줄에서 바로 고친다(Task 57). 한 번에 한 규칙만 고친다.
-// 삭제는 확인 대화상자를 거치고, 추가·수정 저장이 끝나면 "저장 완료" 팝업을 띄운다(Task 58). 화면 제목은 "Customize"(Task 63).
-// 설정 탭에는 "Customize · [목록 아이콘 N개] ›" 한 줄만 두고, 누르면 아래에서 올라오는 시트에서 편집한다(Task 60, 63).
+// 삭제는 확인 대화상자를 거치고, 추가·수정 저장이 끝나면 "저장 완료" 배너를 띄운다(Task 58, 119). 화면 제목은 "알림 자동 분류 규칙".
+// 설정 탭에는 "알림 자동 분류 규칙 · [목록 아이콘 N개] ›" 한 줄만 두고, 누르면 아래에서 올라오는 시트에서 편집한다(Task 60, 63).
 // 저장하지 않은 입력이 있으면 닫기 전에 버릴지 확인한다.
 
 type Status = { tone: StatusMessageTone; message: string } | null;
 type RuleEdit = { id: string; keyword: string; memo: string; category: SpendingCategory };
 
-const TEXT_INPUT_CLASS = "h-11 w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]";
+const TEXT_INPUT_CLASS = "h-11 w-full min-w-0 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm text-[var(--foreground)] placeholder:text-[var(--text-muted)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]";
 
 const SAVED_BUT_LIST_STALE_MESSAGE = "저장했지만 목록을 새로 읽지 못했습니다. 화면을 닫았다가 다시 열어 주세요.";
 
@@ -109,28 +109,28 @@ export function BankMemoRulesSection() {
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-soft)]"
+        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
       >
-        <span className="font-semibold text-slate-950">Customize</span>
+        <span className="font-semibold text-[var(--foreground)]">알림 자동 분류 규칙</span>
         <span className="flex shrink-0 items-center gap-1.5">
           {loading ? (
-            <span className="flex items-center gap-1 text-xs font-semibold text-slate-500">
+            <span className="flex items-center gap-1 text-xs font-semibold text-[var(--text-muted)]">
               <LoaderCircle aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
               불러오는 중
             </span>
           ) : loadError ? (
-            <span className="flex items-center gap-1 text-xs font-semibold text-red-600">
+            <span className="flex items-center gap-1 text-xs font-semibold text-[var(--danger-fg)]">
               <AlertCircle aria-hidden="true" className="h-3.5 w-3.5" />
               불러오지 못함
             </span>
           ) : (
-            <span className="flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-sm font-semibold text-[var(--accent-strong)]">
+            <span className="flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-sm font-semibold tabular-nums text-[var(--accent-strong)]">
               <ListChecks aria-hidden="true" className="h-4 w-4" />
               <span className="sr-only">규칙 </span>
               {rules.length}개
             </span>
           )}
-          <ChevronRight aria-hidden="true" className="h-5 w-5 text-slate-400" />
+          <ChevronRight aria-hidden="true" className="h-5 w-5 text-[var(--text-muted)]" />
         </span>
       </button>
 
@@ -323,7 +323,7 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
       closeButtonRef={initialFocusRef}
       scrollBodyRef={scrollBodyRef}
       titleId={`${fieldId}-title`}
-      title="Customize"
+      title="알림 자동 분류 규칙"
       draft={Boolean(addDirty || editDirty || confirmingDelete || confirmingDiscard)}
       busy={busy}
       closeDisabled={busy}
@@ -333,7 +333,7 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
           {confirmingDelete && (
             <ConfirmDialog
               title="이 규칙을 삭제할까요?"
-              description="삭제해도 이미 들어온 알림과 저장된 거래는 바뀌지 않습니다."
+              description="삭제해도 이미 들어온 알림과 저장된 거래 기록은 바뀌지 않습니다."
               details={[
                 ["포함 문구", confirmingDelete.keyword],
                 ["바꿀 메모", confirmingDelete.memo],
@@ -379,12 +379,12 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
         <div
           ref={scrollBodyRef}
           onFocusCapture={(event) => keepFocusedFieldVisible(event.currentTarget, event.target)}
-          className="scrollbar-hidden min-h-0 space-y-3 overflow-y-auto overscroll-contain text-sm text-slate-700"
+          className="scrollbar-hidden min-h-0 space-y-3 overflow-y-auto overscroll-contain text-sm text-[var(--text-secondary)]"
         >
           <form className="space-y-2" onSubmit={handleAdd}>
             <div className="grid grid-cols-2 gap-2">
               <label className="block min-w-0">
-                <span className="mb-1 block text-xs font-semibold text-slate-500">포함 문구</span>
+                <span className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">포함 문구</span>
                 <input
                   id={`${fieldId}-keyword`}
                   value={keyword}
@@ -396,7 +396,7 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
                 />
               </label>
               <label className="block min-w-0">
-                <span className="mb-1 block text-xs font-semibold text-slate-500">바꿀 메모</span>
+                <span className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">바꿀 메모</span>
                 <input
                   id={`${fieldId}-memo`}
                   value={memo}
@@ -426,17 +426,17 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
           )}
 
           {loading ? (
-            <p role="status" className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">규칙을 불러오고 있습니다.</p>
+            <p role="status" className="rounded-md bg-[var(--surface-subtle)] px-3 py-2 text-xs font-semibold text-[var(--text-muted)]">규칙을 불러오고 있습니다.</p>
           ) : rules.length === 0 ? (
-            loadError ? null : <p className="rounded-md bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">등록된 규칙이 없습니다.</p>
+            loadError ? null : <p className="rounded-md bg-[var(--surface-subtle)] px-3 py-2 text-xs font-semibold text-[var(--text-muted)]">등록된 규칙이 없습니다.</p>
           ) : (
-            <ul className="space-y-2" aria-label="메모 바꾸기 규칙">
+            <ul className="space-y-2" aria-label="알림 자동 분류 규칙">
               {rules.map((rule) => (edit?.id === rule.id ? (
-                <li key={rule.id} className="rounded-md border border-[var(--accent)] bg-white px-3 py-3">
+                <li key={rule.id} className="rounded-md border border-[var(--accent)] bg-[var(--surface)] px-3 py-3">
                   <form className="space-y-2" onSubmit={handleEditSave} aria-label={`${rule.keyword} 규칙 수정`}>
                     <div className="grid grid-cols-2 gap-2">
                       <label className="block min-w-0">
-                        <span className="mb-1 block text-xs font-semibold text-slate-500">포함 문구</span>
+                        <span className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">포함 문구</span>
                         <input
                           value={edit.keyword}
                           maxLength={MEMO_RULE_KEYWORD_MAX_LENGTH}
@@ -448,7 +448,7 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
                         />
                       </label>
                       <label className="block min-w-0">
-                        <span className="mb-1 block text-xs font-semibold text-slate-500">바꿀 메모</span>
+                        <span className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">바꿀 메모</span>
                         <input
                           value={edit.memo}
                           maxLength={MEMO_MAX_LENGTH}
@@ -470,38 +470,40 @@ function BankMemoRulesSheet({ rules, setRules, loading, loadError, onClose }: Ba
                   </form>
                 </li>
               ) : (
-                <li key={rule.id} className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2">
-                  <p className="min-w-0 flex-1 break-words text-sm text-slate-700">
+                <li key={rule.id} className="flex items-center gap-3 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+                  <p className="min-w-0 flex-1 break-words text-sm text-[var(--text-secondary)]">
                     <span className="font-medium">{rule.keyword}</span>
-                    <span className="mx-1.5 text-slate-400" aria-hidden="true">→</span>
+                    <span className="mx-1.5 text-[var(--text-muted)]" aria-hidden="true">→</span>
                     <span className="sr-only">메모로 바꿈:</span>
-                    <span className="font-semibold text-slate-950">{rule.memo}</span>
+                    <span className="font-semibold text-[var(--foreground)]">{rule.memo}</span>
                     {rule.category && (
                       <>
-                        <span className="mx-1.5 text-slate-400" aria-hidden="true">·</span>
+                        <span className="mx-1.5 text-[var(--text-muted)]" aria-hidden="true">·</span>
                         <span className="sr-only">카테고리:</span>
                         <span className="font-medium text-[var(--accent-strong)]">{rule.category}</span>
                       </>
                     )}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => startEdit(rule)}
-                    disabled={rowBusy}
-                    aria-label={`${rule.keyword} 규칙 수정`}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600 disabled:text-slate-400"
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmingDelete(rule)}
-                    disabled={rowBusy}
-                    aria-label={`${rule.keyword} 규칙 삭제`}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-red-50 text-red-600 disabled:bg-slate-100 disabled:text-slate-400"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex shrink-0 items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(rule)}
+                      disabled={rowBusy}
+                      aria-label={`${rule.keyword} 규칙 수정`}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[var(--surface-subtle)] text-[var(--text-secondary)] transition hover:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:text-[var(--text-muted)] disabled:opacity-60"
+                    >
+                      <Pencil aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingDelete(rule)}
+                      disabled={rowBusy}
+                      aria-label={`${rule.keyword} 규칙 삭제`}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-[var(--danger-bg)] text-[var(--danger-fg)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)] disabled:opacity-60"
+                    >
+                      <Trash2 aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                  </div>
                 </li>
               )))}
             </ul>

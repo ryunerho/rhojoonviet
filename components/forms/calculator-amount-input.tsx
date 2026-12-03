@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Copy, X } from "lucide-react";
 import { useId, useRef } from "react";
 
 import { isDecimalCaretToken, preserveFormattedNumberCaret } from "@/lib/input/caret";
@@ -108,12 +108,23 @@ export function CalculatorAmountInput({
           }
         }}
         onBlur={cancelTap}
-        className={`h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 ${canClear ? "pr-10" : ""} text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] read-only:cursor-copy read-only:touch-manipulation read-only:bg-slate-100 read-only:text-slate-500`}
+        className={`h-11 w-full min-w-0 appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-2 ${canClear ? "pr-10" : ""} ${canCopy ? "pr-11" : ""} text-sm font-semibold tabular-nums text-[var(--foreground)] placeholder:text-[var(--text-muted)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] read-only:cursor-copy read-only:touch-manipulation read-only:border-[var(--border)] read-only:bg-[var(--surface-subtle)] read-only:text-[var(--text-secondary)]`}
         placeholder="0"
         aria-label={label}
         aria-describedby={canCopy ? copyHintId : undefined}
-        title={canCopy ? "더블클릭 또는 더블탭으로 금액 복사" : undefined}
+        title={canCopy ? "복사 버튼 또는 더블클릭·더블탭으로 금액 복사" : undefined}
       />
+      {canCopy && (
+        <button
+          type="button"
+          data-calculator-copy
+          aria-label={`${label} 복사`}
+          onClick={() => onCopy(value)}
+          className="absolute inset-y-0 right-0 grid h-11 w-11 place-items-center rounded-md text-[var(--accent-strong)] transition hover:bg-[var(--accent-soft)] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+        >
+          <Copy aria-hidden="true" className="h-4 w-4" />
+        </button>
+      )}
       {canClear && (
         <button
           type="button"
@@ -126,12 +137,12 @@ export function CalculatorAmountInput({
             onClear?.();
             inputRef.current?.focus();
           }}
-          className="absolute inset-y-0 right-0 grid w-10 place-items-center text-slate-400 active:text-slate-600"
+          className="absolute inset-y-0 right-0 grid w-10 place-items-center h-11 rounded-md text-[var(--text-muted)] hover:text-[var(--foreground)] active:text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
         >
           <X aria-hidden="true" className="h-4 w-4" />
         </button>
       )}
-      <span id={copyHintId} className="sr-only">더블클릭 또는 더블탭하면 금액이 복사됩니다.</span>
+      <span id={copyHintId} className="sr-only">복사 버튼, 더블클릭 또는 더블탭으로 금액을 복사할 수 있습니다.</span>
     </div>
   );
 }

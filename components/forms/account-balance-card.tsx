@@ -27,17 +27,24 @@ export function AccountBalanceCard() {
   const configured = ready && state.configured;
 
   return (
-    <section aria-label="계좌 잔고" className="flex items-center gap-3 rounded-md border border-slate-200 bg-white p-3">
-      <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-sm font-semibold text-slate-900">
+    <section aria-label="계좌 잔고" className="flex items-center gap-3 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3">
+      <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-sm font-semibold text-[var(--foreground)]">
         <span className="shrink-0">계좌 잔고:</span>
         <span
-          className={`min-w-0 break-all text-lg tabular-nums ${state.status === "error" ? "text-red-700" : "text-slate-950"}`}
+          className={`min-w-0 break-all text-lg tabular-nums ${state.status === "error" ? "text-[var(--danger-fg)]" : "text-[var(--foreground)]"}`}
           aria-live="polite"
         >
           {balanceText}
         </span>
       </p>
-      <ActionButton size="md" variant="outline" disabled={!ready} fullWidth={false} onClick={() => setOpen(true)} className="shrink-0 px-4">
+      <ActionButton
+        size="md"
+        variant="outline"
+        disabled={!ready}
+        fullWidth={false}
+        onClick={() => setOpen(true)}
+        className="shrink-0 px-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+      >
         수정
       </ActionButton>
       {open && (
@@ -98,12 +105,12 @@ function AccountBalanceDialog({ configured, initialValue, onClose, onSubmit }: A
   }
 
   return (
-    <ModalCard dialogRef={dialogRef} role="dialog" labelledBy={titleId}>
+    <ModalCard dialogRef={dialogRef} role="dialog" labelledBy={titleId} ringClassName="ring-1 ring-[var(--border)]">
       <form onSubmit={(event) => void handleSubmit(event)} className="space-y-3">
         <BalanceAmountField
           label="계좌 잔고"
           labelId={titleId}
-          labelClassName="block text-center text-lg font-semibold text-slate-950"
+          labelClassName="block text-center text-lg font-semibold text-[var(--foreground)]"
           value={value}
           disabled={saving || edit.balanceDisabled}
           inputRef={initialFocusRef}
@@ -125,17 +132,22 @@ function AccountBalanceDialog({ configured, initialValue, onClose, onSubmit }: A
             onChange={change(setMinus)}
           />
         </div>
-        <p role="alert" className={error ? "text-sm text-red-700" : "sr-only"}>{error ?? ""}</p>
+        <p role="alert" className={error ? "text-sm text-[var(--danger-fg)]" : "sr-only"}>{error ?? ""}</p>
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="h-11 rounded-md bg-slate-100 px-3 text-sm font-semibold text-slate-700 disabled:text-slate-400"
+            className="h-11 rounded-md bg-[var(--surface-subtle)] px-3 text-sm font-semibold text-[var(--foreground)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:text-[var(--text-muted)] disabled:opacity-70"
           >
             취소
           </button>
-          <ActionButton type="submit" size="md" disabled={saving}>
+          <ActionButton
+            type="submit"
+            size="md"
+            disabled={saving}
+            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          >
             {saving ? "저장 중" : "저장"}
           </ActionButton>
         </div>
@@ -160,11 +172,11 @@ function BalanceAmountField({ label, labelId, labelClassName, compact = false, v
   const inputId = useId();
   return (
     <div className="min-w-0 space-y-1">
-      <label id={labelId} htmlFor={inputId} className={labelClassName ?? "block text-xs text-slate-500"}>{label}</label>
+      <label id={labelId} htmlFor={inputId} className={labelClassName ?? "block text-xs font-medium text-[var(--text-secondary)]"}>{label}</label>
       <div
-        className={`flex items-center rounded-md border focus-within:border-[var(--accent)] ${
+        className={`flex items-center rounded-md border transition focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--focus-ring)] ${
           compact ? "gap-1 px-2" : "gap-2 px-3"
-        } ${disabled ? "border-slate-200 bg-slate-100" : "border-slate-300"}`}
+        } ${disabled ? "border-[var(--border)] bg-[var(--surface-subtle)]" : "border-[var(--border-strong)] bg-[var(--surface)]"}`}
       >
         <input
           ref={inputRef}
@@ -178,11 +190,11 @@ function BalanceAmountField({ label, labelId, labelClassName, compact = false, v
             preserveFormattedNumberCaret(event.currentTarget);
             onChange(formatIntegerAmount(event.currentTarget.value));
           }}
-          className={`h-12 w-full min-w-0 flex-1 bg-transparent text-right tabular-nums outline-none disabled:text-slate-400 ${
+          className={`h-12 w-full min-w-0 flex-1 bg-transparent text-right tabular-nums text-[var(--foreground)] placeholder:text-[var(--text-muted)] outline-none disabled:text-[var(--text-muted)] ${
             compact ? "text-base" : "text-lg"
           }`}
         />
-        <span className={`shrink-0 text-slate-500 ${compact ? "text-xs" : "text-sm"}`}>VND</span>
+        <span className={`shrink-0 text-[var(--text-secondary)] ${compact ? "text-xs" : "text-sm"}`}>VND</span>
       </div>
     </div>
   );

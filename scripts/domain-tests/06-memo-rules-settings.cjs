@@ -300,12 +300,12 @@ test("settings rule rows edit in place from a pencil button next to the trash bu
   assert.match(fs.readFileSync(path.join(rootDir, "components/ui/bottom-sheet.tsx"), "utf8"), /data-pull-refresh-busy=\{busy\}/);
 });
 
-test("settings rules confirm before deleting, show a save-complete popup after adding or editing, and are titled Customize", () => {
+test("settings rules confirm before deleting, show a save-complete popup after adding or editing, and are titled 알림 자동 분류 규칙", () => {
   const section = fs.readFileSync(path.join(rootDir, "components/database/bank-memo-rules-section.tsx"), "utf8");
-  assert.match(section, /<span className="font-semibold text-slate-950">Customize<\/span>/);
-  assert.doesNotMatch(section, />customize</);
+  assert.match(section, /<span className="font-semibold text-\[var\(--foreground\)\]">알림 자동 분류 규칙<\/span>/);
+  assert.doesNotMatch(section, />customize</i);
   // 시트 제목은 BottomSheet가 <h2 id={titleId}>로 그린다(위 작은 글씨 없음).
-  assert.match(section, /titleId=\{`\$\{fieldId\}-title`\}\s*title="Customize"/);
+  assert.match(section, /titleId=\{`\$\{fieldId\}-title`\}\s*title="알림 자동 분류 규칙"/);
   assert.match(fs.readFileSync(path.join(rootDir, "components/ui/bottom-sheet.tsx"), "utf8"), /const heading = <h2 id=\{titleId\} className="text-xl font-semibold text-\[var\(--foreground\)\]">\{title\}<\/h2>;/);
   assert.doesNotMatch(section, />알림 메모 바꾸기</);
   // 휴지통은 바로 지우지 않고 확인 대화상자를 연다. 삭제는 대화상자의 확인에서만 한다.
@@ -326,9 +326,9 @@ test("settings rules confirm before deleting, show a save-complete popup after a
   assert.match(popup, /description\?: string \| null;/);
   assert.match(popup, /\{description && \(/);
   assert.match(popup, /description = "소비 내역이 기록되었습니다\."/);
-  // 설정 탭 첫 칸이 customize이고, 그 다음이 메모 검색이다.
+  // 설정 탭 첫 칸이 알림 자동 분류 규칙이고, 그 다음이 메모 검색이다.
   const view = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
-  assert.match(view, /data-pull-refresh-busy=\{[^}]*\}>\s*<BankMemoRulesSection \/>\s*<section className="space-y-3 border-t border-slate-100 pt-4">\s*<div>\s*<label htmlFor=\{`\$\{fieldId\}-search`\}/);
+  assert.match(view, /data-pull-refresh-busy=\{[^}]*\}>\s*<BankMemoRulesSection \/>\s*<section className="space-y-3 border-t border-\[var\(--border\)\] pt-4">\s*<div>\s*<label htmlFor=\{`\$\{fieldId\}-search`\}/);
   assert.match(section, /return \(\s*<section>\s*<button/);
 });
 
@@ -344,7 +344,7 @@ test("settings tab shows customize as one row with the rule count and edits rule
   assert.match(section, /function reloadRules\(\): Promise<BankMemoRule\[\] \| null> \{\s*return fetchRules\(\)\.catch\(\(\) => null\);\s*\}/);
   // 규칙 개수는 목록 아이콘 배지로 보이고, 화면 낭독기는 "규칙 N개"로 읽는다(Task 63).
   assert.match(parent, /\{loading \? \([\s\S]*?<LoaderCircle aria-hidden="true"[\s\S]*?불러오는 중[\s\S]*?\) : loadError \? \([\s\S]*?<AlertCircle aria-hidden="true"[\s\S]*?불러오지 못함[\s\S]*?\) : \([\s\S]*?rounded-full bg-\[var\(--accent-soft\)\][\s\S]*?<ListChecks aria-hidden="true"[\s\S]*?<span className="sr-only">규칙 <\/span>\s*\{rules\.length\}개/);
-  assert.match(parent, /<ChevronRight aria-hidden="true" className="h-5 w-5 text-slate-400" \/>/);
+  assert.match(parent, /<ChevronRight aria-hidden="true" className="h-5 w-5 text-\[var\(--text-muted\)\]" \/>/);
   assert.doesNotMatch(parent, /const summary/);
   assert.match(parent, /onClick=\{\(\) => setOpen\(true\)\}[\s\S]*?aria-haspopup="dialog"/);
   assert.match(parent, /\{open && \(\s*<BankMemoRulesSheet/);
@@ -374,7 +374,7 @@ test("settings tab shows customize as one row with the rule count and edits rule
   assert.match(editSheet, /closeButtonRef=\{initialFocusRef\}/);
   assert.match(bottomSheet, /onMouseDownCapture=\{onMouseDownCapture\}\s+onClickCapture=\{onClickCapture\}/);
   assert.match(sheet, /<form className="space-y-2" onSubmit=\{handleAdd\}>/);
-  assert.match(sheet, /<ul className="space-y-2" aria-label="메모 바꾸기 규칙">/);
+  assert.match(sheet, /<ul className="space-y-2" aria-label="알림 자동 분류 규칙">/);
   // 닫기: 저장·삭제 중에는 닫지 않고, 저장하지 않은 입력이 있으면 버릴지 확인한다.
   assert.match(sheet, /function requestClose\(\) \{\s*if \(busy\) return;\s*if \(addDirty \|\| editDirty\) \{\s*setConfirmingDiscard\(true\);\s*return;\s*\}\s*onClose\(\);\s*\}/);
   assert.match(sheet, /closeDisabled=\{busy\}\s+onClose=\{requestClose\}/);

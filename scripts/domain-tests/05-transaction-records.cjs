@@ -436,7 +436,7 @@ test("Task 93: the settings tab Excel and memo search controllers follow one res
 
   finder = searchHarness(reply(jsonResponse(200, { transactions: [], supabaseConfigured: false })));
   state = await submit(finder, "grab");
-  assert.equal(state.searchStatus.message, "Supabase 환경변수가 없어 검색할 수 없습니다.");
+  assert.equal(state.searchStatus.message, "저장소 연결이 설정되지 않아 검색할 수 없습니다.");
 
   // 검색창을 비운 뒤 늦게 도착한 응답은 결과를 다시 채우지 않는다.
   let releaseSearch;

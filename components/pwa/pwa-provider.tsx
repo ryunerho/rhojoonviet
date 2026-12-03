@@ -327,34 +327,34 @@ export function PwaProvider({ children }: { children: ReactNode }) {
     <PwaContext.Provider value={value}>
       {children}
       {showInstallPrompt && installPrompt ? (
-        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/35 p-4 sm:items-center">
+        <div className="fixed inset-0 z-[100] flex items-end justify-center bg-[var(--overlay)] p-4 sm:items-center">
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="pwa-install-title"
-            className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl"
+            className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)] p-5 shadow-2xl"
           >
             <p className="text-xs font-semibold text-[var(--accent-strong)]">Windows 앱처럼 사용하기</p>
-            <h2 id="pwa-install-title" className="mt-1 text-xl font-semibold text-slate-950">
+            <h2 id="pwa-install-title" className="mt-1 text-xl font-semibold text-[var(--foreground)]">
               rhojoonviet 설치
             </h2>
-            <p className="mt-2 text-sm leading-6 text-slate-600">
+            <p className="mt-2 text-sm leading-6 text-[var(--text-secondary)]">
               Chrome 주소창 없이 별도 창과 작업 표시줄 아이콘으로 사용할 수 있습니다.
             </p>
             <div className="mt-5 grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => void handleInstall()}
-                className="h-11 rounded-md bg-[var(--accent)] text-sm font-semibold text-white"
+                onClick={dismissInstallPrompt}
+                className="h-11 rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] text-sm font-semibold text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
-                설치
+                나중에
               </button>
               <button
                 type="button"
-                onClick={dismissInstallPrompt}
-                className="h-11 rounded-md bg-slate-100 text-sm font-semibold text-slate-700"
+                onClick={() => void handleInstall()}
+                className="h-11 rounded-md bg-[var(--accent)] text-sm font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
               >
-                나중에
+                설치
               </button>
             </div>
           </section>

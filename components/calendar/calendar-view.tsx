@@ -18,7 +18,7 @@ import { useAppSettings } from "@/components/settings/app-settings-provider";
 import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { MonthNav } from "@/components/ui/month-nav";
 import { StatusMessage } from "@/components/ui/status-message";
-import { buildCalendarDays, getCurrentMonthValue, getMonthLabel, getTodayDateValue } from "@/lib/calendar/date";
+import { buildCalendarDays, getCurrentMonthValue, getTodayDateValue } from "@/lib/calendar/date";
 import {
   buildDailyColorAverageBasis,
   buildDailyTotals,
@@ -169,6 +169,11 @@ export function CalendarView() {
     setBankNotificationDraft(notification);
   }
 
+  function openQuickAddForDate(date: string) {
+    setBankNotificationDraft(null);
+    gestures.openQuickAdd(date);
+  }
+
   function finishBankNotification(id: string, nextMessage = "") {
     setBankNotificationDraft(null);
     bankNotifications.remove(id);
@@ -206,17 +211,17 @@ export function CalendarView() {
 
   return (
     <div className="space-y-4" data-pull-refresh-draft={Boolean(quickAddDate || bankNotificationDraft || transactionEdit.editingTransaction)} data-pull-refresh-busy={transactionEdit.saving || transactionEdit.deleting || quickRegister.registeringId !== null}>
-      <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
+      <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-[var(--accent-fg)]">
         <MonthNav month={month} setMonth={setMonth} label="달력 조회 월" onBeforeChange={() => setSelectedDate(null)} />
 
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-[var(--header-secondary)]">{getMonthLabel(month)} 총 소비</p>
-            <p className="mt-1 break-words text-2xl font-semibold">
+            <p className="text-xs text-[var(--header-secondary)]">월 총 소비</p>
+            <p className="mt-1 break-words text-2xl font-semibold tabular-nums">
               {formatFullAmount(monthTotal, currency)}
             </p>
             {secondaryCurrency && monthSecondaryTotal !== null && (
-              <p data-month-secondary-total className="mt-1 text-xs text-[var(--header-secondary)]">
+              <p data-month-secondary-total className="mt-1 text-xs tabular-nums text-[var(--header-secondary)]">
                 {formatFullAmount(monthSecondaryTotal, secondaryCurrency)}
               </p>
             )}
@@ -231,14 +236,14 @@ export function CalendarView() {
 
       {!supabaseConfigured && (
         <StatusMessage tone="info" size="xs">
-          Supabase 환경변수가 없어 빈 달력을 표시합니다.
+          저장소가 연결되지 않아 빈 달력을 표시합니다.
         </StatusMessage>
       )}
 
       {message && (
-        <div className="rounded-md bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700">
+        <StatusMessage tone="neutral" size="xs">
           {message}
-        </div>
+        </StatusMessage>
       )}
 
       {bankNotifications.notifications.length > 0 && (
@@ -270,6 +275,7 @@ export function CalendarView() {
         currency={currency}
         ratesToKrw={ratesToKrw}
         transactionEdit={transactionEdit}
+        onQuickAdd={openQuickAddForDate}
       />
 
       {quickAddDate && (

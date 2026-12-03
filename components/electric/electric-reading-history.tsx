@@ -57,17 +57,26 @@ export function ElectricReadingHistory({
     <section className="space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Gauge className="h-4 w-4 text-[var(--accent-strong)]" />
-          <h2 className="text-base font-semibold text-slate-950">기록</h2>
+          <Gauge aria-hidden="true" className="h-4 w-4 text-[var(--accent-strong)]" />
+          <h2 className="text-base font-semibold text-[var(--foreground)]">전기 기록</h2>
         </div>
-        {loading && <span className="text-xs text-slate-500">불러오는 중</span>}
+        {loading && <span className="text-xs text-[var(--text-muted)]">불러오는 중</span>}
       </div>
 
       {readings.length === 0 ? (
-        <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-500">
+        <div className="rounded-md bg-[var(--surface-subtle)] p-3 text-sm">
           {/* 달을 넘긴 직후 응답 전에는 "기록 없음"으로 보이지 않게 한다. */}
-          {loading && !data ? "불러오는 중입니다." : "입력된 계량기 기록이 없습니다."}
-        </p>
+          {loading && !data ? (
+            <p className="text-[var(--text-secondary)]">불러오는 중입니다.</p>
+          ) : (
+            <div className="space-y-1">
+              <p className="font-semibold text-[var(--foreground)]">아직 입력된 전기 기록이 없습니다.</p>
+              <p className="text-xs leading-5 text-[var(--text-secondary)]">
+                위 입력 칸에 첫 계량기 수치를 입력하고 저장하면 이번 달 사용량과 요금 계산이 시작됩니다.
+              </p>
+            </div>
+          )}
+        </div>
       ) : (
         <div className="space-y-2">
           {displayedReadings.map((reading) => {
@@ -79,12 +88,13 @@ export function ElectricReadingHistory({
               <div
                 key={reading.id}
                 className={[
-                  "rounded-md border bg-white p-3 transition",
-                  isSelected ? "border-[var(--accent)] ring-2 ring-[var(--accent-soft)]" : "border-slate-200",
+                  "rounded-md border bg-[var(--surface)] p-3 transition",
+                  isSelected ? "border-[var(--accent)] ring-2 ring-[var(--accent-soft)]" : "border-[var(--border)]",
                 ].join(" ")}
               >
                 <button
                   type="button"
+                  aria-expanded={isSelected}
                   disabled={saving || Boolean(mutatingId) || Boolean(pendingReplacement)}
                   onClick={() => {
                     setSelectedReadingId((current) => current === reading.id ? null : reading.id);
@@ -92,22 +102,22 @@ export function ElectricReadingHistory({
                     setEditMeterValue("");
                     setSaveState({ type: "idle", message: "" });
                   }}
-                  className="w-full text-left"
+                  className="w-full rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                 >
                   <div className="mb-2 flex items-center justify-between gap-3">
-                    <p className="text-sm font-semibold text-slate-950">{formatDateLabel(reading.readingDate)}</p>
-                    <p className="text-sm font-semibold text-slate-700">{formatMeterDisplay(reading.meterValue)}</p>
+                    <p className="text-sm font-semibold tabular-nums text-[var(--foreground)]">{formatDateLabel(reading.readingDate)}</p>
+                    <p className="text-sm font-semibold tabular-nums text-[var(--text-secondary)]">{formatMeterDisplay(reading.meterValue)}</p>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="rounded-md bg-slate-50 px-2 py-2">
-                      <p className="text-slate-500">일평균금액</p>
-                      <p className="mt-1 font-semibold text-slate-950">
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] gap-2 text-xs">
+                    <div className="rounded-md bg-[var(--surface-subtle)] px-2.5 py-2">
+                      <p className="text-[var(--text-muted)]">일평균금액</p>
+                      <p className="mt-1 break-words font-semibold tabular-nums text-[var(--foreground)]">
                         {formatKrwForDisplay(reading.dailyAmountKrw)}
                       </p>
                     </div>
-                    <div className="rounded-md bg-slate-50 px-2 py-2">
-                      <p className="text-slate-500">누적금액</p>
-                      <p className="mt-1 font-semibold text-slate-950">
+                    <div className="rounded-md bg-[var(--surface-subtle)] px-2.5 py-2">
+                      <p className="text-[var(--text-muted)]">누적금액</p>
+                      <p className="mt-1 break-words font-semibold tabular-nums text-[var(--foreground)]">
                         {formatKrwForDisplay(reading.cumulativeAmountKrw)}
                       </p>
                     </div>
@@ -115,7 +125,7 @@ export function ElectricReadingHistory({
                 </button>
 
                 {isSelected && (
-                  <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
+                  <div className="mt-3 space-y-2 border-t border-[var(--border)] pt-3">
                     {isEditing ? (
                       <form
                         className="space-y-2"
@@ -125,7 +135,7 @@ export function ElectricReadingHistory({
                         }}
                       >
                         <label className="block w-full min-w-0">
-                          <span className="mb-1 block text-xs font-semibold text-slate-600">일자</span>
+                          <span className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">일자</span>
                           <input
                             type="date"
                             disabled={saving || Boolean(mutatingId)}
@@ -136,11 +146,11 @@ export function ElectricReadingHistory({
                               setEditReadingDate(event.target.value);
                               setSaveState({ type: "idle", message: "" });
                             }}
-                            className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+                            className="h-11 w-full min-w-0 appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-sm font-semibold tabular-nums text-[var(--foreground)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)]"
                           />
                         </label>
                         <label className="block w-full min-w-0">
-                          <span className="mb-1 block text-xs font-semibold text-slate-600">계량기 수치</span>
+                          <span className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">계량기 수치</span>
                           <input
                             inputMode="decimal"
                             enterKeyHint="done"
@@ -157,7 +167,7 @@ export function ElectricReadingHistory({
                               setEditMeterValue(sanitizeMeterInput(event.currentTarget.value));
                               setSaveState({ type: "idle", message: "" });
                             }}
-                            className="h-11 w-full min-w-0 appearance-none rounded-md border border-slate-300 bg-white px-2 text-sm font-semibold text-slate-950 outline-none transition focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+                            className="h-11 w-full min-w-0 appearance-none rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-2 text-sm font-semibold tabular-nums text-[var(--foreground)] outline-none transition focus:border-[var(--accent)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)]"
                           />
                         </label>
                         <div className="grid grid-cols-2 gap-2">
@@ -165,6 +175,7 @@ export function ElectricReadingHistory({
                             type="submit"
                             disabled={saving || Boolean(mutatingId) || !editMeterValue || !editReadingDate}
                             size="md"
+                            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                           >
                             {isMutating ? "저장 중" : "수정 저장"}
                           </ActionButton>
@@ -177,6 +188,7 @@ export function ElectricReadingHistory({
                             }}
                             size="md"
                             variant="muted"
+                            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                           >
                             취소
                           </ActionButton>
@@ -194,6 +206,7 @@ export function ElectricReadingHistory({
                           }}
                           size="md"
                           variant="muted"
+                          className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                         >
                           수정
                         </ActionButton>
@@ -203,6 +216,7 @@ export function ElectricReadingHistory({
                           onClick={() => setPendingDelete(reading)}
                           size="md"
                           variant="danger"
+                          className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
                         >
                           {isMutating ? "삭제 중" : "삭제"}
                         </ActionButton>

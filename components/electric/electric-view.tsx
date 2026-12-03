@@ -230,7 +230,7 @@ export function ElectricView() {
 
       {data?.supabaseConfigured === false && (
         <StatusMessage tone="info" size="xs">
-          Supabase 환경변수가 없어 전기 데이터를 저장하거나 조회할 수 없습니다.
+          서버 연결 설정이 없어 전기 기록을 저장하거나 조회할 수 없습니다.
         </StatusMessage>
       )}
 

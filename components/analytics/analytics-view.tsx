@@ -11,6 +11,11 @@ import { CurrencyToggle } from "@/components/ui/currency-toggle";
 import { MonthNav } from "@/components/ui/month-nav";
 import { StatusMessage } from "@/components/ui/status-message";
 import {
+  buildPieChartAriaLabel,
+  CATEGORY_BADGE_TEXT_COLOR,
+  CATEGORY_PIE_LABEL_COLORS,
+} from "@/lib/analytics/chart-colors";
+import {
   filterTransactionsByCategory,
   getTransactionAmount,
   summarizeByCategory,
@@ -22,7 +27,7 @@ import {
   getDailyAverage,
 } from "@/lib/analytics/comparison";
 import { sumTransactions } from "@/lib/calendar/transactions";
-import { formatDateLabel, getCurrentMonthValue, getMonthLabel, getTodayDateValue, toDateValue } from "@/lib/calendar/date";
+import { formatDateLabel, getCurrentMonthValue, getTodayDateValue, toDateValue } from "@/lib/calendar/date";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
 import type { CategorySummary } from "@/types/analytics";
@@ -122,17 +127,17 @@ export function AnalyticsView() {
 
   return (
     <div className="space-y-4" aria-busy={pending} data-pull-refresh-draft={Boolean(transactionEdit.editingTransaction)} data-pull-refresh-busy={transactionEdit.saving || transactionEdit.deleting}>
-      <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-white">
+      <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-[var(--accent-fg)]">
         <MonthNav month={month} setMonth={setMonth} label="분석 조회 월" />
 
         <div className="flex items-end justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-[var(--header-secondary)]">{getMonthLabel(month)} 총 소비</p>
-            <p className="mt-1 break-words text-2xl font-semibold">
+            <p className="text-xs text-[var(--header-secondary)]">총 소비</p>
+            <p className="mt-1 break-words text-2xl font-semibold tabular-nums">
               {hasDisplayData ? formatFullAmount(totalAmount, currency) : "—"}
             </p>
             {hasDisplayData && averageLine && (
-              <p data-analytics-comparison className="mt-1 text-xs text-[var(--header-secondary)]">
+              <p data-analytics-comparison className="mt-1 text-xs tabular-nums text-[var(--header-secondary)]">
                 {averageLine}
               </p>
             )}
@@ -152,7 +157,7 @@ export function AnalyticsView() {
       )}
 
       {(query.error || unavailableConfiguration) && (
-        <div className="rounded-md bg-red-50 p-3 text-xs text-red-700">
+        <div className="rounded-md bg-[var(--danger-bg)] p-3 text-xs text-[var(--danger-fg)]">
           <p role="alert" className="font-semibold leading-5">
             {unavailableConfiguration ? "분석 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요." : getQueryErrorMessage(query.errorKind)}
           </p>
@@ -161,7 +166,7 @@ export function AnalyticsView() {
             type="button"
             disabled={pending}
             onClick={() => void query.retry()}
-            className="mt-2 min-h-11 rounded-md border border-red-200 bg-white px-3 font-semibold disabled:opacity-50"
+            className="mt-2 min-h-11 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 font-semibold text-[var(--danger-fg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:opacity-50"
           >
             {pending ? "다시 조회 중" : "다시 시도"}
           </button>
@@ -173,36 +178,42 @@ export function AnalyticsView() {
       )}
 
       {hasDisplayData && <>
-      <section className="rounded-md border border-[var(--border)] bg-white p-4">
+      <section className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4">
         <PieChart summaries={summaries} />
       </section>
 
-      <section className="overflow-hidden rounded-md border border-[var(--border)] bg-white">
+      <section className="overflow-hidden rounded-md border border-[var(--border)] bg-[var(--surface)]">
         {summaries.length === 0 ? (
-          <p className="p-4 text-sm text-slate-500">선택 기간의 소비 데이터가 없습니다.</p>
+          <div className="space-y-1 p-4">
+            <p className="text-sm font-medium text-[var(--foreground)]">선택 기간의 소비 데이터가 없습니다.</p>
+            <p className="text-xs text-[var(--text-muted)]">
+              달력 탭에서 날짜를 눌러 소비를 기록하면 카테고리별 비율과 금액이 여기에 표시됩니다.
+            </p>
+          </div>
         ) : (
           summaries.map((summary) => (
             <button
               key={summary.category}
               type="button"
+              aria-pressed={effectiveSelectedCategory === summary.category}
               onClick={() => setSelectedCategory(summary.category)}
               className={[
-                "flex w-full items-center justify-between border-b border-slate-100 px-4 py-3 text-left last:border-b-0",
-                effectiveSelectedCategory === summary.category ? "bg-slate-50" : "bg-white",
+                "flex min-h-11 w-full items-center justify-between border-b border-[var(--border)] px-4 py-3 text-left last:border-b-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)]",
+                effectiveSelectedCategory === summary.category ? "bg-[var(--surface-subtle)]" : "bg-[var(--surface)]",
               ].join(" ")}
             >
               <div className="flex min-w-0 items-center gap-3">
                 <span
-                  className="rounded-md px-2 py-1 text-xs font-semibold text-white"
-                  style={{ backgroundColor: summary.color }}
+                  className="rounded-md px-2 py-1 text-xs font-semibold text-[#1f2933] tabular-nums"
+                  style={{ backgroundColor: summary.color, color: CATEGORY_BADGE_TEXT_COLOR }}
                 >
                   {Math.round(summary.percent)}%
                 </span>
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-900">{summary.category}</p>
+                  <p className="text-sm font-semibold text-[var(--foreground)]">{summary.category}</p>
                 </div>
               </div>
-              <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">
+              <p className="ml-3 shrink-0 text-sm font-semibold tabular-nums text-[var(--foreground)]">
                 {formatFullAmount(summary.amount, currency)}
               </p>
             </button>
@@ -210,13 +221,13 @@ export function AnalyticsView() {
         )}
       </section>
 
-      <section className="rounded-md border border-[var(--border)] bg-white p-3">
+      <section className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-3">
         <div className="mb-3 flex items-center justify-between">
-          <p className="text-sm font-semibold text-slate-900">
+          <p className="text-sm font-semibold text-[var(--foreground)]">
             {effectiveSelectedCategory ? `${effectiveSelectedCategory} 상세` : "카테고리 선택"}
           </p>
           {selectedTransactions.length > 0 && (
-            <span data-category-detail-total className="ml-3 shrink-0 text-xs font-semibold text-slate-600">
+            <span data-category-detail-total className="ml-3 shrink-0 text-xs font-semibold tabular-nums text-[var(--text-secondary)]">
               {selectedTransactions.length}건 · {formatFullAmount(selectedCategoryTotal, currency)}
               {secondaryCurrency && selectedCategorySecondaryTotal !== null && ` / ${formatFullAmount(selectedCategorySecondaryTotal, secondaryCurrency)}`}
             </span>
@@ -224,9 +235,12 @@ export function AnalyticsView() {
         </div>
 
         {selectedTransactions.length === 0 ? (
-          <p className="rounded-md bg-slate-50 p-3 text-sm text-slate-500">
-            표시할 상세 소비 내역이 없습니다.
-          </p>
+          <div className="space-y-1 rounded-md bg-[var(--surface-subtle)] p-3">
+            <p className="text-sm text-[var(--text-secondary)]">표시할 상세 소비 내역이 없습니다.</p>
+            <p className="text-xs text-[var(--text-muted)]">
+              달력 탭에서 소비를 기록하거나 다른 월을 선택해 보세요.
+            </p>
+          </div>
         ) : (
           <div className="space-y-2">
             {selectedTransactions.map((transaction) => (
@@ -235,13 +249,13 @@ export function AnalyticsView() {
                 type="button"
                 disabled={!canEdit}
                 onClick={() => transactionEdit.openEdit(transaction)}
-                className="flex w-full items-center justify-between rounded-md bg-slate-50 px-3 py-3 text-left"
+                className="flex min-h-11 w-full items-center justify-between rounded-md bg-[var(--surface-subtle)] px-3 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:opacity-60"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-900">{formatDateLabel(transaction.spentDate)}</p>
-                  <p className="truncate text-xs text-slate-500">{transaction.memo || "메모 없음"}</p>
+                  <p className="text-sm font-semibold text-[var(--foreground)]">{formatDateLabel(transaction.spentDate)}</p>
+                  <p className="truncate text-xs text-[var(--text-muted)]">{transaction.memo || "메모 없음"}</p>
                 </div>
-                <p className="ml-3 shrink-0 text-sm font-semibold text-slate-900">
+                <p className="ml-3 shrink-0 text-sm font-semibold tabular-nums text-[var(--foreground)]">
                   {formatFullAmount(getTransactionAmount(transaction, currency, ratesToKrw), currency)}
                 </p>
               </button>
@@ -307,28 +321,32 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
     const nextUsedPercent = previousUsedPercent + summary.percent;
     const midPercent = previousUsedPercent + summary.percent / 2;
     const angle = (midPercent / 100) * Math.PI * 2 - Math.PI / 2;
-    const radius = 40 + (index % 3) * 4 + (summary.percent < 8 ? 5 : 0);
+    const radius = 38 + (index % 3) * 3 + (summary.percent < 8 ? 4 : 0);
+    const rawLeft = 50 + Math.cos(angle) * radius;
+    const rawTop = 50 + Math.sin(angle) * radius;
 
     return [...acc, {
       ...summary,
-      left: 50 + Math.cos(angle) * radius,
-      top: 50 + Math.sin(angle) * radius,
+      left: Math.min(Math.max(rawLeft, 12), 88),
+      top: Math.min(Math.max(rawTop, 8), 92),
       usedPercent: nextUsedPercent,
     }];
   }, []);
 
   if (summaries.length === 0) {
     return (
-      <div className="mx-auto grid h-48 w-48 place-items-center rounded-full border-[24px] border-slate-100 text-sm font-semibold text-slate-400">
+      <div className="mx-auto grid h-48 w-48 place-items-center rounded-full border-[24px] border-[var(--surface-subtle)] text-sm font-semibold text-[var(--text-muted)]">
         데이터 없음
       </div>
     );
   }
 
+  const ariaLabel = buildPieChartAriaLabel(summaries);
+
   return (
-    <div className="flex justify-center">
-      <div className="relative h-52 w-52">
-        <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
+    <div className="flex justify-center py-3">
+      <div className="relative h-60 w-60">
+        <svg role="img" aria-label={ariaLabel} viewBox="0 0 120 120" className="h-full w-full -rotate-90">
           {segments.map((summary) => (
             <circle
               key={summary.category}
@@ -346,10 +364,13 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
         {labels.map((summary) => (
           <span
             key={summary.category}
-            className="pointer-events-none absolute max-w-16 -translate-x-1/2 -translate-y-1/2 rounded bg-white/90 px-1 py-0.5 text-center text-[9px] font-semibold leading-3 shadow-sm"
+            aria-hidden="true"
+            className={[
+              "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded bg-[var(--surface)] px-1.5 py-0.5 text-center text-[11px] font-semibold leading-tight tabular-nums shadow-sm",
+              CATEGORY_PIE_LABEL_COLORS[summary.category].className,
+            ].join(" ")}
             style={{
               border: `1px solid ${summary.color}`,
-              color: summary.color,
               left: `${summary.left}%`,
               top: `${summary.top}%`,
             }}

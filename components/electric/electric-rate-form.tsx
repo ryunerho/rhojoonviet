@@ -34,8 +34,8 @@ export function ElectricRateForm({
   saveElectricityRate,
 }: ElectricRateFormProps) {
   return (
-    <section className="space-y-2 rounded-md border border-[var(--border)] bg-white p-3">
-      <p className="text-sm font-semibold text-slate-900">Electricity Price</p>
+    <section className="space-y-2 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3">
+      <h2 className="text-sm font-semibold text-[var(--foreground)]">전기 단가</h2>
       {/* 단가 수정 중 Enter를 누르면 저장 버튼과 같이 저장한다(Task 65). */}
       <form
         className="flex min-w-0 items-center gap-2"
@@ -58,9 +58,9 @@ export function ElectricRateForm({
             }
           }}
           onChange={(event) => setRateDraft(sanitizeCurrencyAmount(event.target.value, selectedCurrency))}
-          className={`h-11 min-w-0 flex-1 rounded-md border px-3 text-sm font-semibold text-slate-950 outline-none ${isEditingRate ? "border-slate-300 bg-white focus:border-[var(--accent)]" : "border-slate-200 bg-slate-100 text-slate-500"}`}
+          className={`h-11 min-w-0 flex-1 rounded-md border px-3 text-sm font-semibold tabular-nums outline-none transition focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${isEditingRate ? "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--foreground)] focus:border-[var(--accent)]" : "border-[var(--border)] bg-[var(--surface-subtle)] text-[var(--text-muted)]"}`}
         />
-        <span className="shrink-0 text-xs font-semibold text-slate-500">{selectedCurrency} / kWh</span>
+        <span className="shrink-0 text-xs font-semibold text-[var(--text-muted)]">{selectedCurrency} / kWh</span>
         <button
           type="button"
           disabled={rateSaving || isEditingRate || !displayedRate}
@@ -70,14 +70,14 @@ export function ElectricRateForm({
             setEditingRateVersion(selectedCurrencyVersion);
             setSaveState({ type: "idle", message: "" });
           }}
-          className="h-11 shrink-0 rounded-md bg-slate-100 px-3 text-xs font-semibold text-slate-700 disabled:opacity-50"
+          className="h-11 shrink-0 rounded-md bg-[var(--surface-subtle)] px-3 text-xs font-semibold text-[var(--foreground)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:text-[var(--text-muted)] disabled:opacity-60"
         >
           수정
         </button>
         <button
           type="submit"
           disabled={rateSaving || !isEditingRate}
-          className="h-11 shrink-0 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-white disabled:bg-slate-100 disabled:text-slate-400"
+          className="h-11 shrink-0 rounded-md bg-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent-fg)] transition hover:bg-[var(--accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)]"
         >
           {rateSaving ? "저장 중" : "저장"}
         </button>
