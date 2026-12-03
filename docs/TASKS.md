@@ -2,32 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~109는 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~110은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 110: 안 쓰는 코드 삭제·메모 규칙 저장 처리 중복 정리 (2026-11-29)
-
-- 배경: 사용자 요청("프로젝트를 진단하고 불필요한 코드를 정리"). 읽기 전용 진단에서 앱이 전혀 쓰지 않는 코드와 메모 규칙 저장 처리의 작은 중복이 남아 있었다. 사용자가 "죽은 코드 + 메모 규칙 중복" 범위를 골랐다.
-- 범위: `lib/fx/api-provider.ts`(삭제), `lib/fx/exchange-rate.ts`, `lib/fx/money.ts`, `lib/bank-notification/memo-rules.ts`, `types/electric.ts`, `components/database/bank-memo-rules-section.tsx`, 도메인 테스트.
-- 제외: 금액 계산 함수 자체(`convertVndToKrw` 등은 그대로), `roundDivide` 3벌, gateway 응답 분기, 효율 후보 a~f. 의존성·DB·환경변수 변경 없음. 화면·문구·API 응답 변경 없음.
-- 완료 기준: 삭제한 이름이 앱·테스트에서 참조되지 않고(재도입 방지용 부정 검사 제외), `npm run verify:isolated`가 통과한다. 도메인 테스트는 삭제된 파일 전용 1개만 줄어든다(126 → 125). 순감소 줄 수 기록.
-- 결과(삭제, 앱 어디서도 쓰지 않음을 import·이름 검색으로 확인):
-  - `lib/fx/api-provider.ts`(51줄): Task 84에서 `lib/client/rate-keeper.ts`로 바뀐 뒤 import하는 곳이 없었다(원래 번들에도 안 들어가 앱 크기·속도 변화 없음). 이 파일만 쓰던 `ExchangeRateProvider` 인터페이스도 지웠다.
-  - `lib/fx/money.ts`의 `calculateLinkedExchangeAmounts`와 타입 2개: 옛 VND 전용 연결 금액 계산. 계산 탭은 다중 통화용 `calculateAmounts`(`use-exchange-calculator.ts`)를 쓴다. 이 함수가 부르던 환산 함수들은 다른 곳에서 쓰므로 그대로 뒀다.
-  - `lib/bank-notification/memo-rules.ts`의 `applyMemoRules`: 알림 접수 route는 `findMemoRule`을 직접 쓴다.
-  - `types/electric.ts`의 `SaveElectricityRateRequest`·`ElectricCurrency`: 사용처 0.
-- 결과(메모 규칙): 추가·수정 저장의 같은 마무리("응답의 규칙으로 목록 고침, 없으면 목록 다시 읽기 → 저장 완료 팝업 또는 '목록을 새로 읽지 못했습니다'")를 `applySavedRule`(모듈 함수)과 `showSaveResult`(시트 안 함수)로 한 곳에 모았다. 호출 순서(목록 반영 → 입력 정리 → 팝업)와 404·실패·응답 없음 분기·문구는 그대로다.
-- 테스트(같은 의도로 고쳐 씀):
-  - 01: `calculateLinkedExchangeAmounts` 단언을 같은 기대값의 환산 함수 직접 호출로 바꿨다(0.4 USD, 2,587,321 VND). 삭제된 함수에만 있던 "USD 환율 없음 → 빈 값" 단언은 함께 빠졌다.
-  - 06: `applyMemoRules` 단언을 `findMemoRule`로. 규칙 없음은 `null`이고, "원래 가맹점 문구 유지"는 기존 intake 테스트가 계속 검사한다. 저장 완료 팝업 검사는 "`setShowSavedPopup(true)`는 `showSaveResult` 안 1곳, 추가·수정이 모두 `showSaveResult`를 부름"으로 바꿨다.
-  - 08: "본문 없는 2xx면 목록을 다시 읽는다" 검사를 `applySavedRule`의 순서(`readSavedRule` → 없으면 `reloadRules`)와 호출 2곳, `showSaveResult`의 두 분기로 바꿨다.
-  - 03: "exchange provider…" 테스트 1개 삭제(삭제한 파일 전용). 같은 의도(진행 중 조회 합치기·실패 뒤 회복)는 rate-keeper 테스트(Task 84)가 검사한다. 07의 `apiExchangeRateProvider` 부정 검사는 재도입 방지용으로 남겼다.
-- 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 125(126 → 125, 위 삭제 1개), PWA 문법, build, 인증 설정, Origin 49, intake 15, route 50. `npx tsc --noEmit --incremental false` 통과. 삭제한 이름 검색 결과는 07 부정 검사 1곳만.
-- 줄 수: 앱(app·components·lib·types) +38/−136(순 −98). 이 중 `bank-memo-rules-section.tsx`는 +38/−28(순 +10)이다. 함수 머리·주석 때문에 줄은 늘었지만 같은 처리가 두 곳에서 한 곳이 됐다. 테스트 +18/−51(순 −33).
-- 실행하지 못한 항목: 실제 브라우저 화면 확인, iPhone Safari·설치형 PWA 실기기 검증 없음(메모 규칙 추가·수정 후 저장 완료 팝업 포함). 의존성·DB를 바꾸지 않아 `npm audit`·supabase smoke는 생략했다. 커밋·push는 승인 전.
-- 다음 후보(진단에서 찾음, 이번 범위 밖): 문서 불일치 4곳(D-030 문구, CLAUDE.md 10·92·157행) → Task 111. 소스 문자열 검사 약 300개(06·07 파일에 몰림)를 동작 검사로 조금씩 바꾸기. 의존성 patch 업데이트(`@supabase/supabase-js` 2.119.2, `lucide-react` 1.84.0, `@types/react` 19.3.3, 별도 승인 필요).
 
 ### Task 111: 문서·규칙 문구를 현재 코드에 맞추기 (2026-11-29)
 
@@ -184,4 +162,30 @@
 - 검증:
   - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
   - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 144건 [신규 4건 포함], PWA 문법, 프로덕션 빌드, 인증 설정, Origin 49, 단축어 intake 15, route 50).
-- 실행하지 못한 항목: iPhone Safari·설치형 PWA·VoiceOver·실제 OS 다크/고대비에서의 상단 배너 안전 영역 배치·당겨서 새로고침 확인창 조작감 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포는 사용자 승인 전.
+- 실행하지 못한 항목: iPhone Safari·설치형 PWA·VoiceOver·실제 OS 다크/고대비에서의 상단 배너 안전 영역 배치·당겨서 새로고침 확인창 조작감 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). (`origin/main` 푸시 `265a5ca`, CI `Quality` #47013837870 성공, Vercel Production Ready 및 SHA 일치, 운영 읽기 전용 smoke 5/5 통과 완료.)
+
+### Task 120: Apple HIG 전 탭(달력·분석·계산·전기·설정)·PWA 아이콘 개선 및 전역 HIG 계약 검증 (2026-12-03)
+
+- 배경: Apple HIG UI/UX 개선 티켓 04~09(`.scratch/apple-hig-ui-polish/issues/04~09-*.md`). 선행 기반(Task 117~119) 위에서 5개 탭(달력·분석·계산·전기·설정)을 `/swarm` 병렬 TDD(Wave 1)로 전환하고, 이어서 PWA 풀블리드 앱 아이콘 개선 및 전역 HIG 계약 검증(Wave 2, 티켓 09)으로 Apple HIG 시리즈 전체를 마무리한다.
+- 범위:
+  - 티켓 04(달력): `components/calendar/calendar-view.tsx`, `components/calendar/calendar-month-grid.tsx`, `components/calendar/calendar-day-detail.tsx`, `components/calendar/calendar-bank-notification-list.tsx`, `scripts/domain-tests/12-calendar-tab-a11y-dark-mode.cjs`.
+  - 티켓 05(분석): `components/analytics/analytics-view.tsx`, `lib/analytics/chart-colors.ts`(신규), `lib/analytics/summary.ts`, `scripts/domain-tests/13-analytics-chart-contrast-a11y.cjs`.
+  - 티켓 06(계산): `components/forms/calculator-amount-input.tsx`, `components/forms/exchange-calculator.tsx`, `components/forms/account-balance-card.tsx`, `scripts/domain-tests/14-calculator-copy-dark-mode.cjs`.
+  - 티켓 07(전기): `components/electric/electric-view.tsx`, `components/electric/electric-month-summary.tsx`, `components/electric/electric-rate-form.tsx`, `components/electric/electric-reading-form.tsx`, `components/electric/electric-reading-history.tsx`, `components/electric/electric-replacement-dialog.tsx`, `scripts/domain-tests/15-electric-tab-copy-sizing-dark-mode.cjs`.
+  - 티켓 08(설정): `components/database/database-view.tsx`, `components/database/bank-memo-rules-section.tsx`, `components/database/use-transaction-search.ts`, `components/settings/currency-selection-section.tsx`, `scripts/domain-tests/16-settings-tab-copy-targets-dark-mode.cjs`.
+  - 티켓 09(PWA·전역 계약): `app/icon-image.tsx`, `app/manifest.ts`, `components/pwa/pwa-provider.tsx`(설치 프롬프트 모달 시맨틱 토큰·버튼 순서 통일), `scripts/domain-tests/17-pwa-icon-and-global-hig-contract.cjs`, `scripts/domain-smoke-test.cjs`, 기존 테스트 정합화(`05-transaction-records.cjs`, `06-memo-rules-settings.cjs`, `07-screens-electric-analytics.cjs`), `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`.
+- 완료 기준:
+  - 달력·분석·계산·전기·설정 5개 탭 모두 합의된 TDD 심(제스처 대안 버튼, ARIA·이중 부호화, 44px 터치 타겟·12px 간격, 11px+ 최소 글자 크기·`tabular-nums`, 확대 대응 레이아웃, 도메인 한국어 용어 통일, 다크/고대비 시맨틱 토큰·`focus-visible` 링)을 충족한다.
+  - PWA 앱 아이콘이 자체 `borderRadius`/`border` 없이 풀블리드 배경과 maskable 안전 여백으로 렌더링되고 `app/manifest.ts`가 접근성 강조색(`#0f7e5f`)을 사용한다.
+  - 전역 HIG 계약 테스트가 UI 전체의 9~10px 미사용, `window.confirm` 미사용, 영문·내부 금지 용어 미사용, 하드코딩 라이트 전용 색상 미사용, 라이트·다크·고대비 4개 모드 및 분석 차트 WCAG 2.1 4.5:1+ 명암비를 단언하고 `npm run verify:isolated`가 통과한다.
+- 결과:
+  - 티켓 04(달력): 날짜 상세 헤더·빈 상태에 44px `+ 소비 입력` 버튼 추가(D-004 더블탭/롱프레스 유지), 날짜 셀 `aria-pressed`·단일 탭/소비 수준 `aria-label`, 소비 수준 뱃지 시맨틱 토큰(4.5:1+) + 시각 기호(`↓`/`•`/`↑`)·`sr-only` 이중 부호화, 오늘 배지·일별 금액 11px+, `tabular-nums`, 월 헤더 연·월 중복 제거, 환경변수 문구 제거, 시맨틱 토큰·`focus-visible` 전환(TDD 4건).
+  - 티켓 05(분석): 기존 파이 차트 범례 6색을 유지하면서 배지 텍스트를 `#1f2933`(4.57:1~10.32:1)로 조정, `lib/analytics/chart-colors.ts`에 라이트/다크 4.5:1+ 파이 라벨 색 매핑(`text-[11px]`, 불투명 표면, 좌표 클램프)과 `<svg role="img" aria-label=...>` / 라벨 `aria-hidden="true"` 도입, 월 헤더 중복 제거·빈 상태 안내·`tabular-nums`·시맨틱 토큰 전환(TDD 4건).
+  - 티켓 06(계산): 읽기 전용 환산 금액에 44px 복사 버튼(`aria-label`) 추가(기존 더블탭·더블클릭 유지), 환율 상태 카드 고정 폭 제거(`flex-wrap`, `basis-[12rem]`, D-010 유지), 계좌 잔고 카드/수정 대화상자·환율·환차익 전체 `tabular-nums`·시맨틱 토큰·`focus-visible` 적용(D-030 로직 유지, TDD 3건).
+  - 티켓 07(전기): `Electricity Price` → `전기 단가` 및 환경변수 문구 제거(`전기 기록` 용어 통일), 월 요약 기준/최근·`kWh` 11px+ 및 일자 입력 `text-sm`(14px+), 월 요약 3개 지표 반응형 그리드·절단 제거·`tabular-nums`, 빈 상태 다음 행동 안내, 전기 탭·교체 확인창 시맨틱 토큰·`focus-visible` 적용(D-027 공식 유지, TDD 3건).
+  - 티켓 08(설정): `Customize` → `알림 자동 분류 규칙`, `거래 데이터 관리` → `거래 기록 관리`, `미리보기 내용으로 DB 반영` → `선택 기간 내역 교체` 및 환경변수 문구 제거, 규칙 수정·삭제 44×44px·`gap-3`(12px), 통화 선택 수정/저장/옵션 행 및 기간 세그먼트 44px·`aria-pressed`, `tabular-nums`·시맨틱 토큰·`focus-visible` 전환(TDD 4건).
+  - 티켓 09(PWA·전역 계약): `app/icon-image.tsx`에서 `borderRadius`·`border` 제거 및 `renderMoneyIconElement` 공개(풀블리드 `#f8fafc`, `fontSize = 0.52 * size`), `app/manifest.ts` `theme_color: "#0f7e5f"`, 전역 감사에서 발견된 `PwaProvider` 설치 모달의 하드코딩 라이트 색상 및 버튼 순서를 시맨틱 토큰·`[나중에 | 설치]`로 정비, 전역 HIG 계약·4개 모드 명암비 TDD 3건 추가. 기존 문자열 테스트(`05` 1곳, `06` 5곳, `07` 5곳) 정합화 및 `Task 110` 보관본 이동(`docs/TASKS.md` 10개 유지).
+- 검증:
+  - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
+  - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 165건 [신규 21건 포함], PWA 문법, 프로덕션 빌드, 인증 설정, Origin 49, 단축어 intake 15, route 50).
+- 실행하지 못한 항목: iPhone Safari·설치형 PWA·VoiceOver·OS 다크/고대비·200% 글꼴 확대·홈 화면 아이콘 마스킹 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포는 사용자 승인 전.
