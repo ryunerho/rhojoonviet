@@ -2,27 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~110은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~111은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 111: 문서·규칙 문구를 현재 코드에 맞추기 (2026-11-29)
-
-- 배경: Task 110 진단에서 찾은 문서 불일치 4곳. 사용자 요청("1번: 문서 수정 해 줘"). 문서만 고치고 앱 동작은 바꾸지 않는다.
-- 범위: `CLAUDE.md`, `docs/DECISIONS.md`(D-030), `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`.
-- 완료 기준: D-030 문구가 현재 화면 이름과 같고 규칙 내용은 그대로. `CLAUDE.md`의 보관본 범위·큰 파일 예시·`GLOSSARY.md` 상태가 실제와 같다.
-- 결과:
-  - D-030: [금액수정]·[입금]·[+]/[−] 표현을 현재 UI(카드 `계좌 잔고: … VND [수정]`, 팝업 `계좌 잔고`·`더할 금액`·`뺄 금액`)로 바꾸고 변경 이력을 남겼다. 계산·차감 규칙(입력 시각 기준, 기타·업로드 제외, VND, 뺄 금액 방식)은 그대로다. 화면 이름은 `components/forms/account-balance-card.tsx`에서 확인했다.
-  - `CLAUDE.md` 10행: 보관본 범위를 고정 숫자 대신 "그 파일 첫 줄 제목 참고"로 바꿨다(Task를 옮길 때마다 숫자가 어긋나지 않게).
-  - `CLAUDE.md` 92행: 큰 파일 예시를 `scripts/domain-tests/*.cjs`(500~850줄), `scripts/route-smoke-test.mjs`(690줄), `lib/db-excel/transactions.ts`(557줄)로 바꿨다. `domain-smoke-test.cjs`는 26줄 진입점이다.
-  - `CLAUDE.md` 157행: `GLOSSARY.md`는 있고 `docs/adr/`만 없다고 고쳤다.
-  - Task 101·102를 `docs/TASKS_ARCHIVE.md` 끝으로 옮겼다(보관본 제목 "Task 1~102").
-- 함께 기록(사용자 보고, 2026-11-29):
-  - 11-26 해석 불가 카드 알림 2건(`.op*sample ride` 22,000 VND, `Google One` 2,777,778 VND): 사용자가 직접 입력해 처리했다. 운영 DB 일회성 재해석은 하지 않는다.
-  - Task 109·110 화면(시트·팝업·메모 규칙 저장 완료 팝업·Excel 다운로드·계좌 잔고 [수정] 등): 사용자 실사용 QA 통과.
-- 검증: `grep -n 'TASKS_ARCHIVE\|4800' CLAUDE.md`(4800 없음), D-030 해당 행 확인, `find docs -maxdepth 1 -type f | sort`. 앱 코드 변경 없음.
-- 실행하지 못한 항목: 없음. 커밋·push는 `/commit` 입력 전.
 
 ### Task 112: 의존성 범위 안 업데이트 (2026-11-29)
 
@@ -189,3 +172,32 @@
   - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
   - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 165건 [신규 21건 포함], PWA 문법, 프로덕션 빌드, 인증 설정, Origin 49, 단축어 intake 15, route 50).
 - 실행하지 못한 항목: iPhone Safari·설치형 PWA·VoiceOver·OS 다크/고대비·200% 글꼴 확대·홈 화면 아이콘 마스킹 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포는 사용자 승인 전.
+
+### Task 121: iPhone PWA 실기기 피드백 반영 및 설정 탭 테마 선택 추가 (2026-12-03)
+
+- 배경: Apple HIG 시리즈(Task 117~120) 운영 배포 후 iPhone PWA·Safari 실기기 확인에서 나온 5건의 개선 요청 반영.
+- 범위:
+  - PWA 상단 안전 영역: `app/layout.tsx`, `app/globals.css`, `components/layout/app-shell.tsx`.
+  - 완료 배너 자동 소멸: `components/transactions/transaction-save-complete-popup.tsx`.
+  - 달력 탭 정리·입력칸 포커스 테두리 통일: `components/calendar/calendar-day-detail.tsx`, `components/calendar/calendar-month-grid.tsx`, `components/calendar/calendar-view.tsx`, `components/calendar/calendar-quick-add-sheet.tsx`, `components/transactions/transaction-edit-sheet.tsx`, `components/database/bank-memo-rules-section.tsx`, `components/database/database-view.tsx`, `components/settings/currency-selection-section.tsx`, `components/electric/electric-rate-form.tsx`.
+  - 분석 탭 파이 라벨 겹침 해소: `lib/analytics/pie-labels.ts`(신규), `components/analytics/analytics-view.tsx`.
+  - 설정 탭 테마 선택: `lib/ui/theme.ts`(신규), `components/settings/theme-selection-section.tsx`(신규), `components/database/database-view.tsx`, `app/layout.tsx`, `app/globals.css`.
+  - 테스트·문서: `scripts/domain-tests/18-real-device-feedback-fixes.cjs`(신규), `scripts/domain-smoke-test.cjs`, 기존 테스트 정합화(`11`, `12`, `17`), `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`.
+- 완료 기준:
+  - iOS PWA 상단 Dynamic Island 걸림·블러 방지를 위해 `viewportFit: "cover"`와 PWA 모드 전용 비스크롤 상단 안전 영역 가드가 적용된다(Safari·데스크톱 영향 없음).
+  - `TransactionSaveCompletePopup`이 기본 1.8초 후 자동 닫히고, 수동 닫기·언마운트·리렌더 시 타이머가 안전하게 정리된다.
+  - 달력 탭의 `+ 소비 입력` 버튼·일별 기호(`↓`/`•`/`↑`)·녹색 점선(`border-dashed`)이 제거되고, 달력 셀 금액(`10px`, 셀 `px-0.5`)과 바텀 시트 입력칸 4변 균일 포커스 테두리(`-mx-1 px-1 py-1`, `appearance-none`)가 적용된다.
+  - 분석 탭 파이 차트 라벨 레이아웃(`computePieLabelPositions`)이 극단 분포에서도 라벨 간 겹침 0건·컨테이너 내부 유지와 지시선 연결을 보장한다.
+  - 설정 탭에서 `기기 자동 / 라이트 / 다크` 3가지 테마를 선택할 수 있고 `localStorage`(`rhojoonviet.theme`)·`html[data-theme]`·`theme-color`·`globals.css` 강제 모드/고대비 명암비(4.5:1+)가 모두 일관되게 동작한다.
+  - 합의된 5개 TDD 심 테스트와 `npx tsc --noEmit --incremental false`, `npm run verify:isolated`가 모두 통과한다.
+- 결과:
+  - 심 1(iOS PWA 상단 안전 영역): `app/layout.tsx` `viewport`에 `viewportFit: "cover"` 추가, `app/globals.css`에 `.pwa-top-safe-guard`(`env(safe-area-inset-top, 0px)` 및 `@media (display-mode: standalone)`에서 `max(0.75rem, env(safe-area-inset-top, 0px))`) 추가, `components/layout/app-shell.tsx`의 PWA(`!nativeScroll`) 모드 스크롤 영역(`[data-app-scroller]`) 위에 모바일 전용 비스크롤 상단 가드(`data-pwa-top-guard`)를 배치해 Dynamic Island 걸림·블러를 차단(Safari `native-safari`·데스크톱 영향 없음).
+  - 심 2(완료 배너 자동 소멸): `components/transactions/transaction-save-complete-popup.tsx`에 기본 1.8초(`DEFAULT_AUTO_CLOSE_MS = 1_800`) 자동 닫힘 타이머 추가(달력·분석·전기·알림 자동 분류 규칙 4개 화면 전체 일괄 적용). `onCloseRef`로 부모 리렌더 시 타이머 초기화를 막고 언마운트 시 `clearTimeout` 정리, 수동 44px 닫기 버튼 유지.
+  - 심 3(달력 탭 정리·입력칸 포커스 테두리 통일): `CalendarDayDetail`의 `+ 소비 입력` 버튼(헤더·빈 상태) 및 `CalendarView`의 미사용 핸들러 제거(D-004 제스처 유지). `CalendarMonthGrid`의 `↓`/`•`/`↑` 기호 및 녹색 `border-dashed` 제거(`sr-only`/`aria-label` 유지), 셀 좌우 패딩 `px-0.5`·금액 뱃지 `text-[10px]`로 PWA 7열 금액 잘림 해소. 바텀 시트 3곳(`calendar-quick-add-sheet.tsx`, `transaction-edit-sheet.tsx`, `bank-memo-rules-section.tsx`) 스크롤 영역(`overflow-y-auto`)에 `-mx-1 px-1 py-1` 내부 여백을 추가해 바깥쪽 2px 포커스 링 좌우 잘림을 해소하고, 누락 입력칸(`bank-memo-rules-section.tsx`, `database-view.tsx`, `currency-selection-section.tsx`, `electric-rate-form.tsx`)에 `appearance-none`을 통일.
+  - 심 4(분석 탭 파이 라벨 겹침 해소): `lib/analytics/pie-labels.ts`(`computePieLabelPositions`)를 추가해 좌·우 반원 컬럼별 세로 충돌 해소(최소 간격·상하 클램프) 좌표를 계산하고, `AnalyticsView` `PieChart`에 SVG 지시선(`<polyline>`)과 겹침 없는 라벨 배치를 적용.
+  - 심 5(설정 탭 테마 선택): `lib/ui/theme.ts`(`rhojoonviet.theme`, `data-theme`, `theme-color` 메타 동기화, FOUC 방지 `THEME_INIT_SCRIPT`), `app/layout.tsx`(초기화 스크립트 주입·`suppressHydrationWarning`), `app/globals.css`(`:root[data-theme="dark"]`·`:root:not([data-theme="light"])`·강제 다크 고대비·Tailwind v4 `@custom-variant dark`), `components/settings/theme-selection-section.tsx`(설정 탭 3버튼 세그먼트 `기기 자동 / 라이트 / 다크`, 44px, `aria-pressed`) 추가 및 `DatabaseView`에 연결.
+  - 테스트·문서: `scripts/domain-tests/18-real-device-feedback-fixes.cjs`(TDD 5건) 추가 및 `domain-smoke-test.cjs` 등록, 기존 테스트 정합화(`06`, `12`, `17` 달력 셀 `10px` 1곳 예외 허용), `Task 111` → `docs/TASKS_ARCHIVE.md` 이동(`docs/TASKS.md` 10개 유지).
+- 검증:
+  - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
+  - `npm run verify:isolated`: 통과 (exit 0: ESLint 0 경고, 도메인 170건 [165→170, 신규 5건], PWA 문법, 프로덕션 빌드, 인증 설정, Origin 49, 단축어 intake 15, route 50).
+- 실행하지 못한 항목: iPhone 설치형 PWA·Safari에서의 Dynamic Island 상단 여백·완료 배너 1.8초 체감·달력 10px 금액 폭·바텀 시트 입력칸 테두리·파이 차트 라벨·설정 탭 테마 전환 실기기 재검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·배포는 사용자 승인 전.
