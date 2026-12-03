@@ -2,30 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~108은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~109는 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 109: 중복 코드 제거·가독성 리팩토링 (2026-11-27)
-
-- 배경: 사용자 요청. 중복 코드를 줄이고 읽기 쉽게 정리한다. 동작·화면·문구·금액 계산은 바꾸지 않는다.
-- 범위: API 라우트 공통 헬퍼(400 문구·no-store·Supabase 미설정·id 검사), 스크립트 공통 헬퍼(env 읽기·smoke 서버·transpile 로더), 날짜 헬퍼·불필요한 export 정리, 거래 페이지 조회 루프 통합, UI 공통 틀(하단 시트·가운데 팝업·월 이동·저장완료 팝업 문구), 클라이언트 응답 처리. 소스 문자열 테스트는 같은 의도로 고친다.
-- 제외: 금액·환율 계산 함수(`roundDivide`, 소수 파싱·포맷, USD 입력 정리), gateway 응답 분기, 시간대가 다른 월 범위 함수. 의존성·DB·환경변수 변경 없음.
-- 완료 기준: `npm run verify:isolated` 통과, 도메인·route 테스트 수가 줄지 않는다, 순감소 줄 수 기록.
-- 결과 (단계마다 사용한 모델):
-  - API (Sonnet): `lib/api/errors.ts`에 `invalidRequestFormat`, `jsonNoStore`, `invalidIdResponse`를 만들고 16개 route에 적용했다. `requireSupabase` 래퍼도 만들어 봤지만 원래 2줄보다 길어져 되돌렸다.
-  - 스크립트 (Haiku): 같은 코드가 두 벌 있던 env 읽기 함수를 `scripts/lib/local-env.mjs`로, smoke 서버 헬퍼(`appendLog`·`waitForServer`·`stopServer`·`formatFailure`)를 `scripts/lib/smoke-server.mjs`로 옮겼다.
-  - 날짜·export (Sonnet): 화면마다 따로 있던 `today`·`firstDayOfMonth`·`formatDateValue`를 `lib/calendar/date.ts`의 함수로 바꿨다. 기기 시간 기준이 같은지 먼저 확인했다. 전기의 `isMonthValue`는 달력 쪽 함수를 다시 내보낸다. 단순히 다른 함수를 부르기만 하던 `sumCurrencyAmounts`를 지웠다. 같은 파일 안에서만 쓰는 상수 17개의 export를 뗐다. 테스트의 transpile 후 실행 코드 15곳은 `runTranspiledInContext`로 모았다.
-  - 페이지 조회 (Opus): Excel 다운로드와 달력·분석이 `readAllTransactionPages` 하나로 읽는다. 건수·빠진 페이지·중복 id 검사는 그대로이고 `supabase!` 단언을 없앴다.
-  - UI (Opus): `BottomSheet`(빠른 입력·수정·메모 규칙 시트), `ModalCard`(가운데 팝업 4개), `MonthNav`(달력·분석 월 이동), `saveCompletePopupProps`(저장완료 팝업 3화면), `okPayloadOrThrow`(조회 hook 3개), 메모 규칙 `fetchRules` 하나로 정리했다.
-  - 문서: TASKS.md에 Task가 26개라 Task 84~99를 보관본으로 옮겼다.
-- 화면 차이: 빠른 입력 시트 닫기 버튼에 `shrink-0`이 붙었다(다른 두 시트와 같아짐, 화면 변화 없음). 대화상자 속성 순서만 바뀌었다. 문구·class·aria는 같다.
-- 동작 차이: Excel 다운로드가 실패할 때 서버 로그에 남는 영어 오류 문구 2개가 공통 문구로 바뀌었다("completeness could not be verified" → "row count could not be verified"). 사용자에게 보이는 문구는 같다.
-- 테스트: 소스 문자열 검사가 깨진 곳은 같은 의도로 고쳤다(06 월 입력·시트·Customize, 07 저장완료 팝업·ConfirmDialog, 08 검색 날짜 비교). 공통 컴포넌트의 class·aria 검사와 `saveCompletePopupProps` 실행 검사를 추가했다.
-- 검증: 단계마다 `npm run verify:isolated` exit 0, `tsc --noEmit` 통과. 도메인 126, origin 49, intake 15, route 50(모두 이전과 같음). `/code-review high`에서 동작 버그는 없었다.
-- 줄 수: 수정 파일 +727/−1016, 새 파일 5개 +273 → 전체 약 16줄 감소. 앱 코드(app·components·lib)는 중복을 공통 파일로 옮긴 것이라 거의 같고, scripts는 테스트 검사를 늘리고도 28줄 줄었다.
-- 실행하지 못한 항목: 실제 브라우저 화면 확인, iPhone Safari·설치형 PWA 실기기 검증 없음. 의존성·DB를 바꾸지 않아 `npm audit`·supabase smoke는 생략했다.
 
 ### Task 110: 안 쓰는 코드 삭제·메모 규칙 저장 처리 중복 정리 (2026-11-29)
 
@@ -185,3 +165,23 @@
   - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
   - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 140건 [신규 4건 포함], PWA 문법, 프로덕션 빌드, 인증 설정, Origin 49, 단축어 intake 15, route 50).
 - 실행하지 못한 항목: iPhone Safari·설치형 PWA·VoiceOver·200% 글꼴 확대 및 실기기 OS 다크/고대비 스와이프 체감 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포는 사용자 승인 전.
+
+### Task 119: 비차단 완료 배너 전환 및 브라우저 기본 확인창 통합 (2026-12-03)
+
+- 배경: Apple HIG UI/UX 개선 티켓 03(`.scratch/apple-hig-ui-polish/issues/03-nonblocking-feedback-and-confirm-dialogs.md`). 거래 기록·전기 기록·알림 자동 분류 규칙의 저장·수정·삭제 완료 시 전체 화면을 막던 모달 팝업을 비차단 인라인 배너로 전환하고, 오프라인 배너·당겨서 새로고침에 남아 있던 `window.confirm`을 앱의 `ConfirmDialog`로 통합하며 오프라인 배너 버튼 터치 타겟을 44px 이상으로 상향한다.
+- 범위: `components/transactions/transaction-save-complete-popup.tsx`, `components/pwa/pwa-status-banner.tsx`, `components/pwa/pwa-provider.tsx`(필요 시 테스트/컨텍스트 경계 노출), `lib/pwa/pull-refresh.ts`, `components/layout/pull-to-refresh.tsx`, `scripts/domain-tests/11-nonblocking-feedback-confirm-dialogs.cjs`, `scripts/domain-smoke-test.cjs`, `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`.
+- 완료 기준:
+  - 거래 기록·전기 기록·알림 규칙의 저장·수정·삭제 완료 시 전체 화면 차단 모달(`inset-0`, `data-app-overlay`, 강제 포커스) 대신 상단 고정 비차단 인라인 배너(`role="status"`, `aria-atomic="true"`, 명시적 44px 닫기 버튼, 시맨틱 토큰·`focus-visible` 링)가 표시된다.
+  - 오프라인 배너의 거절 항목 지우기 확인과 당겨서 새로고침의 미저장 입력 경고가 `window.confirm` 없이 앱의 `ConfirmDialog`(`role="alertdialog"`, 취소 기본 포커스)로 동작한다.
+  - 오프라인 배너의 `재시도`·`지우기` 버튼 높이가 최소 44px(`min-h-11`/`h-11`) 이상이고, 시맨틱 다크/고대비 토큰과 `focus-visible` 링이 적용된다.
+  - 합의된 TDD 테스트 심 4건(비차단 배너 계약, 오프라인 배너·확인창 계약, 당겨서 새로고침 비동기 확인 계약, 전역 `window.confirm` 미사용 회귀)을 추가하고 `npm run verify:isolated`가 통과한다.
+- 결과:
+  - 비차단 완료 배너(`components/transactions/transaction-save-complete-popup.tsx`): 전체 화면 차단 오버레이(`data-app-overlay`, `inset-0`, 배경 덮개)와 강제 포커스 이동을 제거하고 상단 안전 영역 아래 고정(`pointer-events-none` 래퍼 + `pointer-events-auto` 카드, `role="status"`, `aria-live="polite"`, `aria-atomic="true"`) 비차단 배너로 전환. 명시적 44px(`h-11 w-11`) 닫기 버튼, `focus-visible` 링, 시맨틱 다크/고대비 토큰(`--surface-elevated`, `--border`, `--foreground`, `--text-secondary`, `--accent-soft`/`--accent-strong`, `--danger-bg`/`--danger-fg`)을 적용해 달력·분석·전기·알림 자동 분류 규칙 4개 화면을 일관되게 전환.
+  - 오프라인 상태 배너(`components/pwa/pwa-status-banner.tsx`, `components/pwa/pwa-provider.tsx`): `window.confirm`을 제거하고 거절 항목 지우기 확인을 `ConfirmDialog`(`role="alertdialog"`, 취소 기본 포커스, 소비일자·카테고리·금액·메모·사유 표시)로 통합. `재시도`·`지우기` 버튼 높이를 `min-h-11`(44px+)로 상향하고 시맨틱 다크/고대비 토큰과 `focus-visible` 링을 적용. 테스트 경계 주입을 위해 `PwaContext`/`PwaContextValue`를 공개 export.
+  - 당겨서 새로고침 확인창(`lib/pwa/pull-refresh.ts`, `components/layout/pull-to-refresh.tsx`): `refreshPageSafely`의 `confirmDiscard`를 비동기(`boolean | Promise<boolean>`)까지 지원하고 확인 대기 후 오프라인/`busy` 전환 시 새로고침을 재차단하도록 확장. `PullToRefresh`의 `window.confirm`을 `ConfirmDialog`(`role="alertdialog"`, 취소 기본 포커스, `data-pull-refresh-confirm` 자기 모달 경합 제외, unmount 시 대기 프라미스 취소 정리)로 교체하고 상태 pill을 시맨틱 토큰으로 전환.
+  - 테스트(`scripts/domain-tests/11-nonblocking-feedback-confirm-dialogs.cjs`, `scripts/domain-smoke-test.cjs`, `scripts/domain-tests/06-memo-rules-settings.cjs`, `scripts/domain-tests/07-screens-electric-analytics.cjs`): TDD(Red → Green) 수직 슬라이스 4건 추가. 구 `06-memo-rules-settings.cjs`의 `window.confirm` 문자열 단언 1곳과 구 `07-screens-electric-analytics.cjs`의 팝업 `X` 아이콘/시맨틱 토큰 단언 2곳을 정합화.
+  - 문서 정리: `Task 109`를 `docs/TASKS_ARCHIVE.md`로 이동(`docs/TASKS.md` 10개 항목 유지).
+- 검증:
+  - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
+  - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 144건 [신규 4건 포함], PWA 문법, 프로덕션 빌드, 인증 설정, Origin 49, 단축어 intake 15, route 50).
+- 실행하지 못한 항목: iPhone Safari·설치형 PWA·VoiceOver·실제 OS 다크/고대비에서의 상단 배너 안전 영역 배치·당겨서 새로고침 확인창 조작감 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포는 사용자 승인 전.

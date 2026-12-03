@@ -1,4 +1,4 @@
-# 작업 목록 보관본 (Task 1~108)
+# 작업 목록 보관본 (Task 1~109)
 
 `docs/TASKS.md`에서 옮긴 완료 기록이다. 내용은 고치지 않는다. 새 항목은 `docs/TASKS.md`에만 추가한다.
 
@@ -1698,3 +1698,23 @@
 - 테스트: 도메인 Task 107 항목에 [입금]·"금액수정" 없음, [수정]·두 칸 2열 배치 검사 추가.
 - 검증: `npm run verify:isolated` exit 0. 도메인 126, route 50.
 - 남은 위험: 390px 폭에서 두 칸 입력 영역은 약 100px라 9자리(100,000,000) 이상은 칸 안에서 가로로 밀려 보일 수 있다(입력·저장에는 문제 없음). 실제 브라우저 화면 확인 없음, iPhone 실기기 미검증.
+
+### Task 109: 중복 코드 제거·가독성 리팩토링 (2026-11-27)
+
+- 배경: 사용자 요청. 중복 코드를 줄이고 읽기 쉽게 정리한다. 동작·화면·문구·금액 계산은 바꾸지 않는다.
+- 범위: API 라우트 공통 헬퍼(400 문구·no-store·Supabase 미설정·id 검사), 스크립트 공통 헬퍼(env 읽기·smoke 서버·transpile 로더), 날짜 헬퍼·불필요한 export 정리, 거래 페이지 조회 루프 통합, UI 공통 틀(하단 시트·가운데 팝업·월 이동·저장완료 팝업 문구), 클라이언트 응답 처리. 소스 문자열 테스트는 같은 의도로 고친다.
+- 제외: 금액·환율 계산 함수(`roundDivide`, 소수 파싱·포맷, USD 입력 정리), gateway 응답 분기, 시간대가 다른 월 범위 함수. 의존성·DB·환경변수 변경 없음.
+- 완료 기준: `npm run verify:isolated` 통과, 도메인·route 테스트 수가 줄지 않는다, 순감소 줄 수 기록.
+- 결과 (단계마다 사용한 모델):
+  - API (Sonnet): `lib/api/errors.ts`에 `invalidRequestFormat`, `jsonNoStore`, `invalidIdResponse`를 만들고 16개 route에 적용했다. `requireSupabase` 래퍼도 만들어 봤지만 원래 2줄보다 길어져 되돌렸다.
+  - 스크립트 (Haiku): 같은 코드가 두 벌 있던 env 읽기 함수를 `scripts/lib/local-env.mjs`로, smoke 서버 헬퍼(`appendLog`·`waitForServer`·`stopServer`·`formatFailure`)를 `scripts/lib/smoke-server.mjs`로 옮겼다.
+  - 날짜·export (Sonnet): 화면마다 따로 있던 `today`·`firstDayOfMonth`·`formatDateValue`를 `lib/calendar/date.ts`의 함수로 바꿨다. 기기 시간 기준이 같은지 먼저 확인했다. 전기의 `isMonthValue`는 달력 쪽 함수를 다시 내보낸다. 단순히 다른 함수를 부르기만 하던 `sumCurrencyAmounts`를 지웠다. 같은 파일 안에서만 쓰는 상수 17개의 export를 뗐다. 테스트의 transpile 후 실행 코드 15곳은 `runTranspiledInContext`로 모았다.
+  - 페이지 조회 (Opus): Excel 다운로드와 달력·분석이 `readAllTransactionPages` 하나로 읽는다. 건수·빠진 페이지·중복 id 검사는 그대로이고 `supabase!` 단언을 없앴다.
+  - UI (Opus): `BottomSheet`(빠른 입력·수정·메모 규칙 시트), `ModalCard`(가운데 팝업 4개), `MonthNav`(달력·분석 월 이동), `saveCompletePopupProps`(저장완료 팝업 3화면), `okPayloadOrThrow`(조회 hook 3개), 메모 규칙 `fetchRules` 하나로 정리했다.
+  - 문서: TASKS.md에 Task가 26개라 Task 84~99를 보관본으로 옮겼다.
+- 화면 차이: 빠른 입력 시트 닫기 버튼에 `shrink-0`이 붙었다(다른 두 시트와 같아짐, 화면 변화 없음). 대화상자 속성 순서만 바뀌었다. 문구·class·aria는 같다.
+- 동작 차이: Excel 다운로드가 실패할 때 서버 로그에 남는 영어 오류 문구 2개가 공통 문구로 바뀌었다("completeness could not be verified" → "row count could not be verified"). 사용자에게 보이는 문구는 같다.
+- 테스트: 소스 문자열 검사가 깨진 곳은 같은 의도로 고쳤다(06 월 입력·시트·Customize, 07 저장완료 팝업·ConfirmDialog, 08 검색 날짜 비교). 공통 컴포넌트의 class·aria 검사와 `saveCompletePopupProps` 실행 검사를 추가했다.
+- 검증: 단계마다 `npm run verify:isolated` exit 0, `tsc --noEmit` 통과. 도메인 126, origin 49, intake 15, route 50(모두 이전과 같음). `/code-review high`에서 동작 버그는 없었다.
+- 줄 수: 수정 파일 +727/−1016, 새 파일 5개 +273 → 전체 약 16줄 감소. 앱 코드(app·components·lib)는 중복을 공통 파일로 옮긴 것이라 거의 같고, scripts는 테스트 검사를 늘리고도 28줄 줄었다.
+- 실행하지 못한 항목: 실제 브라우저 화면 확인, iPhone Safari·설치형 PWA 실기기 검증 없음. 의존성·DB를 바꾸지 않아 `npm audit`·supabase smoke는 생략했다.
