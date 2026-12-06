@@ -14,12 +14,22 @@ type ConfirmDialogProps = {
   /** 삭제 대상을 보여주는 항목 (예: [["카테고리", "식비"], ["금액", "120,000 VND"]]) */
   details: [label: string, value: string][];
   confirmLabel: string;
+  /** 팝업이 열릴 때 기본 포커스를 둘 버튼. 생략하면 안전한 취소 버튼이다. */
+  defaultFocus?: "cancel" | "confirm";
   onCancel: () => void;
   onConfirm: () => void;
 };
 
-/** 되돌릴 수 없는 작업 전에 대상을 보여주고 확인받는다. 기본 포커스는 취소 버튼이다. */
-export function ConfirmDialog({ title, description, details, confirmLabel, onCancel, onConfirm }: ConfirmDialogProps) {
+/** 되돌릴 수 없는 작업 전에 대상을 보여주고 확인받는다. 기본 포커스는 취소 버튼이며 필요 시 confirm으로 지정할 수 있다. */
+export function ConfirmDialog({
+  title,
+  description,
+  details,
+  confirmLabel,
+  defaultFocus = "cancel",
+  onCancel,
+  onConfirm,
+}: ConfirmDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
   const detailsId = useId();
@@ -48,14 +58,20 @@ export function ConfirmDialog({ title, description, details, confirmLabel, onCan
       </dl>
       <div className="grid grid-cols-2 gap-2">
         <button
-          ref={initialFocusRef}
+          ref={defaultFocus === "cancel" ? initialFocusRef : undefined}
           type="button"
           onClick={onCancel}
-          className="h-11 rounded-md bg-[var(--surface-subtle)] px-3 text-sm font-semibold text-[var(--foreground)]"
+          className="h-11 rounded-md bg-[var(--surface-subtle)] px-3 text-sm font-semibold text-[var(--foreground)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
         >
           취소
         </button>
-        <ActionButton type="button" size="md" variant="danger" onClick={onConfirm}>
+        <ActionButton
+          ref={defaultFocus === "confirm" ? initialFocusRef : undefined}
+          type="button"
+          size="md"
+          variant="danger"
+          onClick={onConfirm}
+        >
           {confirmLabel}
         </ActionButton>
       </div>

@@ -329,7 +329,7 @@ test("소비 입력·수정 시트는 필드 순서·금액 라벨·2버튼 바 
     assert.match(source, /onClose:\s*requestClose/, `${label}: Escape 키(useModalDialogFocus)도 requestClose를 거쳐야 합니다`);
     assert.match(source, /<BottomSheet[\s\S]*?draft=\{/, `${label}: BottomSheet에 draft 상태를 전달해야 합니다`);
     assert.match(source, /<BottomSheet[\s\S]*?onClose=\{requestClose\}/, `${label}: BottomSheet 닫기·스와이프·배경 탭이 requestClose를 거쳐야 합니다`);
-    assert.match(source, /<ConfirmDialog[\s\S]*?confirmLabel="버리기"/, `${label}: 미저장 변경 버리기 확인창이 있어야 합니다`);
+    assert.match(source, /<ConfirmDialog[\s\S]*?confirmLabel="확인"[\s\S]*?defaultFocus="confirm"/, `${label}: 미저장 변경 버리기 확인창은 기본 포커스 '확인'으로 연결되어야 합니다`);
   }
 
   // 6. 알림 자동 분류 규칙 시트 인라인 수정 2버튼 바도 [취소(좌) | 수정 저장(우)] 순서로 통일

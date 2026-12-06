@@ -159,14 +159,14 @@ export function TransactionEditSheet({
           {confirmingDiscard && (
             <ConfirmDialog
               title="수정한 내용을 버릴까요?"
-              description="저장하지 않은 수정 내용은 사라집니다. 이미 저장한 거래 기록은 그대로입니다."
               details={[
                 ["날짜", formatDateLabel(form.spentDate || transaction.spentDate)],
                 ["카테고리", form.category],
                 ...(form.inputAmount ? [["금액", formatCurrencyAmount(form.inputAmount, transaction.inputCurrency)] as [string, string]] : []),
                 ...(form.memo.trim() ? [["메모", form.memo.trim()] as [string, string]] : []),
               ]}
-              confirmLabel="버리기"
+              confirmLabel="확인"
+              defaultFocus="confirm"
               onCancel={() => setConfirmingDiscard(false)}
               onConfirm={() => {
                 setConfirmingDiscard(false);

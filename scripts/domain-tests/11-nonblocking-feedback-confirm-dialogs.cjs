@@ -12,7 +12,7 @@ const { requireProject, rootDir, runTranspiledInContext, test } = require("./har
 const FORBIDDEN_LIGHT_HARDCODES =
   /(?:^|[\s"])(bg-white(?:\/70)?|bg-slate-950\/35|bg-amber-50|bg-red-50|text-slate-950|text-slate-800|text-slate-700|text-slate-500|text-amber-900|text-amber-800|text-red-700|text-red-600|border-amber-200|ring-emerald-100|ring-slate-200)(?=[\s"])/;
 
-test("완료 피드백 배너는 전체 화면을 막지 않는 상단 status 배너와 44px 닫기 버튼·시맨틱 토큰 계약을 충족한다", () => {
+test("완료 피드백 팝업은 중앙 오버레이 모달, 키보드 닫기 및 시맨틱 토큰 계약을 충족한다", () => {
   const { TransactionSaveCompletePopup, saveCompletePopupProps } = requireProject(
     "components/transactions/transaction-save-complete-popup.tsx",
   );
@@ -28,26 +28,20 @@ test("완료 피드백 배너는 전체 화면을 막지 않는 상단 status �
     }),
   );
 
-  // 전체 화면 차단 오버레이·배경 덮개 제거 및 비차단 래퍼 유지
-  assert.doesNotMatch(savedHtml, /data-app-overlay/);
-  assert.doesNotMatch(savedHtml, /\binset-0\b/);
-  assert.match(savedHtml, /pointer-events-none/);
-  assert.match(savedHtml, /pointer-events-auto/);
-  assert.match(savedHtml, /role="status"/);
-  assert.match(savedHtml, /aria-atomic="true"/);
+  // 중앙 모달 팝업 복원 계약 (오버레이 + 시맨틱 토큰 + 라이트 하드코딩 금지)
+  assert.match(savedHtml, /data-app-overlay/);
+  assert.match(savedHtml, /\binset-0\b/);
+  assert.match(savedHtml, /aria-label="저장 완료 메시지 닫기"/);
   assert.match(savedHtml, /저장 완료/);
   assert.match(savedHtml, /소비 내역이 기록되었습니다\./);
+  assert.match(savedHtml, /var\(--overlay\)/);
   assert.match(savedHtml, /var\(--surface-elevated\)/);
+  assert.match(savedHtml, /var\(--border\)/);
+  assert.match(savedHtml, /var\(--foreground\)/);
+  assert.match(savedHtml, /var\(--text-secondary\)/);
   assert.match(savedHtml, /var\(--accent-soft\)/);
   assert.match(savedHtml, /var\(--accent-strong\)/);
   assert.doesNotMatch(savedHtml, FORBIDDEN_LIGHT_HARDCODES);
-
-  // 명시적 닫기 버튼: 44px 터치 타겟 + focus-visible 링
-  const closeButtonMatch = savedHtml.match(/<button\b[^>]*aria-label="[^"]*닫기"[^>]*>/);
-  assert.ok(closeButtonMatch, "완료 배너에 명시적 닫기 버튼이 있어야 합니다");
-  assert.match(closeButtonMatch[0], /\b(h-11|min-h-11)\b/);
-  assert.match(closeButtonMatch[0], /\b(w-11|min-w-11)\b/);
-  assert.match(closeButtonMatch[0], /focus-visible:/);
 
   // 삭제 완료(danger 톤) 계약
   const deletedHtml = renderToStaticMarkup(
@@ -60,6 +54,7 @@ test("완료 피드백 배너는 전체 화면을 막지 않는 상단 status �
       onClose: () => {},
     }),
   );
+  assert.match(deletedHtml, /aria-label="삭제 완료 메시지 닫기"/);
   assert.match(deletedHtml, /삭제 완료/);
   assert.match(deletedHtml, /계량기 기록이 삭제되었습니다\./);
   assert.match(deletedHtml, /var\(--danger-bg\)/);

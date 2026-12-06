@@ -189,14 +189,14 @@ export function CalendarQuickAddSheet({
           {confirmingDiscard && (
             <ConfirmDialog
               title="입력한 내용을 버릴까요?"
-              description="저장하지 않은 입력은 사라집니다."
               details={[
                 ["날짜", formatDateLabel(spentDate || initialDate)],
                 ["카테고리", category],
                 ...(formattedInput ? [["금액", `${formattedInput} ${selectedCurrency}`] as [string, string]] : []),
                 ...(memo.trim() ? [["메모", memo.trim()] as [string, string]] : []),
               ]}
-              confirmLabel="버리기"
+              confirmLabel="확인"
+              defaultFocus="confirm"
               onCancel={() => setConfirmingDiscard(false)}
               onConfirm={() => {
                 setConfirmingDiscard(false);

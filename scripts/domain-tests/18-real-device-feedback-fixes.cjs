@@ -86,38 +86,29 @@ test("심 1: iOS PWA 상단 Dynamic Island 걸림·블러 방지를 위해 viewp
 });
 
 function createPopupHookHarness() {
-  const timers = new Map();
-  let nextTimerId = 1;
-  const clearedIds = [];
   const refs = [];
   const effects = [];
+  const focusCalls = [];
   let refCursor = 0;
   let effectCursor = 0;
-
-  const fakeWindow = {
-    setTimeout: (fn, delay) => {
-      const id = nextTimerId++;
-      timers.set(id, { fn, delay });
-      return id;
-    },
-    clearTimeout: (id) => {
-      clearedIds.push(id);
-      timers.delete(id);
-    },
-  };
 
   const exportsObj = {};
   const context = vm.createContext({
     exports: exportsObj,
     module: { exports: exportsObj },
-    window: fakeWindow,
     require: (request) => {
       if (request === "react") {
         return {
           ...React,
           useRef: (initial) => {
             const index = refCursor++;
-            if (!(index in refs)) refs[index] = { current: initial };
+            if (!(index in refs)) {
+              refs[index] = {
+                current: initial === null
+                  ? { focus: (options) => focusCalls.push(options) }
+                  : initial,
+              };
+            }
             return refs[index];
           },
           useEffect: (callback, deps) => {
@@ -144,77 +135,47 @@ function createPopupHookHarness() {
   runTranspiledInContext("components/transactions/transaction-save-complete-popup.tsx", context, { jsx: true });
 
   return {
-    Popup: context.module.exports.TransactionSaveCompletePopup,
-    timers,
-    clearedIds,
+    focusCalls,
     render(props) {
       refCursor = 0;
       effectCursor = 0;
       return context.module.exports.TransactionSaveCompletePopup(props);
     },
-    unmount() {
-      for (const entry of effects) {
-        if (entry?.cleanup) {
-          entry.cleanup();
-          entry.cleanup = null;
-        }
-      }
-    },
   };
 }
 
-test("심 2: 완료 배너는 기본 1.8초 후 자동으로 닫히고 리렌더·언마운트 시 타이머를 안전하게 유지·정리한다", () => {
+test("심 2 (Task 122 복원): 저장·삭제 완료 팝업은 마운트 시 자동 포커스하고 클릭·Enter·Escape로 닫힌다", () => {
   const harness = createPopupHookHarness();
-  let firstClosed = 0;
-  let secondClosed = 0;
+  let closedCount = 0;
 
-  // 1) 마운트 시 1800ms 타이머 1개 등록
-  harness.render({
+  const element = harness.render({
     title: "저장 완료",
     description: "소비 내역이 기록되었습니다.",
-    onClose: () => { firstClosed += 1; },
+    onClose: () => { closedCount += 1; },
   });
-  assert.equal(harness.timers.size, 1, "기본 마운트 시 자동 닫힘 타이머가 1개 등록되어야 한다");
-  const [firstId, firstTimer] = [...harness.timers.entries()][0];
-  assert.equal(firstTimer.delay, 1800, "기본 자동 닫힘 시간은 1800ms여야 한다");
 
-  // 2) 부모 리렌더로 새 onClose 함수가 와도 타이머가 리셋되지 않고, 만료 시 최신 onClose 호출
-  harness.render({
-    title: "저장 완료",
-    description: "소비 내역이 기록되었습니다.",
-    onClose: () => { secondClosed += 1; },
-  });
-  assert.equal(harness.clearedIds.length, 0, "onClose 함수 참조 변경만으로 타이머가 초기화되면 안 된다");
-  assert.equal(harness.timers.size, 1);
-  firstTimer.fn();
-  assert.equal(firstClosed, 0);
-  assert.equal(secondClosed, 1, "타이머 만료 시 최신 onClose가 1회 호출되어야 한다");
+  assert.equal(element.type, "button", "완료 팝업은 전체 오버레이 닫기 버튼이어야 한다");
+  assert.equal(element.props["data-app-overlay"], true);
+  assert.equal(harness.focusCalls.length, 1, "마운트 시 버튼에 자동 포커스해야 한다");
+  assert.equal(harness.focusCalls[0]?.preventScroll, true, "자동 포커스는 preventScroll: true로 호출되어야 한다");
 
-  // 3) 언마운트 시 타이머 정리
-  const unmountHarness = createPopupHookHarness();
-  let closedAfterUnmount = 0;
-  unmountHarness.render({
-    title: "수정 완료",
-    description: "계량기 수치가 수정되었습니다.",
-    onClose: () => { closedAfterUnmount += 1; },
-  });
-  assert.equal(unmountHarness.timers.size, 1);
-  const [unmountTimerId] = [...unmountHarness.timers.keys()];
-  unmountHarness.unmount();
-  assert.deepEqual(unmountHarness.clearedIds, [unmountTimerId], "언마운트 시 등록된 타이머를 clearTimeout 해야 한다");
-  assert.equal(unmountHarness.timers.size, 0);
-  assert.equal(closedAfterUnmount, 0);
-  assert.equal(firstId, 1);
+  element.props.onClick();
+  assert.equal(closedCount, 1);
 
-  // 4) autoCloseMs={null}이면 타이머 미등록
-  const manualHarness = createPopupHookHarness();
-  manualHarness.render({
-    title: "삭제 완료",
-    description: "소비 내역이 삭제되었습니다.",
-    autoCloseMs: null,
-    onClose: () => {},
-  });
-  assert.equal(manualHarness.timers.size, 0, "autoCloseMs가 null이면 자동 닫힘 타이머를 등록하지 않아야 한다");
+  let enterPrevented = false;
+  element.props.onKeyDown({ key: "Enter", preventDefault: () => { enterPrevented = true; } });
+  assert.equal(enterPrevented, true);
+  assert.equal(closedCount, 2);
+
+  let escPrevented = false;
+  element.props.onKeyDown({ key: "Escape", preventDefault: () => { escPrevented = true; } });
+  assert.equal(escPrevented, true);
+  assert.equal(closedCount, 3);
+
+  let tabPrevented = false;
+  element.props.onKeyDown({ key: "Tab", preventDefault: () => { tabPrevented = true; } });
+  assert.equal(tabPrevented, false);
+  assert.equal(closedCount, 3);
 });
 
 test("심 3: 달력 탭에서 소비 입력 버튼·기호·녹색 점선을 제거하고 금액 잘림 및 바텀 시트 포커스 테두리 잘림을 해소한다", () => {
@@ -346,12 +307,18 @@ function boxesOverlap(a, b) {
   return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop;
 }
 
-test("심 4: 분석 탭 파이 차트 라벨 레이아웃은 극단 분포에서도 라벨끼리 겹치지 않고 컨테이너 안에 배치된다", () => {
+test("심 4 (Task 122 확대·최적화): 분석 탭 파이 차트는 지름 200px 이상 크기와 원호 기반 겹침 0건 라벨·선택적 지시선을 보장한다", () => {
   const {
     PIE_CHART_WIDTH,
     PIE_CHART_HEIGHT,
+    PIE_CENTER_X,
+    PIE_DONUT_RADIUS,
+    PIE_DONUT_STROKE_WIDTH,
     computePieLabelPositions,
   } = requireProject("lib/analytics/pie-labels.ts");
+
+  const outerDiameter = (PIE_DONUT_RADIUS + PIE_DONUT_STROKE_WIDTH / 2) * 2;
+  assert.ok(outerDiameter >= 200, `도넛 외경 지름(${outerDiameter}px)은 200px 이상으로 크게 표시되어야 한다`);
 
   const distributions = [
     {
@@ -418,6 +385,19 @@ test("심 4: 분석 탭 파이 차트 라벨 레이아웃은 극단 분포에서
       }
     }
   }
+
+  // 균등 분할에서는 라벨이 각 조각 바로 위에 배치되어 불필요한 지시선이 생기지 않아야 한다.
+  const equalLabels = computePieLabelPositions(distributions[2].summaries);
+  assert.ok(equalLabels.every((label) => !label.needsLeaderLine), "균등 분할에서는 불필요한 지시선 없이 도넛 외곽에 배치되어야 한다");
+
+  // 소수 조각 밀집 시에는 충돌 회피로 밀린 라벨에 지시선이 활성화되어야 한다.
+  const crowdedLabels = computePieLabelPositions(distributions[0].summaries);
+  assert.ok(crowdedLabels.some((label) => label.needsLeaderLine), "밀집 조각으로 밀려난 라벨은 지시선으로 조각을 가리켜야 한다");
+
+  // 단일 100% 카테고리는 정중앙에 대칭 배치되어야 한다.
+  const singleLabels = computePieLabelPositions(distributions[3].summaries);
+  assert.equal(singleLabels[0].x, PIE_CENTER_X);
+  assert.equal(singleLabels[0].needsLeaderLine, false);
 
   // AnalyticsView 파이 차트가 computePieLabelPositions와 지시선(polyline/line)을 사용한다.
   const analyticsSrc = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
@@ -522,4 +502,81 @@ test("심 5: 설정 탭 테마 선택(기기 자동·라이트·다크)이 저�
 
   const databaseViewSrc = fs.readFileSync(path.join(rootDir, "components/database/database-view.tsx"), "utf8");
   assert.match(databaseViewSrc, /ThemeSelectionSection/, "설정 탭(DatabaseView)에 ThemeSelectionSection이 렌더링되어야 한다");
+});
+
+test("Task 122: ConfirmDialog defaultFocus와 소비 입력·수정 버리기 팝업(확인·안내 문구 제거) 계약을 충족한다", () => {
+  const initialFocusRefToken = { current: null };
+  const dialogRefToken = { current: null };
+
+  const exportsObj = {};
+  let idSeq = 0;
+  const context = vm.createContext({
+    exports: exportsObj,
+    module: { exports: exportsObj },
+    require: (request) => {
+      if (request === "react") {
+        return { ...React, useId: () => `id-${++idSeq}` };
+      }
+      if (request === "@/components/ui/use-modal-dialog-focus") {
+        return { useModalDialogFocus: () => ({ dialogRef: dialogRefToken, initialFocusRef: initialFocusRefToken }) };
+      }
+      if (request.startsWith("@/")) return requireProject(request.slice(2));
+      return require(request);
+    },
+  });
+
+  runTranspiledInContext("components/ui/confirm-dialog.tsx", context, { jsx: true });
+  const { ConfirmDialog } = context.module.exports;
+
+  function findButtons(node, acc = []) {
+    if (!node || typeof node !== "object") return acc;
+    if (Array.isArray(node)) {
+      for (const child of node) findButtons(child, acc);
+      return acc;
+    }
+    if (node.type === "button" || (typeof node.type === "function" && node.type.name === "ActionButton")) {
+      acc.push(node);
+    }
+    if (node.props?.children) findButtons(node.props.children, acc);
+    return acc;
+  }
+
+  // 기본(defaultFocus 생략): 취소 버튼에 initialFocusRef 연결
+  const defaultTree = ConfirmDialog({
+    title: "이 소비 내역을 삭제할까요?",
+    details: [["카테고리", "식비"]],
+    confirmLabel: "삭제",
+    onCancel: () => {},
+    onConfirm: () => {},
+  });
+  const defaultButtons = findButtons(defaultTree);
+  assert.equal(defaultButtons.length, 2);
+  assert.equal(defaultButtons[0].props.ref, initialFocusRefToken, "기본값에서는 취소 버튼이 초기 포커스를 받아야 한다");
+  assert.equal(defaultButtons[1].props.ref, undefined);
+
+  // defaultFocus="confirm": 확인 버튼에 initialFocusRef 연결
+  const confirmTree = ConfirmDialog({
+    title: "수정한 내용을 버릴까요?",
+    details: [["카테고리", "식비"]],
+    confirmLabel: "확인",
+    defaultFocus: "confirm",
+    onCancel: () => {},
+    onConfirm: () => {},
+  });
+  const confirmButtons = findButtons(confirmTree);
+  assert.equal(confirmButtons.length, 2);
+  assert.equal(confirmButtons[0].props.ref, undefined);
+  assert.equal(confirmButtons[1].props.ref, initialFocusRefToken, "defaultFocus='confirm'에서는 확인 버튼이 초기 포커스를 받아야 한다");
+
+  // 소비 입력·수정 시트 버리기 팝업: '확인' 텍스트, defaultFocus="confirm", 불필요한 안내 문구 제거
+  const editSrc = fs.readFileSync(path.join(rootDir, "components/transactions/transaction-edit-sheet.tsx"), "utf8");
+  const quickAddSrc = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-quick-add-sheet.tsx"), "utf8");
+
+  assert.doesNotMatch(editSrc, /저장하지 않은 수정 내용은 사라집니다/, "소비 수정 버리기 팝업에서 안내 문구가 삭제되어야 한다");
+  assert.doesNotMatch(editSrc, /confirmLabel="버리기"/, "소비 수정 버리기 팝업 버튼은 '확인'이어야 한다");
+  assert.match(editSrc, /title="수정한 내용을 버릴까요\?"[\s\S]*?confirmLabel="확인"[\s\S]*?defaultFocus="confirm"/);
+
+  assert.doesNotMatch(quickAddSrc, /저장하지 않은 입력은 사라집니다/, "소비 입력 버리기 팝업에서 안내 문구가 삭제되어야 한다");
+  assert.doesNotMatch(quickAddSrc, /confirmLabel="버리기"/, "소비 입력 버리기 팝업 버튼은 '확인'이어야 한다");
+  assert.match(quickAddSrc, /title="입력한 내용을 버릴까요\?"[\s\S]*?confirmLabel="확인"[\s\S]*?defaultFocus="confirm"/);
 });

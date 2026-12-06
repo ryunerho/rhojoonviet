@@ -188,7 +188,7 @@ export function AnalyticsView() {
       )}
 
       {hasDisplayData && <>
-      <section className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4">
+      <section className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-3">
         <PieChart summaries={summaries} />
       </section>
 
@@ -339,8 +339,8 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
   const ariaLabel = buildPieChartAriaLabel(summaries);
 
   return (
-    <div className="flex justify-center py-2">
-      <div className="relative aspect-[4/3] w-full max-w-[320px]">
+    <div className="flex justify-center">
+      <div className="relative aspect-[340/280] w-full max-w-[340px]">
         <svg
           role="img"
           aria-label={ariaLabel}
@@ -362,17 +362,27 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
               />
             ))}
           </g>
-          {labels.map((label) => (
-            <polyline
-              key={`line-${label.category}`}
-              aria-hidden="true"
-              fill="none"
-              stroke={label.color}
-              strokeWidth="1.25"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              points={`${label.anchorX.toFixed(1)},${label.anchorY.toFixed(1)} ${label.bendX.toFixed(1)},${label.y.toFixed(1)} ${label.connectorX.toFixed(1)},${label.y.toFixed(1)}`}
-            />
+          {labels.filter((label) => label.needsLeaderLine).map((label) => (
+            <g key={`line-${label.category}`} aria-hidden="true">
+              <line
+                x1={label.anchorX.toFixed(1)}
+                y1={label.anchorY.toFixed(1)}
+                x2={label.connectorX.toFixed(1)}
+                y2={label.connectorY.toFixed(1)}
+                stroke={label.color}
+                strokeWidth="1.5"
+                strokeOpacity="0.8"
+                strokeLinecap="round"
+              />
+              <circle
+                cx={label.anchorX.toFixed(1)}
+                cy={label.anchorY.toFixed(1)}
+                r="2.5"
+                fill={label.color}
+                stroke="var(--surface)"
+                strokeWidth="1"
+              />
+            </g>
           ))}
         </svg>
         {labels.map((summary) => (
@@ -380,7 +390,7 @@ function PieChart({ summaries }: { summaries: CategorySummary[] }) {
             key={summary.category}
             aria-hidden="true"
             className={[
-              "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded bg-[var(--surface)] px-1.5 py-0.5 text-center text-[11px] font-semibold leading-tight tabular-nums shadow-sm",
+              "pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-[var(--surface)]/95 px-2 py-0.5 text-center text-[11px] font-semibold leading-tight tabular-nums shadow-sm",
               CATEGORY_PIE_LABEL_COLORS[summary.category].className,
             ].join(" ")}
             style={{

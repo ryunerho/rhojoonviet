@@ -1,9 +1,9 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode } from "react";
 
 type ActionButtonVariant = "primary" | "outline" | "dark" | "muted" | "danger";
 type ActionButtonSize = "md" | "lg";
 
-type ActionButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ActionButtonProps = ComponentPropsWithRef<"button"> & {
   children: ReactNode;
   fullWidth?: boolean;
   size?: ActionButtonSize;
@@ -11,7 +11,7 @@ type ActionButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const baseClass =
-  "inline-flex items-center justify-center gap-2 rounded-md font-semibold transition disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)] disabled:opacity-70";
+  "inline-flex items-center justify-center gap-2 rounded-md font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:bg-[var(--surface-subtle)] disabled:text-[var(--text-muted)] disabled:opacity-70";
 
 const sizeClasses: Record<ActionButtonSize, string> = {
   md: "h-11 px-3 text-sm",
