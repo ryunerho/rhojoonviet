@@ -1,4 +1,4 @@
-# 작업 목록 보관본 (Task 1~111)
+# 작업 목록 보관본 (Task 1~112)
 
 `docs/TASKS.md`에서 옮긴 완료 기록이다. 내용은 고치지 않는다. 새 항목은 `docs/TASKS.md`에만 추가한다.
 
@@ -1757,3 +1757,13 @@
   - Task 109·110 화면(시트·팝업·메모 규칙 저장 완료 팝업·Excel 다운로드·계좌 잔고 [수정] 등): 사용자 실사용 QA 통과.
 - 검증: `grep -n 'TASKS_ARCHIVE\|4800' CLAUDE.md`(4800 없음), D-030 해당 행 확인, `find docs -maxdepth 1 -type f | sort`. 앱 코드 변경 없음.
 - 실행하지 못한 항목: 없음. 커밋·push는 `/commit` 입력 전.
+
+### Task 112: 의존성 범위 안 업데이트 (2026-11-29)
+
+- 배경: 사용자 승인("4번: 승인할게. 진행 해 줘.", 2026-11-29). 보안 문제는 아니다.
+- 범위: `package.json`, `package-lock.json`만.
+- 완료 기준: 현재 범위 안(wanted) 버전으로 올리고 `npm audit --omit=dev` 0건, `npm run verify:isolated` 통과.
+- 결과: `@supabase/supabase-js` 2.119.0 → 2.119.2(patch), `lucide-react` 1.73.0 → 1.84.0(minor), `@types/react` 19.3.0 → 19.3.3(patch, `package.json` 범위 `^19`는 그대로).
+- 올리지 않은 것: `react`·`react-dom` 19.3.1, `typescript` 7, `eslint` 10, `@types/node` 26(범위 밖, 별도 판단 필요).
+- 검증: `npm audit --omit=dev` 취약점 0건. `npm run verify:isolated` exit 0: 도메인 125, 인증 설정 통과, origin 49, intake 15, route 50. 로그 `.scratch/verify-task111-112.log`.
+- 실행하지 못한 항목: 실제 화면 확인 없음(아이콘 모양 변화 가능성은 `lucide-react` minor 업데이트라 낮다고 추정). 커밋·push는 `/commit` 입력 전.

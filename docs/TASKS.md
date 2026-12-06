@@ -2,20 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~111은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~112는 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 112: 의존성 범위 안 업데이트 (2026-11-29)
-
-- 배경: 사용자 승인("4번: 승인할게. 진행 해 줘.", 2026-11-29). 보안 문제는 아니다.
-- 범위: `package.json`, `package-lock.json`만.
-- 완료 기준: 현재 범위 안(wanted) 버전으로 올리고 `npm audit --omit=dev` 0건, `npm run verify:isolated` 통과.
-- 결과: `@supabase/supabase-js` 2.119.0 → 2.119.2(patch), `lucide-react` 1.73.0 → 1.84.0(minor), `@types/react` 19.3.0 → 19.3.3(patch, `package.json` 범위 `^19`는 그대로).
-- 올리지 않은 것: `react`·`react-dom` 19.3.1, `typescript` 7, `eslint` 10, `@types/node` 26(범위 밖, 별도 판단 필요).
-- 검증: `npm audit --omit=dev` 취약점 0건. `npm run verify:isolated` exit 0: 도메인 125, 인증 설정 통과, origin 49, intake 15, route 50. 로그 `.scratch/verify-task111-112.log`.
-- 실행하지 못한 항목: 실제 화면 확인 없음(아이콘 모양 변화 가능성은 `lucide-react` minor 업데이트라 낮다고 추정). 커밋·push는 `/commit` 입력 전.
 
 ### Task 113: 소비 입력·수정 메모 자동완성 (2026-12-01)
 
@@ -201,3 +191,27 @@
   - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
   - `npm run verify:isolated`: 통과 (exit 0: ESLint 0 경고, 도메인 170건 [165→170, 신규 5건], PWA 문법, 프로덕션 빌드, 인증 설정, Origin 49, 단축어 intake 15, route 50).
 - 실행하지 못한 항목: iPhone 설치형 PWA·Safari에서의 Dynamic Island 상단 여백·완료 배너 1.8초 체감·달력 10px 금액 폭·바텀 시트 입력칸 테두리·파이 차트 라벨·설정 탭 테마 전환 실기기 재검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·배포는 사용자 승인 전.
+
+### Task 122: 실기기 2차 후속 — 버리기 확인 팝업 포커스·문구 개선, 완료 팝업 복원, 분석 파이 차트 확대·최적화 (2026-12-06)
+
+- 배경: Task 121 iPhone PWA 실기기 정상 동작 확인 후 사용자 추가 수정 요청 3건 반영(함께 요청된 병합 완료 원격 작업 브랜치 17개 정리는 선행 완료).
+- 범위:
+  - 버리기 확인 팝업: `components/ui/action-button.tsx`, `components/ui/confirm-dialog.tsx`, `components/calendar/calendar-quick-add-sheet.tsx`, `components/transactions/transaction-edit-sheet.tsx`.
+  - 저장·수정·삭제 완료 팝업 복원: `components/transactions/transaction-save-complete-popup.tsx`.
+  - 분석 탭 파이 차트 확대·최적화: `lib/analytics/pie-labels.ts`, `components/analytics/analytics-view.tsx`.
+  - 테스트·문서: `scripts/domain-tests/10-bottom-sheet-form-consistency.cjs`, `scripts/domain-tests/11-nonblocking-feedback-confirm-dialogs.cjs`, `scripts/domain-tests/18-real-device-feedback-fixes.cjs`, `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`.
+- 완료 기준:
+  - 소비 입력·수정 시트의 미저장 내용 버리기 확인 팝업은 확인 버튼(`확인`)에 기본 포커스가 위치해 Enter로 즉시 버릴 수 있고, `버리기` 텍스트는 `확인`으로 바뀌며 불필요한 안내 문구가 제거된다(삭제 확인 등 기존 `ConfirmDialog`는 기본 포커스 `취소` 유지).
+  - 저장·수정·삭제 완료 알림(`TransactionSaveCompletePopup`)이 기존 중앙 오버레이 팝업(아무 곳 탭·Enter/Escape 닫힘, 마운트 자동 포커스)으로 복원되면서 라이트·다크 시맨틱 토큰을 유지한다.
+  - 분석 탭 원 그래프 크기가 기존(Task 121)보다 크게 확대(지름 200px 이상)되고, 극단 분포에서도 카테고리 라벨 겹침 0건·컨테이너 내부 유지와 자연스러운 원형 배치·지시선 UI/UX를 충족한다.
+  - `npx tsc --noEmit --incremental false` 및 `npm run verify:isolated`를 모두 통과한다.
+- 결과:
+  - 병합 완료 원격 작업 브랜치 17개 삭제 완료(`origin/main`, `origin/HEAD`만 유지).
+  - 버리기 확인 팝업: `ActionButton`에 `ComponentPropsWithRef<"button">`과 `focus-visible` 링을 적용하고, `ConfirmDialog`에 `defaultFocus?: "cancel" | "confirm"`(기본 `"cancel"`)을 추가. 소비 입력(`CalendarQuickAddSheet`)·소비 수정(`TransactionEditSheet`)의 버리기 확인 팝업에 `confirmLabel="확인"`, `defaultFocus="confirm"`을 연결하고 안내 문구(`description`)를 제거(삭제 확인 등 기존 `ConfirmDialog`는 `취소` 기본 포커스 유지).
+  - 완료 팝업 복원: `TransactionSaveCompletePopup`을 기존 화면 중앙 오버레이 팝업(`data-app-overlay`, 마운트 자동 포커스, 클릭·Enter·Escape 닫힘)으로 복원하고 라이트·다크·고대비 시맨틱 토큰(`--overlay`, `--surface-elevated`, `--border`, `--foreground`, `--text-secondary`, `--accent-*`, `--danger-*`)을 적용.
+  - 분석 탭 파이 차트 확대·최적화: `lib/analytics/pie-labels.ts` 좌표계를 `340×280`, `r=80`, `strokeWidth=48`(외경 지름 `208px`, Task 121의 `128px` 대비 지름 +62.5%·면적 2.64배 확대)로 키우고, 좌·우 고정 컬럼 대신 도넛 외곽 원호(`computeArcX`)와 클러스터 단위 충돌 해소(`resolveSideCollisions`)로 자연스러운 원형 배치·단일 카테고리 정중앙 배치·겹침 0건을 구현. 충돌로 밀린 라벨에만 짧은 지시선과 기준점(`needsLeaderLine`)을 표시하고 라벨을 pill 형태(`rounded-full`)로 다듬음(`AnalyticsView` 섹션 패딩 `px-2 py-3`).
+  - 테스트·문서: `10-bottom-sheet-form-consistency.cjs`, `11-nonblocking-feedback-confirm-dialogs.cjs`, `18-real-device-feedback-fixes.cjs`를 새 정책에 맞춰 정합화하고 `ConfirmDialog` `defaultFocus` 및 소비 입력·수정 버리기 팝업 회귀 테스트를 추가(도메인 170→171건). `Task 112`를 `docs/TASKS_ARCHIVE.md`로 이동(`docs/TASKS.md` 10개 유지).
+- 검증:
+  - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
+  - `npm run verify:isolated`: 통과 (exit 0: ESLint 0 경고, 도메인 171건, PWA 문법, 프로덕션 빌드 9.7s, 인증 설정, Origin 49, 단축어 intake 15, route 50). 로그 `.scratch/verify-task122.log`.
+- 실행하지 못한 항목: iPhone 설치형 PWA·Safari·데스크톱 브라우저에서 버리기 팝업 Enter 즉시 닫기, 완료 팝업 복원 표시(라이트/다크), 분석 탭 원 그래프 크기·라벨 배치 실기기 화면 확인 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·배포는 사용자 승인 전.
