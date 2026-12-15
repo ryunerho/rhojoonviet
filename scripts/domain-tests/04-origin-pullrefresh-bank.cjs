@@ -175,7 +175,7 @@ test("bank notification reads the labeled SOL VN card approval format", () => {
   const card = (text, amountVnd, memo) =>
     assert.deepEqual(parseBankNotification(text, at), { status: "accepted", kind: "card_approval", amountVnd, spentOn: "2026-11-26", memo, ruleText: memo }, text);
 
-  // 실제 알림(시각 항목 이름이 "tlrks"로 온다)
+  // 항목 형식 알림(시각 항목 이름이 "tlrks"로 온다)
   card("Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 22,000 가게 .op*sample ride 출금가능금액 3,400,000(VND)", "22000", ".op*sample ride");
   // 줄마다 끊겨 오는 경우, 시각 항목 이름이 고쳐지거나 없는 경우, 가게 이름 뒤 쉼표
   card("Debit정상승인 SAMPLE USER님(**01)\ntlrks 26-11-2026 15:33\n금액 22,000\n가게 .op*sample ride\n출금가능금액 3,400,000(VND)", "22000", ".op*sample ride");
