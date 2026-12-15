@@ -1,4 +1,4 @@
-# 작업 목록 보관본 (Task 1~112)
+# 작업 목록 보관본 (Task 1~113)
 
 `docs/TASKS.md`에서 옮긴 완료 기록이다. 내용은 고치지 않는다. 새 항목은 `docs/TASKS.md`에만 추가한다.
 
@@ -1268,7 +1268,7 @@
   - 계좌 출금은 `계좌번호 **숫자 출금- VND 금액.` 앞부분만 보고 금액을 읽는다. 뒤 문구(잔액·참조코드·이체 설명)는 보지 않고, 메모는 지금처럼 비운다(사용자 결정).
   - 이미 "해석 불가"로 저장된 알림은 바꾸지 않는다. API·DB 변경 없음.
 - 완료 기준: `npm run verify:isolated` 통과. 위 운영 원문이 100,000 VND 계좌 출금으로 해석되는 테스트.
-- 결과: 계좌 출금 규칙을 `^계좌번호 \*\*\d+ 출금- VND 금액\.(?: |$)`로 바꿨다. 금액 바로 뒤는 마침표여야 해서 `100,0000.`·`100,000.5.`·마침표 없는 문구는 여전히 해석 불가. USD 출금·입금·카드 규칙은 그대로. 계좌번호는 `**1234`으로 고정하지 않고 지금처럼 숫자면 받는다.
+- 결과: 계좌 출금 규칙을 `^계좌번호 \*\*\d+ 출금- VND 금액\.(?: |$)`로 바꿨다. 금액 바로 뒤는 마침표여야 해서 `100,0000.`·`100,000.5.`·마침표 없는 문구는 여전히 해석 불가. USD 출금·입금·카드 규칙은 그대로. 계좌번호는 `**1234`로 고정하지 않고 지금처럼 숫자면 받는다.
 - 검증: `npm run verify:isolated` exit 0. 도메인 97개(기존 테스트에 사례 추가: 운영 원문 → 100,000 VND·메모 빈칸, 한글·괄호 설명, 뒤 문구 없음 / 해석 불가 3건), build, 인증 설정, Origin 47개, intake 15개, route 41개.
 - 미실행: 이미 "해석 불가"로 저장된 운영 알림(100,000 VND, 2026-11-04)은 고치지 않았다. 배포 전이라 실제 알림으로 확인하지 않았다.
 - 배포(2026-11-04, 사용자 승인): `be221fb`(앱)·`6e9b56a`(docs) push(첫 시도는 GitHub 500으로 거부, 재시도 성공). CI Quality run `41810530330` success, Vercel `dpl_CzYVa4VYGAT5ao5ieixLff1rXy1K` Ready·production, `6e9b56a` 커밋 상태 일치. smoke: `/login` 200, `/` 307, `/api/transactions` 401, `/api/bank-memo-rules` 401, `/manifest.webmanifest` 200, `/sw.js` 200.
@@ -1658,7 +1658,7 @@
 
 - 배경: 사용자 제보. 2026-11-26 카드 결제 알림 `Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 22,000 가게 .op*sample ride 출금가능금액 3,400,000(VND)`이 "해석 불가"로 접수됐다. SOL VN 카드 승인 알림이 `날짜/시각/금액/가맹점,출금가능금액` 형식에서 `금액 …`·`가게 …` 항목 형식으로 바뀌었는데, 해석 규칙은 옛 형식만 받았다. 계좌 출금 알림은 영향 없음.
 - 범위: `lib/bank-notification/parse.ts`(카드 승인 새 형식 정규식 추가), `scripts/domain-tests/04-origin-pullrefresh-bank.cjs`. API·DB·화면은 바꾸지 않는다.
-- 완료 기준: 제보된 알림이 `card_approval`·금액 22000·메모 `.op*sample ride`으로 해석되고, 옛 형식 테스트가 그대로 통과하며 `npm run verify:isolated`가 통과한다.
+- 완료 기준: 제보된 알림이 `card_approval`·금액 22000·메모 `.op*sample ride`로 해석되고, 옛 형식 테스트가 그대로 통과하며 `npm run verify:isolated`가 통과한다.
 - 결과: 옛 형식과 새 형식을 모두 받는다. 새 형식은 금액(`금액`)·가맹점(`가게`) 항목 이름과 `출금가능금액 …(VND)` 끝을 확인하고, 시각 앞의 항목 이름(현재 `tlrks`)은 은행 표기가 바뀔 수 있어 한 단어까지 이름과 상관없이 받는다(없어도 됨). 가맹점 뒤 쉼표는 있어도 없어도 된다. 금액 형식·0·빈 가맹점·USD·항목 이름 누락은 전처럼 해석 불가. 메모·규칙 대상(ruleText)은 가맹점 이름이고 소비일자는 전처럼 수신 시각 기준.
 - 테스트: 새 형식 해석 검사 1개 추가(실제 알림, 줄바꿈 분리, `시간` 표기, 시각 항목 이름 없음·가맹점 뒤 쉼표, 해석 불가 5종).
 - 검증: `npm run verify:isolated` exit 0, lint 경고 0. 도메인 123(122 → 123), PWA 문법, build, 인증 설정, Origin 49, intake 15, route 41.
@@ -1767,3 +1767,18 @@
 - 올리지 않은 것: `react`·`react-dom` 19.3.1, `typescript` 7, `eslint` 10, `@types/node` 26(범위 밖, 별도 판단 필요).
 - 검증: `npm audit --omit=dev` 취약점 0건. `npm run verify:isolated` exit 0: 도메인 125, 인증 설정 통과, origin 49, intake 15, route 50. 로그 `.scratch/verify-task111-112.log`.
 - 실행하지 못한 항목: 실제 화면 확인 없음(아이콘 모양 변화 가능성은 `lucide-react` minor 업데이트라 낮다고 추정). 커밋·push는 `/commit` 입력 전.
+
+### Task 113: 소비 입력·수정 메모 자동완성 (2026-12-01)
+
+- 배경: 소비 입력·수정 시트의 메모 입력칸에서 기존 거래 메모를 입력할 때 추천 문구(예: `'편'` → `'편의점'`, `'편의점-세븐일레븐'`, `'편의점-페밀리마트'`)를 선택해 저장할 수 있게 한다.
+- 범위: `lib/transactions/memo-autocomplete.ts`, `app/api/transactions/memo-suggestions/route.ts`, `lib/client/persistent-cache.ts`, `lib/client/transaction-cache.ts`, `lib/client/transaction-save-gateway.ts`, `components/transactions/use-memo-suggestions.ts`, `components/ui/use-modal-dialog-focus.ts`, `components/ui/memo-field.tsx`, `components/calendar/calendar-quick-add-sheet.tsx`, `components/transactions/transaction-edit-sheet.tsx`, `scripts/domain-tests/04-origin-pullrefresh-bank.cjs`, `scripts/domain-tests/08-lookup-hooks-memo.cjs`, `scripts/domain-tests/harness.cjs`, `scripts/route-smoke-test.mjs`.
+- 완료 기준: 기존 거래 메모 전체(1,000행 초과 페이지네이션 포함)를 집계해 클라이언트에서 즉시 필터링·추천한다(1글자 이상 입력 시 표시, 앞부분 일치·한글 자모 조합 일치·포함 일치 순, 빈도→최근일→가나다순 최대 6개). 추천 선택 시 메모칸에 채워지고 Enter 저장(D-004)·Escape 닫기·로그아웃 캐시 삭제가 유지되며 `npm run verify:isolated`를 통과한다.
+- 결과:
+  - `lib/transactions/memo-autocomplete.ts`: 공백 제거·대소문자 병합 집계(`aggregateMemoSuggestions`), 한글 자모 분해(`decomposeHangulJamo`)로 조합 중(`ㅍ`·`편ㅇ`·`편으`·`편의`·`편의점-ㅅ`) 깜빡임 없이 추천하는 필터(`filterMemoSuggestions`), 낙관적 추가(`recordMemoSuggestion`), 하이라이트 구간 계산(`findMemoHighlightRange`) 구현.
+  - `app/api/transactions/memo-suggestions/route.ts`: `readAllTransactionPages`로 `id, memo, spent_date` 전체를 페이지네이션 조회해 고유 메모 요약을 `Cache-Control: no-store`로 응답(DB migration 없음).
+  - 캐시 연동: `persistent-cache.ts` `MAX_ENTRIES` 4→5, `transaction-cache.ts`·`transaction-save-gateway.ts`에서 새 거래 저장 시 추천 캐시에 즉시 반영하고 메모 수정·삭제·Excel 반영·오프라인 동기화·401·로그아웃 시 무효화·삭제되도록 연결.
+  - `use-memo-suggestions.ts` & `memo-field.tsx`: 시트 오픈 시 5분 TTL 메모리+localStorage 캐시 우선 조회(오프라인·오류 시 무음 폴백), 인플로우 `role="listbox"` UI, 터치·블러 경쟁 방지, `ArrowDown/Up`+`Enter` 선택 및 하이라이트 없는 `Enter` 저장(D-004) 유지, `Escape`로 목록만 닫기(`use-modal-dialog-focus.ts`의 `defaultPrevented` 가드 포함).
+  - 소비 입력(`calendar-quick-add-sheet.tsx`)과 소비 수정(`transaction-edit-sheet.tsx`)에 연결.
+- 검증: `npx tsc --noEmit --incremental false` 통과. `npm run verify:isolated` exit 0 (lint 0 경고, 도메인 테스트 129건 통과 [Task 113 신규 4건 포함], PWA 문법 검사, 프로덕션 빌드, 인증 설정 검사, Origin 49, 단축어 intake 15, 메모 추천 미인증 401·인증 200 `no-store` 확인, route 50).
+- 실행하지 못한 항목: iPhone Safari 가상 키보드·설치형 PWA 터치 스크롤 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push는 사용자 승인 전.
+- 실기기 QA(2026-12-02 사용자 확인): 통과.
