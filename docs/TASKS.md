@@ -2,28 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~113은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~114은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 114: 메모 자동완성 선택 시 카테고리 자동 지정 (2026-12-02)
-
-- 배경: 소비 입력·수정 시트에서 메모 추천 항목(예: `'살라'` → `'살라 주차'`)을 선택해 자동완성할 때, 해당 메모의 대표 카테고리(예: `'생활'`)도 함께 자동으로 지정한다.
-- 범위: `lib/transactions/memo-autocomplete.ts`, `app/api/transactions/memo-suggestions/route.ts`, `lib/client/transaction-cache.ts`, `lib/client/transaction-save-gateway.ts`, `components/transactions/use-memo-suggestions.ts`, `components/ui/memo-field.tsx`, `components/calendar/calendar-quick-add-sheet.tsx`, `components/transactions/transaction-edit-sheet.tsx`, `scripts/domain-tests/04-origin-pullrefresh-bank.cjs`, `scripts/domain-tests/08-lookup-hooks-memo.cjs`, `scripts/domain-tests/harness.cjs`.
-- 완료 기준:
-  - 메모 추천 API·집계 함수가 각 고유 메모의 대표 카테고리(가장 많이 사용한 카테고리, 횟수가 같으면 가장 최근 `spent_date`)를 함께 반환한다.
-  - 추천 목록 UI는 기존처럼 메모만 표시하고, 소비 입력·수정 시트 모두에서 추천 항목 선택(클릭 또는 `Arrow`+`Enter`) 시 해당 메모의 대표 카테고리가 자동 지정된다.
-  - 새 거래 저장 시 같은 카테고리/새 메모는 캐시에 즉시 반영하고, 다른 카테고리 저장·메모가 있는 거래의 카테고리 수정 시 추천 캐시를 무효화하며, 구버전(카테고리 없는) 캐시는 재조회한다.
-  - `npm run verify:isolated` 통과.
-- 결과:
-  - `lib/transactions/memo-autocomplete.ts`: `MemoSuggestion`에 `category?: SpendingCategory`와 `isSpendingCategory` 검증을 추가하고, `aggregateMemoSuggestions`가 메모별 카테고리 빈도·최근 사용일을 집계해 대표 카테고리(최빈도 우선, 동률이면 최근 `spent_date`)를 선정하도록 확장. `recordMemoSuggestion`도 새 메모 저장 시 카테고리를 함께 기록.
-  - `app/api/transactions/memo-suggestions/route.ts`: `id, memo, spent_date, category`를 전체 페이지네이션으로 읽어 대표 카테고리 포함 추천 목록 반환(DB migration 없음).
-  - 캐시·저장 연동: `lib/client/transaction-cache.ts`에서 새 메모 또는 기존 대표 카테고리와 같은 카테고리 저장은 즉시 반영하고, 기존 대표 카테고리와 다른 카테고리로 저장되면 최빈도·동률 순위 정확성을 위해 캐시를 무효화. `lib/client/transaction-save-gateway.ts`는 새 저장 시 카테고리를 전달하고, 메모가 있는 거래의 카테고리가 수정되면 추천 캐시를 무효화. `components/transactions/use-memo-suggestions.ts`는 카테고리 정보가 없는 구버전 캐시를 감지하면 서버에서 재조회.
-  - UI 연동: `components/ui/memo-field.tsx`는 추천 목록에 기존처럼 메모만 표시하되, 클릭 또는 `Arrow`+`Enter` 선택 시 `onSelectSuggestion(suggestion)`을 호출하도록 확장. `components/calendar/calendar-quick-add-sheet.tsx`와 `components/transactions/transaction-edit-sheet.tsx` 모두 선택된 추천의 대표 카테고리를 자동 지정하도록 연결.
-- 검증: `npx tsc --noEmit --incremental false` 통과(exit 0). `npm run verify:isolated` 통과(exit 0: lint 0 경고, 도메인 테스트 133건 [Task 114 신규 4건 포함], PWA 문법 검사, 프로덕션 빌드, 인증 설정 검사, Origin 49, 단축어 intake 15, route 50). 로그 `.scratch/verify-task114.log`.
-- 실행하지 못한 항목: iPhone Safari·설치형 PWA 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push는 사용자 승인 전.
-- 실기기 QA(2026-12-02 사용자 확인): 통과.
 
 ### Task 115: CI `Audit production dependencies` 실패 복구 — `minimatch` 취약점 업데이트 (2026-12-02)
 
@@ -218,3 +200,19 @@
   - `git grep` 교차 점검: 워킹트리 내 실제 은행 알림·잔액 문자열 0건(`CLEAN`).
   - `npm run verify:isolated`: 통과 (exit 0: ESLint 0 경고, 도메인 171건, PWA 문법, 프로덕션 빌드 10.3s·TypeScript 18.0s, 인증 설정, Origin 49, 단축어 intake 15, route 50). 로그 `.scratch/verify-task123.log`.
 - 실행하지 못한 항목: Vercel `APP_ACCESS_PASSWORD`·`BANK_NOTIFICATION_TOKEN` 강도 확인·교체(Vercel Secret 원값 열람 불가 및 iPhone 로그인·iOS 단축어 동시 갱신 필요로 사용자 직접 확인 대상). 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략).
+
+### Task 124: 카드 승인 알림 `가맹점명` 라벨 변경 대응 (2026-12-16)
+
+- 배경: 사용자 제보. 2026-12-15 오후부터 SOL VN 카드 승인 알림의 가맹점 항목 이름이 `가게`에서 `가맹점명`으로 바뀌면서 최근 카드 결제 알림 2건(12-15·12-16)이 "해석 불가"로 접수됐다.
+- 범위: `lib/bank-notification/parse.ts`(항목형 카드 승인 정규식의 가맹점 라벨에 `가맹점명`·`가맹점` 및 날짜/시각 구분자 `/` 허용), `scripts/domain-tests/04-origin-pullrefresh-bank.cjs`, `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`(Task 114 보관본 이동). API·DB·화면은 바꾸지 않는다.
+- 완료 기준:
+  - `가맹점명`·`가맹점`·`가게` 라벨과 날짜/시각 공백·`/` 구분자 모두 `card_approval`로 정상 해석된다.
+  - 가맹점 라벨 누락(복수 단어 가맹점 포함)·빈 가맹점·금액 오류·USD 등 무효 알림은 전처럼 `unparsed`를 유지한다.
+  - `npm run verify:isolated`가 exit 0으로 통과한다.
+- 결과:
+  - `lib/bank-notification/parse.ts`: `CARD_APPROVAL_LABELED`의 가맹점 라벨을 `가게` 고정에서 `(?:가게|가맹점명?)`으로 확장하고, 날짜와 시각 사이 구분자도 공백과 `/`(`[ /]`)를 모두 허용하도록 수정(과거 11-26 `/` 구분자 변형 포함 대응). 가맹점 라벨이 임의 단어로 느슨해지지 않도록 명시된 라벨만 허용해 라벨 누락·복수 단어 가맹점 오파싱을 방지.
+  - `scripts/domain-tests/04-origin-pullrefresh-bank.cjs`: 익명화 샘플로 `가맹점명`(한 줄·줄바꿈 분리), `가맹점`, 날짜/시각 `/` 구분자 정상 케이스 4건과 `가맹점명` 빈 값·복수 단어 라벨 누락 무효 케이스 2건 추가.
+  - `Task 114`를 `docs/TASKS_ARCHIVE.md` 끝으로 이동해 `docs/TASKS.md`를 10개 유지.
+- 검증:
+  - `npm run verify:isolated`: 통과 (exit 0: ESLint 0 경고, 도메인 171건, PWA 문법, 프로덕션 빌드 9.1s·TypeScript 8.0s, 인증 설정, Origin 49, 단축어 intake 15, route 50). 로그 `.scratch/verify-task124.log`.
+- 실행하지 못한 항목: 실제 iOS 단축어 접수 확인 없음(배포 후 다음 카드 결제 알림으로 확인). 이미 "해석 불가"로 접수된 12-15·12-16 알림 2건은 DB 조회 결과 모두 `registered`로 처리 완료되어 운영 DB는 변경하지 않았다. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push는 사용자 승인 전.
