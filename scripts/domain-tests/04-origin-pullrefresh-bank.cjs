@@ -168,7 +168,7 @@ test("bank notification fills amount, date and memo for SOL VN card approvals an
   card("Debit정상승인 SAMPLE USER님(**01) 03-11-2026/13:17/50,000/A/B, C,출금가능금액 1,000(VND)", "50000", "A/B, C");
 });
 
-// 2026-11-26부터 카드 승인 알림이 "금액 …", "가게 …" 항목 형식으로 온다 (Task 105).
+// 2026-11-26부터 카드 승인 알림이 "금액 …", "가게/가맹점명 …" 항목 형식으로 온다 (Task 105, Task 124).
 test("bank notification reads the labeled SOL VN card approval format", () => {
   const { parseBankNotification } = requireProject("lib/bank-notification/parse.ts");
   const at = "2026-11-26T15:33:30+07:00";
@@ -181,13 +181,20 @@ test("bank notification reads the labeled SOL VN card approval format", () => {
   card("Debit정상승인 SAMPLE USER님(**01)\ntlrks 26-11-2026 15:33\n금액 22,000\n가게 .op*sample ride\n출금가능금액 3,400,000(VND)", "22000", ".op*sample ride");
   card("Debit정상승인 SAMPLE USER님(**01) 시간 26-11-2026 15:33 금액 1,154,800 가게 SAMPLE FOOD MARKET 출금가능금액 1,000(VND)", "1154800", "SAMPLE FOOD MARKET");
   card("Debit정상승인 SAMPLE USER님(**02) 26-11-2026 09:04 금액 6,000 가게 METRO LINE,출금가능금액 1,000(VND)", "6000", "METRO LINE");
+  // 2026-12-15부터 가맹점 라벨이 "가맹점명"으로 변경됨, 날짜/시각 "/" 구분자도 허용 (Task 124)
+  card("Debit정상승인 SAMPLE USER님(**01) 시간 16-12-2026 13:16 금액 231,300 가맹점명 SAMPLE RIDE* A-0001 출금가능금액 1,500,000(VND)", "231300", "SAMPLE RIDE* A-0001");
+  card("Debit정상승인 SAMPLE USER님(**01)\n시간 15-12-2026 16:20\n금액 328,100\n가맹점명 VNPAY*SAMPLEMART\n출금가능금액 1,800,000(VND)", "328100", "VNPAY*SAMPLEMART");
+  card("Debit정상승인 SAMPLE USER님(**01) 시간 15-12-2026 16:20 금액 50,000 가맹점 SAMPLE SHOP 출금가능금액 1,000(VND)", "50000", "SAMPLE SHOP");
+  card("Debit정상승인 SAMPLE USER님(**01) 시간 26-11-2026/12:30 금액 19,000 가게 .OP*Sample Ride 출금가능금액 2,300,000(VND)", "19000", ".OP*Sample Ride");
 
   for (const text of [
     "Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 0 가게 SHOP 출금가능금액 1,000(VND)",
     "Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 15,48,00 가게 SHOP 출금가능금액 1,000(VND)",
     "Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 22,000 가게 출금가능금액 1,000(VND)",
+    "Debit정상승인 SAMPLE USER님(**01) 시간 16-12-2026 13:16 금액 22,000 가맹점명 출금가능금액 1,000(VND)",
     "Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 22,000 가게 SHOP 출금가능금액 1,000(USD)",
     "Debit정상승인 SAMPLE USER님(**01) tlrks 26-11-2026 15:33 금액 22,000 SHOP 출금가능금액 1,000(VND)",
+    "Debit정상승인 SAMPLE USER님(**01) 시간 16-12-2026 13:16 금액 22,000 SAMPLE SHOP 출금가능금액 1,000(VND)",
   ]) {
     assert.deepEqual(parseBankNotification(text, at), { status: "unparsed" }, text);
   }
