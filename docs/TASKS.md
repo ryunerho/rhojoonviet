@@ -2,29 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~114은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~115는 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 115: CI `Audit production dependencies` 실패 복구 — `minimatch` 취약점 업데이트 (2026-12-02)
-
-- 배경: CI `Quality` run `46786783814`의 `npm audit --omit=dev` 단계가 `minimatch 7.4.0 - 11.0.7` high 취약점 3건(`GHSA-cf2h-pxjq-68xw`, `GHSA-c859-jr93-m5j4`, `GHSA-hqmv-qgp3-jx75`)으로 실패했다. `package.json`의 `overrides.minimatch`가 `11.0.3`으로 고정되어 있어 패치 버전이 반영되지 않았다.
-- 범위: `package.json`, `package-lock.json`, `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`(Task 103~105 보관본 이동).
-- 완료 기준:
-  - `overrides.minimatch`를 `11.0.10`으로 올리고 `package-lock.json`을 갱신한다.
-  - `npm audit --omit=dev` 취약점 0건, `npm run verify:isolated` 통과.
-  - `docs/TASKS.md` 항목 수를 10개(Task 106~115)로 정리한다.
-- 결과:
-  - `package.json`: `overrides.minimatch`를 `"11.0.3"` → `"11.0.10"`으로 상향.
-  - `package-lock.json`: `node_modules/minimatch`를 `11.0.10`으로 갱신(직접 의존성 버전 변경 없음).
-  - `docs/TASKS.md`·`docs/TASKS_ARCHIVE.md`: Task 103~105를 보관본으로 옮기고 보관본 제목 범위를 `Task 1~105`로 갱신해 `docs/TASKS.md`를 10개 항목(Task 106~115)으로 정리.
-- 검증:
-  - `npm audit --omit=dev`: `found 0 vulnerabilities` (exit 0).
-  - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 133, PWA 문법, 프로덕션 빌드 26/26, 인증 설정, Origin 49, intake 15, route 50). 로그 `.scratch/verify-task115.log`.
-  - 문서 구조 확인: `find docs -maxdepth 1 -type f | sort`.
-- 실행하지 못한 항목: devDependencies 전체 기준 `npm audit`에 `cross-spawn 7.0.0 - 7.0.6`(critical, `GHSA-ghv9-86vm-4v8m`, Windows 배치 실행 관련) 1건이 남아 있으나 운영 의존성(`--omit=dev`)과 무관하고 이번 승인 범위 밖이라 건드리지 않았다. DB 변경 없음(`supabase-access-smoke-test` 생략). 커밋·push·CI 재확인·Vercel 배포는 사용자 승인 전.
-
 
 ### Task 116: 개발 의존성 `cross-spawn` 취약점 업데이트 (2026-12-02)
 
@@ -216,3 +197,13 @@
 - 검증:
   - `npm run verify:isolated`: 통과 (exit 0: ESLint 0 경고, 도메인 171건, PWA 문법, 프로덕션 빌드 9.1s·TypeScript 8.0s, 인증 설정, Origin 49, 단축어 intake 15, route 50). 로그 `.scratch/verify-task124.log`.
 - 실행하지 못한 항목: 실제 iOS 단축어 접수 확인 없음(배포 후 다음 카드 결제 알림으로 확인). 이미 "해석 불가"로 접수된 12-15·12-16 알림 2건은 DB 조회 결과 모두 `registered`로 처리 완료되어 운영 DB는 변경하지 않았다. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push는 사용자 승인 전.
+
+### Task 125: 달력·분석 상세 거래별 보조 금액 표시 (2026-12-19)
+
+- 범위는 달력의 날짜별 상세와 분석의 카테고리별 상세 거래 행이다. 기존 합계, 환산 방식과 저장 데이터는 유지한다.
+- 완료 기준은 VND 선택 시 각 거래에 VND를 굵게, 저장된 KRW를 그 아래 작은 글씨로 표시하는 것이다. 통화를 전환하면 상세 합계와 같은 순서를 따르고, 보조 통화가 없으면 한 줄만 표시한다.
+- 두 탭에 공통 `TransactionDetailAmount`를 적용했다. 상세 합계와 같은 통화 순서로 금액을 오른쪽에 정렬하고, 보조 금액은 메모와 같은 크기와 색으로 표시한다. 기존 금액 표시 함수를 사용하며 과거 원화 금액은 재계산하지 않는다.
+- 달력과 분석의 렌더링 테스트에 두 금액의 순서와 글자 크기 검사를 추가했다. 달력에서는 KRW 전환과 보조 통화가 없는 경우도 확인했다. Task 115는 보관본으로 옮겼다.
+- `IS_WEBPACK_TEST=1 npm run verify:isolated` 통과(exit 0). ESLint, 도메인 171건, PWA 문법, Webpack 빌드, TypeScript, 인증 설정과 경로 50건을 확인했다. 기본 `npm run verify:isolated`는 Google Fonts 다운로드 실패 후 재시도에서 Turbopack 내부 포트 바인딩 제한으로 중단됐다.
+- Chrome 헤드리스에서 합성 거래와 긴 메모로 두 탭의 320·375·390·430px 화면을 검사했다. 총 32개 행에서 금액 겹침·잘림 없이 오른쪽 정렬을 확인했다. Chrome 종료 시간 초과 전에 출력된 검사 결과를 별도로 검증했다.
+- iPhone Safari·설치형 PWA·VoiceOver 실기기 검증, 커밋·배포는 하지 않았다. 의존성·DB 변경은 없다.
