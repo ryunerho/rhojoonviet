@@ -2,30 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~116은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~117은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 117: 시맨틱 디자인 토큰·명암비·시스템 외관·공통 컨트롤 기반 구축 (2026-12-02)
-
-- 배경: Apple HIG UI/UX 개선 티켓 01(`.scratch/apple-hig-ui-polish/issues/01-design-tokens-contrast-and-shared-controls.md`). 라이트·OS 다크·고대비·투명도 줄이기 시맨틱 토큰과 전역 키보드 포커스 링을 도입하고, 주요 강조색 및 공통 UI 컨트롤을 WCAG 2.1 4.5:1 명암비와 접근성 계약에 맞게 정비한다.
-- 범위: `app/globals.css`, `app/layout.tsx`, `components/ui/action-button.tsx`, `components/ui/currency-toggle.tsx`, `components/ui/status-message.tsx`, `components/ui/month-nav.tsx`, `components/tabs/bottom-tab-nav.tsx`, `components/ui/modal-card.tsx`, `components/ui/confirm-dialog.tsx`, `components/ui/notice-dialog.tsx`, `app/login/login-form.tsx`, `components/layout/error-screen.tsx`, `components/layout/app-shell.tsx`, `components/calendar/calendar-view.tsx`·`components/analytics/analytics-view.tsx`(상단 헤더 보조 문구 대비), `scripts/domain-tests/09-design-tokens-shared-controls.cjs`, `scripts/domain-smoke-test.cjs`, `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`.
-- 완료 기준:
-  - 라이트·OS 다크(`prefers-color-scheme: dark`)·고대비(`prefers-contrast: more`)·투명도 줄이기(`prefers-reduced-transparency: reduce`) 시맨틱 토큰 및 전역 `:focus-visible` 링 정의(앱 내 수동 테마 스위치 없음).
-  - 주요 버튼, 헤더 보조 문구, 통화 토글, 모달·로그인·오류 화면의 전경/배경 조합이 라이트·다크·고대비 모드 모두 WCAG 2.1 명암비 4.5:1 이상.
-  - `CurrencyToggle` `aria-pressed`, `StatusMessage` `tone="error"` 기본 `role="alert"`, `MonthNav` 입력 14px+ 유지, `BottomTabNav` 5개 탭(D-027) 유지 + 활성 아이콘 채움 구분 + 투명도 줄이기 불투명 배경 폴백.
-  - 도메인 테스트 스위트에 토큰 명암비 수학 검증 및 공통 컨트롤 ARIA/시맨틱 토큰 계약을 추가하고 `npm run verify:isolated` 통과.
-- 결과:
-  - 디자인 토큰·시스템 외관·포커스 링(`app/globals.css`, `app/layout.tsx`): 라이트(`:root`), OS 다크(`prefers-color-scheme: dark`, 기본 `--app-background` vs 상승 `--surface-elevated` 계층 구분), 고대비(`prefers-contrast: more`, 라이트/다크 모두), 투명도 줄이기(`prefers-reduced-transparency: reduce`, `.app-tabbar-surface` 블러 해제 및 불투명 배경) 시맨틱 토큰과 전역 `@layer base` `:focus-visible` 링을 정의. 주요 강조색을 `#0f7e5f`(hover `#0c684e`, 라이트/다크 전경-배경 쌍 전부 4.5:1 이상)로 조정하고 `viewport.themeColor`를 라이트/다크 미디어 배열로 갱신(앱 내 수동 테마 스위치 없음).
-  - 공통 컨트롤(`components/ui/currency-toggle.tsx`, `components/ui/status-message.tsx`, `components/ui/month-nav.tsx`, `components/tabs/bottom-tab-nav.tsx`, `components/tabs/tab-icons.tsx`, `components/tabs/tab-config.ts`): `CurrencyToggle` `aria-pressed` 및 고대비 기본 스타일 추가, `StatusMessage` `tone="error"` 기본 `role="alert"` 자동 지정 및 시맨틱 상태 토큰 전환, `MonthNav` 월 입력을 14px(`text-sm`) 및 고대비 포커스 링으로 통일, `BottomTabNav` 5개 탭(D-027) 유지 + 활성 탭 아이콘 채움(`fill="currentColor"` + 분석 막대 전용 `AnalyticsTabIcon`) + `.app-tabbar-surface` 적용.
-  - 버튼·모달·로그인·오류 화면·헤더(`components/ui/action-button.tsx`, `components/ui/modal-card.tsx`, `components/ui/confirm-dialog.tsx`, `components/ui/notice-dialog.tsx`, `app/login/login-form.tsx`, `components/layout/error-screen.tsx`, `components/layout/app-shell.tsx`, `components/calendar/calendar-view.tsx`, `components/analytics/analytics-view.tsx`): 하드코딩 라이트 색(`bg-white`, `text-slate-*`, `text-white/75·80` 등)을 시맨틱 토큰으로 교체.
-  - 테스트(`scripts/domain-tests/09-design-tokens-shared-controls.cjs`, `scripts/domain-tests/harness.cjs`, `scripts/domain-tests/07-screens-electric-analytics.cjs`): `.tsx` 트랜스파일 로딩을 추가하고 라이트·다크·고대비 4모드 WCAG 2.1 명암비(>= 4.5:1) 수학 검증, 공통 컨트롤 JSX 렌더 ARIA/크기/아이콘 계약, 시맨틱 토큰·수동 테마 스위치 부재 검증 3건을 TDD(Red → Green)로 추가. 구 `07-screens-electric-analytics.cjs`의 하드코딩 클래스 문자열 단언 5곳을 시맨틱 토큰에 맞게 갱신.
-  - 문서 정리: `Task 106~107`을 `docs/TASKS_ARCHIVE.md`로 이동(보관본 `Task 1~107`, `docs/TASKS.md` 10개 항목 유지).
-- 검증:
-  - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
-  - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 136건 [신규 3건 포함], PWA 문법, 프로덕션 빌드, 인증 설정, Origin 49, 단축어 intake 15, route 50).
-- 실행하지 못한 항목: iPhone Safari·설치형 PWA·VoiceOver·실제 OS 다크/고대비/투명도 줄이기 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포는 사용자 승인 전.
 
 ### Task 118: 바텀 시트 스와이프 닫기 및 소비 입력·수정 시트 일관화 (2026-12-02)
 
@@ -202,3 +182,12 @@
 - Chrome 헤드리스에서 합성 거래로 화면 너비 320·375·390·430px와 루트 글자 크기 100·125·150·200%를 조합한 16건을 확인했다. 날짜 행과 상세 합계가 화면 안에 들어오고 평균 금액은 총 소비와 같은 줄에서 통화 토글 위에 오른쪽 정렬됐다. 달력의 긴 소비 금액은 기존 말줄임 처리를 유지한다.
 - iPhone Safari·설치형 PWA·VoiceOver 실기기 검증, 커밋·배포는 진행하지 않았다. 의존성과 DB 변경은 없다.
 - 최종 색상 변경 후 미리보기와 분리한 프로젝트 내부 사본에서 같은 격리 검증을 다시 통과했다. 미리보기의 헤더와 오늘 날짜가 동일한 색상 변수 두 개를 사용하며, 라이트·다크 모드 기본 명암비는 모두 5.04:1이다.
+
+### Task 127: 달력·분석의 월 표시와 소비 요약 통일 (2026-12-19)
+
+- 범위는 달력의 총 소비 문구와 주거비 제외 일평균 표시, 두 탭의 조회 월 정렬이다.
+- 완료 기준은 같은 월·거래·통화에서 두 탭 모두 ‘총 소비’ 오른쪽과 통화 토글 위에 같은 일평균 금액을 표시하고, 연월 텍스트를 이전 월과 다음 월 버튼 사이 중앙에 배치하는 것이다. 기존 월 선택과 월 총액 계산은 유지한다.
+- 달력과 분석에서 공통 `MonthlySpendingSummary`를 사용한다. 두 탭 모두 총액에는 주거비를 포함하고, 일평균은 주거비만 뺀 금액을 해당 월의 경과 일수로 나눈다. 통화 전환 시 두 금액의 순서가 바뀌고 미래 월에는 일평균을 숨긴다. 달력의 날짜 색상 기준은 유지했다.
+- 공통 월 선택기에 연월을 가운데 표시하고 키보드로 편집할 때는 기본 월 입력을 보여 준다. 합성 거래와 프로덕션 빌드 CSS를 사용해 Chrome 헤드리스에서 두 탭의 320·375·390·430px 너비와 100·125·150·200% 글자 크기를 조합한 32건을 검사했다. 연월 중앙 오차는 0.01px 미만이었고 일평균과 토글의 오른쪽 정렬 및 화면 넘침 검사도 통과했다.
+- Task 117을 보관본으로 옮겼다. 의존성과 DB 변경은 없다. iPhone Safari·설치형 PWA·VoiceOver 실기기 확인, 커밋·배포는 진행하지 않았다.
+- `IS_WEBPACK_TEST=1 npm run verify:isolated` 최종 통과(exit 0). ESLint, 도메인 172건, PWA 문법, Webpack 빌드, TypeScript, 인증 설정, API 경로 50건을 확인했다. 첫 실행에서는 기존 화면 파일에서 보조 글자색을 찾던 검사를 공통 컴포넌트에 맞게 수정했고, 이후 샌드박스의 로컬 포트 3211 차단으로 중단된 인증 검사는 포트 사용이 가능한 환경에서 전체 검증을 다시 실행해 통과했다.
