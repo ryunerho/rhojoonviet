@@ -1,10 +1,10 @@
 "use client";
 
 import { formatFullAmount } from "@/components/calendar/calendar-format";
+import { TransactionDetailAmount } from "@/components/transactions/transaction-detail-amount";
 import type { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { formatDateLabel } from "@/lib/calendar/date";
 import type { CurrencyCode } from "@/lib/fx/currency";
-import { getTransactionDisplayAmount } from "@/lib/transactions/display-amount";
 import type { CalendarTransaction } from "@/types/calendar";
 
 type CalendarDayDetailProps = {
@@ -63,9 +63,12 @@ export function CalendarDayDetail({
                 <p className="text-sm font-semibold text-[var(--foreground)]">{transaction.category}</p>
                 <p className="truncate text-xs text-[var(--text-muted)]">{transaction.memo || "메모 없음"}</p>
               </div>
-              <p className="ml-3 shrink-0 text-sm font-semibold tabular-nums text-[var(--foreground)]">
-                {formatFullAmount(getTransactionDisplayAmount(transaction, currency, ratesToKrw), currency)}
-              </p>
+              <TransactionDetailAmount
+                transaction={transaction}
+                currency={currency}
+                secondaryCurrency={secondaryCurrency}
+                ratesToKrw={ratesToKrw}
+              />
             </button>
           ))}
         </div>

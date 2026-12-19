@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { TransactionDetailAmount } from "@/components/transactions/transaction-detail-amount";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { saveCompletePopupProps, TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
@@ -27,7 +28,6 @@ import {
 } from "@/lib/analytics/pie-labels";
 import {
   filterTransactionsByCategory,
-  getTransactionAmount,
   summarizeByCategory,
 } from "@/lib/analytics/summary";
 import { sumDisplayCurrencyAmounts } from "@/lib/transactions/display-amount";
@@ -265,9 +265,12 @@ export function AnalyticsView() {
                   <p className="text-sm font-semibold text-[var(--foreground)]">{formatDateLabel(transaction.spentDate)}</p>
                   <p className="truncate text-xs text-[var(--text-muted)]">{transaction.memo || "메모 없음"}</p>
                 </div>
-                <p className="ml-3 shrink-0 text-sm font-semibold tabular-nums text-[var(--foreground)]">
-                  {formatFullAmount(getTransactionAmount(transaction, currency, ratesToKrw), currency)}
-                </p>
+                <TransactionDetailAmount
+                  transaction={transaction}
+                  currency={currency}
+                  secondaryCurrency={secondaryCurrency}
+                  ratesToKrw={ratesToKrw}
+                />
               </button>
             ))}
           </div>

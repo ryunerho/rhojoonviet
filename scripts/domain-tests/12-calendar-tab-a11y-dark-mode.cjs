@@ -265,10 +265,24 @@ test("CalendarDayDetail: tabular-nums·시맨틱 다크 토큰·focus-visible �
   );
   assert.equal(txButtons.length, 1);
   assert.match(txButtons[0].props.className, /focus-visible:/);
-  assert.match(renderToStaticMarkup(txButtons[0]), /tabular-nums[^>]*>65,000 VND/);
+  const rowHtml = renderToStaticMarkup(txButtons[0]);
+  assert.match(rowHtml, /text-right tabular-nums/);
+  assert.match(rowHtml, /text-sm font-semibold[^>]*>65,000 VND<\/span><span[^>]*text-xs[^>]*>3,575 KRW<\/span>/);
   txButtons[0].props.onClick();
   assert.equal(editCalls.length, 1);
   assert.equal(editCalls[0].id, "tx-1");
+
+  const krwProps = { ...baseProps, currency: "KRW", selectedTotal: "3575" };
+  const reversed = renderToStaticMarkup(React.createElement(CalendarDayDetail, {
+    ...krwProps, secondaryCurrency: "VND", selectedSecondaryTotal: "65000",
+  }));
+  assert.match(reversed, /3,575 KRW<\/span><span[^>]*>65,000 VND<\/span>/);
+
+  const krwOnly = renderToStaticMarkup(React.createElement(CalendarDayDetail, {
+    ...krwProps, secondaryCurrency: null, selectedSecondaryTotal: null,
+  }));
+  assert.doesNotMatch(krwOnly, /VND/);
+  assert.equal(krwOnly.match(/3,575 KRW/g)?.length, 2, "합계와 거래에 KRW가 한 번씩만 표시되어야 합니다");
 
   // 2. 선택 날짜의 거래 기록 빈 상태
   const emptyProps = {

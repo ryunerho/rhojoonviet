@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const { renderToStaticMarkup } = require("react-dom/server");
 const {
   monthlyTransaction,
   renderAnalyticsForQuery,
@@ -262,10 +263,9 @@ test("분석 탭 총 소비·카테고리별·상세 거래 금액에 tabular-nu
     (node) => node.type === "button" && collectText(node).includes("식비 메모"),
   );
   assert.ok(detailButton, "상세 거래 기록 버튼이 있어야 합니다");
-  const detailChildren = Array.isArray(detailButton.props.children) ? detailButton.props.children : [detailButton.props.children];
-  const detailAmount = detailChildren.find((child) => child?.type === "p");
-  assert.ok(detailAmount, "상세 거래 기록 금액 <p>가 있어야 합니다");
-  assert.match(detailAmount.props.className || "", /\btabular-nums\b/, "상세 거래 기록 금액에 tabular-nums 필요");
+  const detailHtml = renderToStaticMarkup(detailButton);
+  assert.match(detailHtml, /\btabular-nums\b/, "상세 거래 기록 금액에 tabular-nums 필요");
+  assert.match(detailHtml, /text-sm font-semibold[^>]*>500,000 VND<\/span><span[^>]*text-xs[^>]*>2,800 KRW<\/span>/);
 
   // 4. 빈 상태 다음 행동 안내
   const empty = renderAnalyticsForQuery({
