@@ -76,9 +76,7 @@ test("Task 70: analytics compares with the same period last month and shows a da
   assert.equal(getDailyAverage("100", 0, "VND"), null);
 
   const view = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
-  assert.match(view, /const elapsedDays = getAnalyticsElapsedDays\(month, getTodayDateValue\(\)\);/);
   assert.doesNotMatch(view, /previousQuery|getChangePercent/, "Task 73 removed the last-month comparison and its extra request");
-  assert.match(view, /\{hasDisplayData && averageLine && \(/);
   assert.match(view, /\{formatDateLabel\(transaction\.spentDate\)\}/);
   assert.match(view, /window\.setTimeout\(\(\) => setEditMessage\(""\), EDIT_MESSAGE_CLEAR_MS\)/);
   assert.match(view, /<PieChart summaries=\{summaries\} \/>/, "chart is unchanged");
@@ -108,8 +106,6 @@ test("Task 71: the rate refresh button is a 44px target and error pages are Kore
 test("Task 72: day totals and analytics averages show both currencies, and deleting shows a popup", () => {
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
   assert.match(analytics, /const secondaryCurrency = currency === "KRW" \? \(selectedCurrency === "KRW" \? null : selectedCurrency\) : "KRW";/);
-  assert.match(analytics, /getDailyAverage\(sumTransactions\(averageTransactions, secondaryCurrency, ratesToKrw\), elapsedDays, secondaryCurrency\)/);
-  assert.match(analytics, /\{hasDisplayData && averageLine && \(/);
   assert.doesNotMatch(analytics, /일평균 · 주거비 제외/);
 
   const calendar = ["components/calendar/calendar-view.tsx", "components/calendar/calendar-bank-notification-list.tsx", "components/calendar/calendar-month-grid.tsx", "components/calendar/calendar-day-detail.tsx", "components/calendar/use-calendar-day-gestures.ts", "components/calendar/calendar-format.ts"].map((file) => fs.readFileSync(path.join(rootDir, file), "utf8")).join("\n");
@@ -189,11 +185,7 @@ test("Task 73: red delete icon, no delete warning copy, month and category total
   assert.equal(formatAnalyticsAverageLine(null, null), "", "future month");
   assert.doesNotMatch(formatAnalyticsAverageLine({ amount: "1007333", currency: "VND" }, { amount: "52333", currency: "KRW" }), /%|k /);
 
-  const calendar = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-view.tsx"), "utf8");
-  assert.match(calendar, /const monthSecondaryTotal = secondaryCurrency\s*\? sumTransactions\(transactions, secondaryCurrency, ratesToKrw\)\s*: null;/);
-  assert.match(calendar, /\{formatFullAmount\(monthTotal, currency\)\}\s*<\/p>\s*\{secondaryCurrency && monthSecondaryTotal !== null && \(\s*<p data-month-secondary-total className="mt-1 text-xs tabular-nums text-\[var\(--header-secondary\)\]">\s*\{formatFullAmount\(monthSecondaryTotal, secondaryCurrency\)\}/, "secondary currency, right under the month total");
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
-  assert.match(analytics, /data-month-secondary-total/);
   assert.match(analytics, /const selectedCategoryTotal = sumTransactions\(selectedTransactions, currency, ratesToKrw\);/);
   assert.match(analytics, /data-category-detail-total[^>]*wrap-anywhere/);
 
@@ -204,6 +196,20 @@ test("Task 73: red delete icon, no delete warning copy, month and category total
   assert.ok(detail, "category detail shows a total");
   const flat = [detail.props.children].flat(Infinity).filter((part) => typeof part === "string" || typeof part === "number").join("");
   assert.equal(flat, "2건 · 84,000 VND / 4,385 KRW");
+});
+
+test("달력과 분석의 일평균은 경과일과 표시 통화 순서를 따르고 미래 월에는 표시하지 않는다", () => {
+  const { getMonthlyAverageLine } = requireProject("lib/analytics/comparison.ts");
+  const spending = [
+    { ...monthlyTransaction, category: "기타", amountVnd: "300000", inputAmount: "300000", amountKrw: "15600" },
+    { ...monthlyTransaction, category: "주거", amountVnd: "900000", inputAmount: "900000", amountKrw: "45600" },
+  ];
+  const average = (month, currency, secondary) =>
+    getMonthlyAverageLine(spending, month, "2026-10-03", currency, secondary, { VND: "0.055" });
+  assert.equal(average("2026-10", "VND", "KRW"), "100,000 VND / 5,200 KRW");
+  assert.equal(average("2026-10", "KRW", "VND"), "5,200 KRW / 100,000 VND");
+  assert.equal(average("2026-10", "KRW", null), "5,200 KRW");
+  assert.equal(average("2026-11", "VND", "KRW"), "");
 });
 
 test("Task 74: daily average leaves out housing, and the rate status label sits centered beside a badge-height refresh button", () => {
@@ -219,8 +225,8 @@ test("Task 74: daily average leaves out housing, and the rate status label sits 
   assert.equal(secondaryTotal.props.children, "1,773,200 KRW", "보조 월 합계도 주거비를 포함해야 합니다");
   assert.match(view.text, /총 소비 100,000 VND \/ 5,200 KRW 34,100,000 VND 1,773,200 KRW/);
   assert.doesNotMatch(view.text, /일평균|주거비 제외/);
-  const header = view.nodes.find((node) => node.type === "header");
-  const [, labelRow, amountRow] = header.props.children;
+  const summary = view.nodes.find((node) => node.props?.["data-month-summary"]);
+  const [labelRow, amountRow] = summary.props.children;
   assert.equal(labelRow.props.children[0].props.children, "총 소비");
   assert.equal(labelRow.props.children[1], line);
   assert.match(line.props.className, /text-right/);
@@ -228,10 +234,6 @@ test("Task 74: daily average leaves out housing, and the rate status label sits 
   const onlyRent = renderAnalyticsForQuery({ ...base, transactions: [tx("rent", "주거", "31000000", "1612000")] });
   const rentLine = onlyRent.nodes.find((node) => node.props && node.props["data-analytics-comparison"]);
   assert.equal([rentLine.props.children].flat().join(""), "0 VND / 0 KRW");
-
-  const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
-  assert.match(analytics, /const DAILY_AVERAGE_EXCLUDED_CATEGORY: SpendingCategory = "주거";/);
-  assert.match(analytics, /getDailyAverage\(sumTransactions\(averageTransactions, currency, ratesToKrw\), elapsedDays, currency\)/);
 
   const calculator = fs.readFileSync(path.join(rootDir, "components/forms/exchange-calculator.tsx"), "utf8");
   assert.match(calculator, /<div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-\[var\(--border\)\] bg-\[var\(--accent-soft\)\] px-3 py-3">/, "label block is vertically centered and wraps cleanly at 200% text scale");

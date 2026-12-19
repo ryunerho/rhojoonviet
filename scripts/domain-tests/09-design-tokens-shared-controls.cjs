@@ -268,6 +268,8 @@ test("공통 컨트롤(CurrencyToggle·StatusMessage·MonthNav·BottomTabNav)은
   );
   const inputMatch = monthNavHtml.match(/<input[^>]*type="month"[^>]*>/);
   assert.ok(inputMatch, "month 입력 요소가 렌더링되어야 합니다");
+  assert.match(monthNavHtml, /<label[^>]*place-items-center[^>]*>.*<span aria-hidden="true"[^>]*text-center[^>]*>2026년 12월<\/span>/);
+  assert.match(inputMatch[0], /value="2026-12"/);
   assert.doesNotMatch(inputMatch[0], /\btext-\[11px\]|\btext-xs\b/);
   assert.match(inputMatch[0], /\btext-(sm|base)\b/);
   if (/\boutline-none\b/.test(inputMatch[0])) {
@@ -414,8 +416,11 @@ test("주요 버튼·모달·로그인·오류 화면·헤더 보조 문구는 �
   for (const file of ["components/calendar/calendar-view.tsx", "components/analytics/analytics-view.tsx"]) {
     const source = fs.readFileSync(path.join(rootDir, file), "utf8");
     assert.doesNotMatch(source, /\btext-white\/(75|80)\b/, `${file} 상단 헤더에 저대비 text-white/75·80이 없어야 합니다`);
-    assert.match(source, /text-\[var\(--header-secondary\)\]/, `${file} 상단 헤더 보조 문구는 --header-secondary를 사용해야 합니다`);
+    assert.match(source, /<MonthlySpendingSummary\b/);
   }
+  const summarySource = fs.readFileSync(path.join(rootDir, "components/transactions/monthly-spending-summary.tsx"), "utf8");
+  assert.doesNotMatch(summarySource, /\btext-white\/(75|80)\b/);
+  assert.match(summarySource, /text-\[var\(--header-secondary\)\]/, "상단 헤더 보조 문구는 --header-secondary를 사용해야 합니다");
 
   const appShellSource = fs.readFileSync(path.join(rootDir, "components/layout/app-shell.tsx"), "utf8");
   assert.doesNotMatch(appShellSource, /sm:border-white\/80/);

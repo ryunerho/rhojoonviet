@@ -4,13 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 
 import { CalendarBankNotificationList } from "@/components/calendar/calendar-bank-notification-list";
 import { CalendarDayDetail } from "@/components/calendar/calendar-day-detail";
-import { formatFullAmount } from "@/components/calendar/calendar-format";
 import { CalendarMonthGrid } from "@/components/calendar/calendar-month-grid";
 import { CalendarQuickAddSheet } from "@/components/calendar/calendar-quick-add-sheet";
 import { useBankNotificationQuickRegister } from "@/components/calendar/use-bank-notification-quick-register";
 import { useBankNotifications } from "@/components/calendar/use-bank-notifications";
 import { useCalendarDayGestures } from "@/components/calendar/use-calendar-day-gestures";
 import { saveCompletePopupProps, TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
+import { MonthlySpendingSummary } from "@/components/transactions/monthly-spending-summary";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
 import { useMonthlyTransactions } from "@/components/transactions/use-monthly-transactions";
@@ -92,10 +92,6 @@ export function CalendarView() {
     ? sumTransactions(selectedTransactions, secondaryCurrency, ratesToKrw)
     : null;
   const monthTotal = sumTransactions(transactions, currency, ratesToKrw);
-  // 월 총 소비 아래에 다른 통화 합계를 함께 보여 준다(화면 환산만, KRW는 저장된 amount_krw 합계).
-  const monthSecondaryTotal = secondaryCurrency
-    ? sumTransactions(transactions, secondaryCurrency, ratesToKrw)
-    : null;
   const dailyTotals = useMemo(() => buildDailyTotals(byDate, currency, ratesToKrw), [byDate, currency, ratesToKrw]);
   const dailyAverageBasis = useMemo(
       () => buildDailyColorAverageBasis(byDate, currency, ratesToKrw),
@@ -209,24 +205,21 @@ export function CalendarView() {
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-[var(--accent-fg)]">
         <MonthNav month={month} setMonth={setMonth} label="달력 조회 월" onBeforeChange={() => setSelectedDate(null)} />
 
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0 flex-auto wrap-anywhere">
-            <p className="text-xs text-[var(--header-secondary)]">월 총 소비</p>
-            <p className="mt-1 break-words text-2xl font-semibold tabular-nums">
-              {formatFullAmount(monthTotal, currency)}
-            </p>
-            {secondaryCurrency && monthSecondaryTotal !== null && (
-              <p data-month-secondary-total className="mt-1 text-xs tabular-nums text-[var(--header-secondary)]">
-                {formatFullAmount(monthSecondaryTotal, secondaryCurrency)}
-              </p>
-            )}
-          </div>
+        <MonthlySpendingSummary
+          month={month}
+          transactions={transactions}
+          currency={currency}
+          secondaryCurrency={secondaryCurrency}
+          ratesToKrw={ratesToKrw}
+          total={monthTotal}
+          showAverage={query.hasData && supabaseConfigured && query.errorKind !== "unauthorized"}
+        >
           <CurrencyToggle
             currency={currency}
             options={selectedCurrency === "KRW" ? ["KRW"] : [selectedCurrency, "KRW"]}
             onChange={(nextCurrency) => setCurrencySelection({ version: selectedCurrencyVersion, currency: nextCurrency })}
           />
-        </div>
+        </MonthlySpendingSummary>
       </header>
 
       {!supabaseConfigured && (

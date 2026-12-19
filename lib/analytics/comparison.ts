@@ -1,9 +1,11 @@
+import { sumTransactions } from "@/lib/calendar/transactions";
 import { formatCurrencyAmount, getCurrencyFractionDigits, type CurrencyCode } from "@/lib/fx/currency";
 import {
   DISPLAY_AMOUNT_SCALE,
   formatDisplayAmountScaled,
   parseDisplayAmountScaled,
 } from "@/lib/transactions/display-amount";
+import type { CalendarTransaction } from "@/types/calendar";
 
 /**
  * 일평균을 낼 날 수. 이번 달은 아직 끝나지 않았으므로 오늘 날짜(일)까지,
@@ -34,7 +36,7 @@ export function getDailyAverage(total: string, days: number, currency: CurrencyC
 type CurrencyAmount = { amount: string; currency: CurrencyCode };
 
 /**
- * 분석 총 소비 아래 줄. 표시 통화 일평균을 앞에, 다른 통화 일평균을 뒤에 전체 금액으로 둔다.
+ * 총 소비 오른쪽에 표시 통화 일평균을 앞에, 다른 통화 일평균을 뒤에 둔다.
  * 예: "1,007,333 VND / 52,333 KRW". 일평균이 없으면(미래 달) 빈 문자열.
  */
 export function formatAnalyticsAverageLine(primary: CurrencyAmount | null, secondary: CurrencyAmount | null) {
@@ -43,4 +45,25 @@ export function formatAnalyticsAverageLine(primary: CurrencyAmount | null, secon
     .filter((item): item is CurrencyAmount => Boolean(item))
     .map(({ amount, currency }) => formatCurrencyAmount(amount, currency))
     .join(" / ");
+}
+
+/** 달력과 분석의 일평균은 주거비만 제외한다. 달력 날짜 색상과 달리 기타 지출도 포함한다. */
+export function getMonthlyAverageLine(
+  transactions: CalendarTransaction[],
+  month: string,
+  today: string,
+  currency: CurrencyCode,
+  secondaryCurrency: CurrencyCode | null,
+  ratesToKrw: Record<string, string>,
+) {
+  const days = getAnalyticsElapsedDays(month, today);
+  if (!days) return "";
+
+  const spending = transactions.filter((transaction) => transaction.category !== "주거");
+  function average(unit: CurrencyCode) {
+    const amount = getDailyAverage(sumTransactions(spending, unit, ratesToKrw), days, unit);
+    return amount === null ? null : { amount, currency: unit };
+  }
+
+  return formatAnalyticsAverageLine(average(currency), secondaryCurrency ? average(secondaryCurrency) : null);
 }

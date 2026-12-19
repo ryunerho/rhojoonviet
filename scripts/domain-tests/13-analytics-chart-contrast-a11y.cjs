@@ -306,7 +306,8 @@ test("분석 탭은 월 헤더 연·월 중복과 환경변수 문구를 제거�
   const header = filled.nodes.find((node) => node.type === "header");
   assert.ok(header, "헤더가 렌더링되어야 합니다");
   assert.ok(filled.nodes.some((node) => node.type === "MonthNav"), "MonthNav는 유지되어야 합니다");
-  const headerText = collectText(header);
+  const summary = filled.nodes.find((node) => node.props?.["data-month-summary"]);
+  const headerText = collectText(summary);
   assert.ok(headerText.includes("총 소비"), "헤더에 '총 소비' 라벨이 있어야 합니다");
   assert.doesNotMatch(headerText, /2026년\s*10월/, "MonthNav 아래 헤더 부제에 연·월이 중복 표시되면 안 됩니다");
 

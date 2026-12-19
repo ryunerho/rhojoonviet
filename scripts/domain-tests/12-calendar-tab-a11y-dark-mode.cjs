@@ -404,7 +404,7 @@ test("CalendarView: 월 헤더 연·월 중복 제거·사용자 친화 문구·
   const dateLib = requireProject("lib/calendar/date.ts");
   const txLib = requireProject("lib/calendar/transactions.ts");
   const bankPendingLib = requireProject("lib/bank-notification/pending.ts");
-  const calendarFormat = requireProject("components/calendar/calendar-format.ts");
+  const { MonthlySpendingSummary } = requireProject("components/transactions/monthly-spending-summary.tsx");
 
   const QuickAddSheetStub = (sheetProps) =>
     React.createElement("div", {
@@ -442,6 +442,7 @@ test("CalendarView: 월 헤더 연·월 중복 제거·사용자 친화 문구·
     inputAmount: "120000",
   };
 
+  const query = { hasData: false, supabaseConfigured: false, transactions: [sampleTx], error: "일시적 조회 오류" };
   const context = vm.createContext({
     exports: {},
     window: { setTimeout: () => 1, clearTimeout: () => {} },
@@ -452,7 +453,7 @@ test("CalendarView: 월 헤더 연·월 중복 제거·사용자 친화 문구·
       if (request === "@/components/calendar/calendar-month-grid") return { CalendarMonthGrid };
       if (request === "@/components/calendar/calendar-day-detail") return { CalendarDayDetail };
       if (request === "@/components/calendar/calendar-bank-notification-list") return { CalendarBankNotificationList };
-      if (request === "@/components/calendar/calendar-format") return calendarFormat;
+      if (request === "@/components/transactions/monthly-spending-summary") return { MonthlySpendingSummary };
       if (request === "@/components/calendar/calendar-quick-add-sheet") {
         return { CalendarQuickAddSheet: QuickAddSheetStub };
       }
@@ -521,9 +522,7 @@ test("CalendarView: 월 헤더 연·월 중복 제거·사용자 친화 문구·
         return {
           useMonthlyTransactions: () => ({
             loading: false,
-            supabaseConfigured: false,
-            transactions: [sampleTx],
-            error: "일시적 조회 오류",
+            ...query,
             reload: async () => {},
           }),
         };
@@ -566,6 +565,9 @@ test("CalendarView: 월 헤더 연·월 중복 제거·사용자 친화 문구·
     "월 헤더 부제에 연·월이 중복 표시되면 안 됩니다",
   );
 
+  assert.match(html, />총 소비<\/p>/);
+  assert.doesNotMatch(html, /월 총 소비|data-analytics-comparison/);
+
   // 2. 월 총액·보조 통화 합계 tabular-nums
   assert.match(html, /tabular-nums[^>]*>120,000 VND/);
   assert.match(html, /data-month-secondary-total[^>]*class="[^"]*tabular-nums[^"]*"[^>]*>6,600 KRW/);
@@ -586,4 +588,17 @@ test("CalendarView: 월 헤더 연·월 중복 제거·사용자 친화 문구·
   const sheet = findElements(reopenedTree, (n) => n.type === QuickAddSheetStub)[0];
   assert.ok(sheet, "날짜 셀 제스처 후 CalendarQuickAddSheet가 열려야 합니다");
   assert.equal(sheet.props.initialDate, todayValue);
+
+  findElements(tree, (n) => n.type === MonthNav)[0].props.setMonth("2026-10");
+  Object.assign(query, {
+    hasData: true, supabaseConfigured: true, error: "",
+    transactions: [
+      { ...sampleTx, spentDate: "2026-10-01", inputAmount: "3100000", amountVnd: "3100000", amountKrw: "161200" },
+      { ...sampleTx, id: "rent", spentDate: "2026-10-01", category: "주거", inputAmount: "31000000", amountVnd: "31000000", amountKrw: "1612000" },
+    ],
+  });
+  const summary = () => renderToStaticMarkup(findElements(renderView(), (n) => n.type === MonthlySpendingSummary)[0]);
+  assert.match(summary(), />총 소비<\/p><p data-analytics-comparison[^>]*>100,000 VND \/ 5,200 KRW<\/p>.*>34,100,000 VND<.*>1,773,200 KRW<.*>VND<\/button>/);
+  findElements(renderView(), (n) => n.type === CurrencyToggle)[0].props.onChange("KRW");
+  assert.match(summary(), /data-analytics-comparison[^>]*>5,200 KRW \/ 100,000 VND<\/p>/);
 });

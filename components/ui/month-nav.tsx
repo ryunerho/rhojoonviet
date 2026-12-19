@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 
-import { addMonths, isMonthValue } from "@/lib/calendar/date";
+import { addMonths, getMonthLabel, isMonthValue } from "@/lib/calendar/date";
 
 type MonthNavProps = {
   month: string;
@@ -17,7 +17,7 @@ type MonthNavProps = {
 // 달력·분석 머리의 이전 달 / 월 입력 / 다음 달 줄이다.
 export function MonthNav({ month, setMonth, label, onBeforeChange }: MonthNavProps) {
   return (
-    <div className="mb-4 flex items-center justify-between">
+    <div className="mb-4 flex items-center justify-between gap-1">
       <button
         type="button"
         aria-label="이전 월"
@@ -25,12 +25,13 @@ export function MonthNav({ month, setMonth, label, onBeforeChange }: MonthNavPro
           onBeforeChange?.();
           setMonth((current) => addMonths(current, -1));
         }}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        className="grid h-11 w-[44px] shrink-0 place-items-center rounded-md bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
       >
         <ChevronLeft className="h-5 w-5" />
       </button>
-      <label className="min-w-0 flex-1 px-3 text-center">
+      <label className="relative grid min-h-11 min-w-0 max-w-44 flex-1 place-items-center rounded-md border border-white/35 bg-white/10">
         <span className="sr-only">{label}</span>
+        {/* 브라우저별 월 입력 아이콘 폭에 관계없이 연월을 가운데 표시하고 키보드 편집 시 기본 입력을 보여 준다. */}
         <input
           type="month"
           value={month}
@@ -40,8 +41,11 @@ export function MonthNav({ month, setMonth, label, onBeforeChange }: MonthNavPro
             onBeforeChange?.();
             setMonth(event.target.value);
           }}
-          className="h-11 w-full max-w-44 min-w-0 rounded-md border border-white/35 bg-white/10 px-2 py-1 text-center text-sm font-semibold leading-none text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          className="peer absolute inset-0 h-full w-full min-w-0 cursor-pointer rounded-md bg-transparent text-center text-sm font-semibold text-white opacity-0 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:opacity-0"
         />
+        <span aria-hidden="true" className="pointer-events-none text-center text-base font-semibold text-white peer-focus-visible:invisible">
+          {getMonthLabel(month)}
+        </span>
       </label>
       <button
         type="button"
@@ -50,7 +54,7 @@ export function MonthNav({ month, setMonth, label, onBeforeChange }: MonthNavPro
           onBeforeChange?.();
           setMonth((current) => addMonths(current, 1));
         }}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-md bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        className="grid h-11 w-[44px] shrink-0 place-items-center rounded-md bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
       >
         <ChevronRight className="h-5 w-5" />
       </button>

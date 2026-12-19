@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { TransactionDetailAmount } from "@/components/transactions/transaction-detail-amount";
+import { MonthlySpendingSummary } from "@/components/transactions/monthly-spending-summary";
 import { TransactionEditSheet } from "@/components/transactions/transaction-edit-sheet";
 import { saveCompletePopupProps, TransactionSaveCompletePopup } from "@/components/transactions/transaction-save-complete-popup";
 import { useTransactionEdit } from "@/components/transactions/use-transaction-edit";
@@ -31,13 +32,8 @@ import {
   summarizeByCategory,
 } from "@/lib/analytics/summary";
 import { sumDisplayCurrencyAmounts } from "@/lib/transactions/display-amount";
-import {
-  formatAnalyticsAverageLine,
-  getAnalyticsElapsedDays,
-  getDailyAverage,
-} from "@/lib/analytics/comparison";
 import { sumTransactions } from "@/lib/calendar/transactions";
-import { formatDateLabel, getCurrentMonthValue, getTodayDateValue, toDateValue } from "@/lib/calendar/date";
+import { formatDateLabel, getCurrentMonthValue, toDateValue } from "@/lib/calendar/date";
 import type { CurrencyCode } from "@/lib/fx/currency";
 import { formatCurrencyAmount } from "@/lib/fx/currency";
 import type { CategorySummary } from "@/types/analytics";
@@ -45,8 +41,6 @@ import type { SpendingCategory } from "@/types/transactions";
 
 // 수정·삭제 실패 문구는 이만큼 보여 준 뒤 지운다.
 const EDIT_MESSAGE_CLEAR_MS = 3_000;
-// 일평균 소비에서 빼는 카테고리.
-const DAILY_AVERAGE_EXCLUDED_CATEGORY: SpendingCategory = "주거";
 
 export function AnalyticsView() {
   const { selectedCurrency, selectedCurrencyVersion, ratesToKrw } = useAppSettings();
@@ -99,26 +93,8 @@ export function AnalyticsView() {
     [currency, ratesToKrw, transactions],
   );
   const totalAmount = sumDisplayCurrencyAmounts(summaries.map((summary) => summary.amount));
-  // 이번 달은 오늘까지만 지났으므로 일평균은 오늘까지의 날 수로 낸다.
-  // 월세 같은 주거비는 한 번에 크게 나가 하루 소비를 왜곡하므로 일평균에서 뺀다(총 소비에는 포함).
-  const elapsedDays = getAnalyticsElapsedDays(month, getTodayDateValue());
-  const averageTransactions = useMemo(
-    () => transactions.filter((transaction) => transaction.category !== DAILY_AVERAGE_EXCLUDED_CATEGORY),
-    [transactions],
-  );
-  const dailyAverage = getDailyAverage(sumTransactions(averageTransactions, currency, ratesToKrw), elapsedDays, currency);
   // 표시 통화가 아닌 쪽(VND면 KRW, KRW면 설정 통화). 설정 통화가 KRW면 없음.
   const secondaryCurrency = currency === "KRW" ? (selectedCurrency === "KRW" ? null : selectedCurrency) : "KRW";
-  const secondaryTotal = secondaryCurrency
-    ? sumTransactions(transactions, secondaryCurrency, ratesToKrw)
-    : null;
-  const secondaryAverage = secondaryCurrency
-    ? getDailyAverage(sumTransactions(averageTransactions, secondaryCurrency, ratesToKrw), elapsedDays, secondaryCurrency)
-    : null;
-  const averageLine = formatAnalyticsAverageLine(
-    dailyAverage ? { amount: dailyAverage, currency } : null,
-    secondaryCurrency && secondaryAverage ? { amount: secondaryAverage, currency: secondaryCurrency } : null,
-  );
 
   useEffect(() => {
     if (!editMessage) return;
@@ -143,31 +119,21 @@ export function AnalyticsView() {
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-[var(--accent-fg)]">
         <MonthNav month={month} setMonth={setMonth} label="분석 조회 월" />
 
-        <div className="flex items-baseline justify-between gap-2 text-xs text-[var(--header-secondary)]">
-          <p className="shrink-0">총 소비</p>
-          {hasDisplayData && averageLine && (
-            <p data-analytics-comparison className="text-right tabular-nums wrap-anywhere">
-              {averageLine}
-            </p>
-          )}
-        </div>
-        <div className="mt-1 flex flex-wrap items-end justify-end gap-3">
-          <div className="min-w-0 flex-auto wrap-anywhere">
-            <p className="break-words text-2xl font-semibold tabular-nums">
-              {hasDisplayData ? formatFullAmount(totalAmount, currency) : "—"}
-            </p>
-            {hasDisplayData && secondaryCurrency && secondaryTotal !== null && (
-              <p data-month-secondary-total className="mt-1 text-xs tabular-nums text-[var(--header-secondary)]">
-                {formatFullAmount(secondaryTotal, secondaryCurrency)}
-              </p>
-            )}
-          </div>
+        <MonthlySpendingSummary
+          month={month}
+          transactions={transactions}
+          currency={currency}
+          secondaryCurrency={secondaryCurrency}
+          ratesToKrw={ratesToKrw}
+          total={hasDisplayData ? totalAmount : null}
+          showAverage={hasDisplayData}
+        >
           <CurrencyToggle
             currency={currency}
             options={selectedCurrency === "KRW" ? ["KRW"] : [selectedCurrency, "KRW"]}
             onChange={(nextCurrency) => setCurrencySelection({ version: selectedCurrencyVersion, currency: nextCurrency })}
           />
-        </div>
+        </MonthlySpendingSummary>
       </header>
 
       {pending && (
