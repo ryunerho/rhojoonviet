@@ -1,4 +1,4 @@
-# 작업 목록 보관본 (Task 1~115)
+# 작업 목록 보관본 (Task 1~116)
 
 `docs/TASKS.md`에서 옮긴 완료 기록이다. 내용은 고치지 않는다. 새 항목은 `docs/TASKS.md`에만 추가한다.
 
@@ -1818,3 +1818,19 @@
   - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 133, PWA 문법, 프로덕션 빌드 26/26, 인증 설정, Origin 49, intake 15, route 50). 로그 `.scratch/verify-task115.log`.
   - 문서 구조 확인: `find docs -maxdepth 1 -type f | sort`.
 - 실행하지 못한 항목: devDependencies 전체 기준 `npm audit`에 `cross-spawn 7.0.0 - 7.0.6`(critical, `GHSA-ghv9-86vm-4v8m`, Windows 배치 실행 관련) 1건이 남아 있으나 운영 의존성(`--omit=dev`)과 무관하고 이번 승인 범위 밖이라 건드리지 않았다. DB 변경 없음(`supabase-access-smoke-test` 생략). 커밋·push·CI 재확인·Vercel 배포는 사용자 승인 전.
+
+### Task 116: 개발 의존성 `cross-spawn` 취약점 업데이트 (2026-12-02)
+
+- 배경: Task 115 진행 중 확인된 devDependencies 취약점 1건(`cross-spawn 7.0.0 - 7.0.6`, critical, `GHSA-ghv9-86vm-4v8m`)을 사용자 요청·승인으로 즉시 해결한다. 함께 Task 113·114 실기기 테스트 통과 결과를 기록한다.
+- 범위: `package-lock.json`, `docs/TASKS.md`. (`package.json` 변경 없음)
+- 완료 기준:
+  - `npm audit fix`로 `cross-spawn`을 취약 범위 밖(`7.1.2`)으로 갱신한다.
+  - `npm audit` 및 `npm audit --omit=dev` 모두 0건, `npm run verify:isolated` 통과.
+- 결과:
+  - `package-lock.json`: `node_modules/cross-spawn` `7.0.6` → `7.1.2` (`dev: true`, `package.json` 변경 없음).
+  - `docs/TASKS.md`: Task 113·114 항목에 2026-12-02 사용자 실기기 QA 통과 기록 추가.
+- 검증:
+  - `npm audit --omit=dev`: `found 0 vulnerabilities` (exit 0).
+  - `npm audit`: `found 0 vulnerabilities` (exit 0).
+  - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 133, PWA 문법, 프로덕션 빌드 26/26, 인증 설정, Origin 49, intake 15, route 50). 로그 `.scratch/verify-task116.log`.
+- 실행하지 못한 항목: DB 변경 없음(`supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포 확인은 사용자 승인 전.

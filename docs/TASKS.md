@@ -2,26 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~115는 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~116은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 116: 개발 의존성 `cross-spawn` 취약점 업데이트 (2026-12-02)
-
-- 배경: Task 115 진행 중 확인된 devDependencies 취약점 1건(`cross-spawn 7.0.0 - 7.0.6`, critical, `GHSA-ghv9-86vm-4v8m`)을 사용자 요청·승인으로 즉시 해결한다. 함께 Task 113·114 실기기 테스트 통과 결과를 기록한다.
-- 범위: `package-lock.json`, `docs/TASKS.md`. (`package.json` 변경 없음)
-- 완료 기준:
-  - `npm audit fix`로 `cross-spawn`을 취약 범위 밖(`7.1.2`)으로 갱신한다.
-  - `npm audit` 및 `npm audit --omit=dev` 모두 0건, `npm run verify:isolated` 통과.
-- 결과:
-  - `package-lock.json`: `node_modules/cross-spawn` `7.0.6` → `7.1.2` (`dev: true`, `package.json` 변경 없음).
-  - `docs/TASKS.md`: Task 113·114 항목에 2026-12-02 사용자 실기기 QA 통과 기록 추가.
-- 검증:
-  - `npm audit --omit=dev`: `found 0 vulnerabilities` (exit 0).
-  - `npm audit`: `found 0 vulnerabilities` (exit 0).
-  - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 133, PWA 문법, 프로덕션 빌드 26/26, 인증 설정, Origin 49, intake 15, route 50). 로그 `.scratch/verify-task116.log`.
-- 실행하지 못한 항목: DB 변경 없음(`supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포 확인은 사용자 승인 전.
 
 ### Task 117: 시맨틱 디자인 토큰·명암비·시스템 외관·공통 컨트롤 기반 구축 (2026-12-02)
 
@@ -207,3 +191,14 @@
 - `IS_WEBPACK_TEST=1 npm run verify:isolated` 통과(exit 0). ESLint, 도메인 171건, PWA 문법, Webpack 빌드, TypeScript, 인증 설정과 경로 50건을 확인했다. 기본 `npm run verify:isolated`는 Google Fonts 다운로드 실패 후 재시도에서 Turbopack 내부 포트 바인딩 제한으로 중단됐다.
 - Chrome 헤드리스에서 합성 거래와 긴 메모로 두 탭의 320·375·390·430px 화면을 검사했다. 총 32개 행에서 금액 겹침·잘림 없이 오른쪽 정렬을 확인했다. Chrome 종료 시간 초과 전에 출력된 검사 결과를 별도로 검증했다.
 - iPhone Safari·설치형 PWA·VoiceOver 실기기 검증, 커밋·배포는 하지 않았다. 의존성·DB 변경은 없다.
+
+### Task 126: 달력 날짜 행 강조와 분석 일평균 금액 배치 (2026-12-19)
+
+- 미리보기 피드백을 반영해 오늘은 해당 날짜 칸의 숫자 행만 강조하고, 소비 입력은 기존 더블탭·길게 누르기·더블클릭으로 유지한다. 분석은 총 소비 라벨 오른쪽과 통화 토글 위에 주거비 제외 일평균 금액만 표시한다.
+- 완료 기준은 소비 입력 버튼과 평균 설명 문구 제거, 확대 시 상세 합계 줄바꿈 유지, 설정 관련 수정 원복이다. 달력 요일·날짜 크기는 12px·13px, 금액은 기존 10px와 표기를 유지한다. 개별 거래 행, 계산·전기 탭, 공통 디자인과 금액 계산 방식은 변경하지 않는다.
+- 오늘 날짜의 숫자 행은 상단 헤더와 같은 녹색 배경과 흰색 글자를 사용한다. 달력과 분석에서 좁은 화면의 상세 합계는 다음 줄로 이동한다. 분석의 총 소비 행 오른쪽에 보조 글씨로 평균 금액을 표시하고 그 아래에 통화 토글을 오른쪽 정렬했다. 월 총액의 보조 통화는 유지했다. Task 116은 보관본으로 옮겼다.
+- 설정 화면, 설정 바로가기용 앱 셸과 계산·전기 탭 제목, 관련 테스트가 작업 전 버전과 일치함을 확인했다.
+- `IS_WEBPACK_TEST=1 npm run verify:isolated` 통과(exit 0). ESLint, 도메인 171건, PWA 문법, Webpack 빌드, TypeScript, 인증 설정, Origin 49건, 단축어 접수 15건, 경로 50건을 확인했다.
+- Chrome 헤드리스에서 합성 거래로 화면 너비 320·375·390·430px와 루트 글자 크기 100·125·150·200%를 조합한 16건을 확인했다. 날짜 행과 상세 합계가 화면 안에 들어오고 평균 금액은 총 소비와 같은 줄에서 통화 토글 위에 오른쪽 정렬됐다. 달력의 긴 소비 금액은 기존 말줄임 처리를 유지한다.
+- iPhone Safari·설치형 PWA·VoiceOver 실기기 검증, 커밋·배포는 진행하지 않았다. 의존성과 DB 변경은 없다.
+- 최종 색상 변경 후 미리보기와 분리한 프로젝트 내부 사본에서 같은 격리 검증을 다시 통과했다. 미리보기의 헤더와 오늘 날짜가 동일한 색상 변수 두 개를 사용하며, 라이트·다크 모드 기본 명암비는 모두 5.04:1이다.
