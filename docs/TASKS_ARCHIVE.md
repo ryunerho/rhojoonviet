@@ -1,4 +1,4 @@
-# 작업 목록 보관본 (Task 1~117)
+# 작업 목록 보관본 (Task 1~118)
 
 `docs/TASKS.md`에서 옮긴 완료 기록이다. 내용은 고치지 않는다. 새 항목은 `docs/TASKS.md`에만 추가한다.
 
@@ -1854,3 +1854,25 @@
   - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
   - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 136건 [신규 3건 포함], PWA 문법, 프로덕션 빌드, 인증 설정, Origin 49, 단축어 intake 15, route 50).
 - 실행하지 못한 항목: iPhone Safari·설치형 PWA·VoiceOver·실제 OS 다크/고대비/투명도 줄이기 실기기 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포는 사용자 승인 전.
+
+### Task 118: 바텀 시트 스와이프 닫기 및 소비 입력·수정 시트 일관화 (2026-12-02)
+
+- 배경: Apple HIG UI/UX 개선 티켓 02(`.scratch/apple-hig-ui-polish/issues/02-bottom-sheet-gestures-and-form-consistency.md`). 모든 바텀 시트에 그랩바·수직 스와이프 닫기·배경 탭 닫기와 미저장 변경(`draft`) 보호를 도입하고, 거래 기록 입력·수정 시트의 필드 순서·라벨·2버튼 바 순서·카테고리 칩 반응형 배치·다크/고대비 시맨틱 토큰을 일관화한다.
+- 범위: `lib/ui/bottom-sheet-swipe.ts`, `lib/transactions/sheet-draft.ts`, `components/ui/bottom-sheet.tsx`, `components/ui/category-chips.tsx`, `components/ui/memo-field.tsx`, `components/calendar/calendar-quick-add-sheet.tsx`, `components/transactions/transaction-edit-sheet.tsx`, `components/database/bank-memo-rules-section.tsx`(인라인 규칙 수정 2버튼 바 순서 통일), `scripts/domain-tests/10-bottom-sheet-form-consistency.cjs`, `scripts/domain-smoke-test.cjs`, `scripts/domain-tests/06-memo-rules-settings.cjs`(시맨틱 토큰·새 마크업 단언 정합화), `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`.
+- 완료 기준:
+  - 모든 바텀 시트 상단에 그랩바가 표시되며, 헤더·그랩바 영역 아래 스와이프 또는 배경 오버레이 탭으로 닫힌다.
+  - 바텀 시트 수직 스와이프 판정 순수 함수(`lib/ui/bottom-sheet-swipe.ts`)와 입력·수정 시트 `draft` 판정 순수 함수(`lib/transactions/sheet-draft.ts`)의 경계값 단위 테스트가 통과한다.
+  - 소비 입력·수정 시트 모두 미저장 변경이 있을 때 닫기(버튼·스와이프·배경 탭·Escape) 시 버리기 확인창(`ConfirmDialog`)을 표시한다.
+  - 소비 입력·수정 시트의 필드 순서가 `사용금액 → 카테고리 → 소비일자 → 메모`로, 금액 라벨과 2버튼 바 순서(`[보조/취소(좌) | 주 실행/저장(우)]`)가 일관되게 정렬된다(파괴적 확인창은 `[취소(좌, 기본 포커스) | 삭제(우)]` 유지).
+  - `CategoryChips`가 고정 6열을 벗어나 좁은 폭·텍스트 확대(200%)에서도 잘리지 않는 반응형 배치로 표시된다.
+  - 바텀 시트·입력/수정 시트 내부 컨트롤에 `focus-visible` 링과 다크/고대비 시맨틱 토큰이 적용되며 `npm run verify:isolated`가 통과한다.
+- 결과:
+  - 스와이프·`draft` 순수 판정 모듈(`lib/ui/bottom-sheet-swipe.ts`, `lib/transactions/sheet-draft.ts`): 수직 드래그 이동량(`measureSheetSwipeDrag`), 거리(96px)·속도(최소 32px, 0.45px/ms)·가로 스크롤·내부 스크롤·`busy`·`draft` 분기(`resolveSheetSwipeDismiss`), 거래 기록 입력·수정 시트 초기값 대비 미저장 변경 판정(`hasQuickAddDraft`, `hasTransactionEditDraft`)을 순수 함수로 분리.
+  - 공통 시트·칩·메모 필드(`components/ui/bottom-sheet.tsx`, `components/ui/category-chips.tsx`, `components/ui/memo-field.tsx`): 모든 바텀 시트에 상단 그랩바(`data-sheet-grabber`)·그랩바/헤더 수직 스와이프 닫기(`data-sheet-drag-handle`)·배경 오버레이 탭 닫기를 도입. `CategoryChips`를 고정 6열(`grid-cols-6`)에서 `rem` 기반 반응형 자동 배치(`grid-cols-[repeat(auto-fit,minmax(3rem,1fr))]`, `min-h-11`)로 전환. 세 컴포넌트 모두 `focus-visible` 링과 다크/고대비 시맨틱 토큰으로 전환.
+  - 시트 일관화(`components/calendar/calendar-quick-add-sheet.tsx`, `components/transactions/transaction-edit-sheet.tsx`, `components/forms/use-spending-form.ts`, `components/database/bank-memo-rules-section.tsx`): 소비 입력·수정 시트 모두 닫기 버튼·스와이프·배경 탭·Escape 시 미저장 변경이 있으면 버리기 확인창(`ConfirmDialog`)으로 보호. 두 시트의 필드 순서를 `사용금액 → 카테고리 → 소비일자 → 메모`로, 금액 라벨(`사용금액`, 통화 코드 / `KRW`)과 하단 2버튼 바(`[취소·알림 무시·항목 삭제(좌) | 저장·수정 저장(우)]`) 및 알림 규칙 인라인 수정 2버튼 바(`[취소(좌) | 수정 저장(우)]`)를 통일하고 시맨틱 다크/고대비 토큰·`focus-visible` 링·`tabular-nums`를 적용.
+  - 테스트(`scripts/domain-tests/10-bottom-sheet-form-consistency.cjs`, `scripts/domain-smoke-test.cjs`, `scripts/domain-tests/06-memo-rules-settings.cjs`): TDD(Red → Green) 수직 슬라이스 4건(스와이프 경계값, `draft` 판정, 공통 시트·칩·메모 렌더 계약, 소비 입력·수정·알림 규칙 시트 일관성 계약) 추가. 구 `06-memo-rules-settings.cjs`의 `BottomSheet` 하드코딩 클래스 문자열 단언 3곳을 시맨틱 토큰에 맞게 정합화.
+  - 문서 정리: `Task 108`을 `docs/TASKS_ARCHIVE.md`로 이동(`docs/TASKS.md` 10개 항목 유지).
+- 검증:
+  - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
+  - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 140건 [신규 4건 포함], PWA 문법, 프로덕션 빌드, 인증 설정, Origin 49, 단축어 intake 15, route 50).
+- 실행하지 못한 항목: iPhone Safari·설치형 PWA·VoiceOver·200% 글꼴 확대 및 실기기 OS 다크/고대비 스와이프 체감 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포는 사용자 승인 전.

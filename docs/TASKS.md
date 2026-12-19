@@ -2,32 +2,10 @@
 
 이 문서는 운영 중인 앱의 현재 작업 단위를 관리한다. 한 번에 하나의 task만 구현하고 완료 기준을 검증한 뒤 다음 task로 이동한다.
 
-- Task 1~117은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
+- Task 1~118은 `docs/TASKS_ARCHIVE.md`로 옮겼다. 필요한 Task만 `grep -n '^### Task' docs/TASKS_ARCHIVE.md`로 찾아 범위를 읽는다.
 - 이 파일에는 최근 Task를 대략 10개만 둔다. 넘으면 오래된 것부터 보관본 끝으로 옮긴다.
 
 ## Source에서 개발·운영 관리
-
-### Task 118: 바텀 시트 스와이프 닫기 및 소비 입력·수정 시트 일관화 (2026-12-02)
-
-- 배경: Apple HIG UI/UX 개선 티켓 02(`.scratch/apple-hig-ui-polish/issues/02-bottom-sheet-gestures-and-form-consistency.md`). 모든 바텀 시트에 그랩바·수직 스와이프 닫기·배경 탭 닫기와 미저장 변경(`draft`) 보호를 도입하고, 거래 기록 입력·수정 시트의 필드 순서·라벨·2버튼 바 순서·카테고리 칩 반응형 배치·다크/고대비 시맨틱 토큰을 일관화한다.
-- 범위: `lib/ui/bottom-sheet-swipe.ts`, `lib/transactions/sheet-draft.ts`, `components/ui/bottom-sheet.tsx`, `components/ui/category-chips.tsx`, `components/ui/memo-field.tsx`, `components/calendar/calendar-quick-add-sheet.tsx`, `components/transactions/transaction-edit-sheet.tsx`, `components/database/bank-memo-rules-section.tsx`(인라인 규칙 수정 2버튼 바 순서 통일), `scripts/domain-tests/10-bottom-sheet-form-consistency.cjs`, `scripts/domain-smoke-test.cjs`, `scripts/domain-tests/06-memo-rules-settings.cjs`(시맨틱 토큰·새 마크업 단언 정합화), `docs/TASKS.md`, `docs/TASKS_ARCHIVE.md`.
-- 완료 기준:
-  - 모든 바텀 시트 상단에 그랩바가 표시되며, 헤더·그랩바 영역 아래 스와이프 또는 배경 오버레이 탭으로 닫힌다.
-  - 바텀 시트 수직 스와이프 판정 순수 함수(`lib/ui/bottom-sheet-swipe.ts`)와 입력·수정 시트 `draft` 판정 순수 함수(`lib/transactions/sheet-draft.ts`)의 경계값 단위 테스트가 통과한다.
-  - 소비 입력·수정 시트 모두 미저장 변경이 있을 때 닫기(버튼·스와이프·배경 탭·Escape) 시 버리기 확인창(`ConfirmDialog`)을 표시한다.
-  - 소비 입력·수정 시트의 필드 순서가 `사용금액 → 카테고리 → 소비일자 → 메모`로, 금액 라벨과 2버튼 바 순서(`[보조/취소(좌) | 주 실행/저장(우)]`)가 일관되게 정렬된다(파괴적 확인창은 `[취소(좌, 기본 포커스) | 삭제(우)]` 유지).
-  - `CategoryChips`가 고정 6열을 벗어나 좁은 폭·텍스트 확대(200%)에서도 잘리지 않는 반응형 배치로 표시된다.
-  - 바텀 시트·입력/수정 시트 내부 컨트롤에 `focus-visible` 링과 다크/고대비 시맨틱 토큰이 적용되며 `npm run verify:isolated`가 통과한다.
-- 결과:
-  - 스와이프·`draft` 순수 판정 모듈(`lib/ui/bottom-sheet-swipe.ts`, `lib/transactions/sheet-draft.ts`): 수직 드래그 이동량(`measureSheetSwipeDrag`), 거리(96px)·속도(최소 32px, 0.45px/ms)·가로 스크롤·내부 스크롤·`busy`·`draft` 분기(`resolveSheetSwipeDismiss`), 거래 기록 입력·수정 시트 초기값 대비 미저장 변경 판정(`hasQuickAddDraft`, `hasTransactionEditDraft`)을 순수 함수로 분리.
-  - 공통 시트·칩·메모 필드(`components/ui/bottom-sheet.tsx`, `components/ui/category-chips.tsx`, `components/ui/memo-field.tsx`): 모든 바텀 시트에 상단 그랩바(`data-sheet-grabber`)·그랩바/헤더 수직 스와이프 닫기(`data-sheet-drag-handle`)·배경 오버레이 탭 닫기를 도입. `CategoryChips`를 고정 6열(`grid-cols-6`)에서 `rem` 기반 반응형 자동 배치(`grid-cols-[repeat(auto-fit,minmax(3rem,1fr))]`, `min-h-11`)로 전환. 세 컴포넌트 모두 `focus-visible` 링과 다크/고대비 시맨틱 토큰으로 전환.
-  - 시트 일관화(`components/calendar/calendar-quick-add-sheet.tsx`, `components/transactions/transaction-edit-sheet.tsx`, `components/forms/use-spending-form.ts`, `components/database/bank-memo-rules-section.tsx`): 소비 입력·수정 시트 모두 닫기 버튼·스와이프·배경 탭·Escape 시 미저장 변경이 있으면 버리기 확인창(`ConfirmDialog`)으로 보호. 두 시트의 필드 순서를 `사용금액 → 카테고리 → 소비일자 → 메모`로, 금액 라벨(`사용금액`, 통화 코드 / `KRW`)과 하단 2버튼 바(`[취소·알림 무시·항목 삭제(좌) | 저장·수정 저장(우)]`) 및 알림 규칙 인라인 수정 2버튼 바(`[취소(좌) | 수정 저장(우)]`)를 통일하고 시맨틱 다크/고대비 토큰·`focus-visible` 링·`tabular-nums`를 적용.
-  - 테스트(`scripts/domain-tests/10-bottom-sheet-form-consistency.cjs`, `scripts/domain-smoke-test.cjs`, `scripts/domain-tests/06-memo-rules-settings.cjs`): TDD(Red → Green) 수직 슬라이스 4건(스와이프 경계값, `draft` 판정, 공통 시트·칩·메모 렌더 계약, 소비 입력·수정·알림 규칙 시트 일관성 계약) 추가. 구 `06-memo-rules-settings.cjs`의 `BottomSheet` 하드코딩 클래스 문자열 단언 3곳을 시맨틱 토큰에 맞게 정합화.
-  - 문서 정리: `Task 108`을 `docs/TASKS_ARCHIVE.md`로 이동(`docs/TASKS.md` 10개 항목 유지).
-- 검증:
-  - `npx tsc --noEmit --incremental false`: 통과 (exit 0).
-  - `npm run verify:isolated`: 통과 (exit 0: lint 0 경고, 도메인 140건 [신규 4건 포함], PWA 문법, 프로덕션 빌드, 인증 설정, Origin 49, 단축어 intake 15, route 50).
-- 실행하지 못한 항목: iPhone Safari·설치형 PWA·VoiceOver·200% 글꼴 확대 및 실기기 OS 다크/고대비 스와이프 체감 검증 없음. 의존성·DB 변경 없음(`npm audit`, `supabase-access-smoke-test` 생략). 커밋·push·CI·Vercel 배포는 사용자 승인 전.
 
 ### Task 119: 비차단 완료 배너 전환 및 브라우저 기본 확인창 통합 (2026-12-03)
 
@@ -191,3 +169,15 @@
 - 공통 월 선택기에 연월을 가운데 표시하고 키보드로 편집할 때는 기본 월 입력을 보여 준다. 합성 거래와 프로덕션 빌드 CSS를 사용해 Chrome 헤드리스에서 두 탭의 320·375·390·430px 너비와 100·125·150·200% 글자 크기를 조합한 32건을 검사했다. 연월 중앙 오차는 0.01px 미만이었고 일평균과 토글의 오른쪽 정렬 및 화면 넘침 검사도 통과했다.
 - Task 117을 보관본으로 옮겼다. 의존성과 DB 변경은 없다. iPhone Safari·설치형 PWA·VoiceOver 실기기 확인, 커밋·배포는 진행하지 않았다.
 - `IS_WEBPACK_TEST=1 npm run verify:isolated` 최종 통과(exit 0). ESLint, 도메인 172건, PWA 문법, Webpack 빌드, TypeScript, 인증 설정, API 경로 50건을 확인했다. 첫 실행에서는 기존 화면 파일에서 보조 글자색을 찾던 검사를 공통 컴포넌트에 맞게 수정했고, 이후 샌드박스의 로컬 포트 3211 차단으로 중단된 인증 검사는 포트 사용이 가능한 환경에서 전체 검증을 다시 실행해 통과했다.
+
+### Task 128: GitHub Quality 운영 의존성 보안 검사 복구 (2026-12-19)
+
+- 범위는 ExcelJS와 sharp의 하위 의존성에 발생한 보안 경고 해소다. 기존 Quality 검사 기준과 Excel 파일 형식을 유지한다.
+- 완료 기준은 깨끗한 설치 후 `npm audit --omit=dev` 경고 0건, Excel 내보내기와 재업로드 검증, `npm run verify:isolated` 통과다.
+- ExcelJS 4.4.0을 유지하고 하위 패키지 glob을 14.0.6, unzipper를 0.12.5로 고정했다. sharp의 semver를 7.8.6으로 올리고 개발용 semver도 같은 계열의 패치 버전으로 갱신했다. Task 118은 보관본으로 옮겼다.
+- 변경 전 `npm audit --omit=dev`에서 8건(높음 2, 중간 6)을 재현했다. 프로젝트 내부 별도 사본에서 `npm ci`와 운영 의존성 검사 0건을 확인했다. 작업 폴더의 `npm audit --omit=dev`와 `npm audit`도 각각 0건이다. GitHub Quality 설정은 유지했다.
+- 기존 버전에서 생성한 VND·USD·KRW 통합 문서를 새 버전으로 읽고 다시 내보냈다. 기존 버전과 새 버전 모두 통화별 합성 거래 2건의 금액·환율·메모 등 10개 열이 일치했다.
+- 첫 격리 빌드는 unzipper의 선택 기능에서 사용하는 `@aws-sdk/client-s3`를 Turbopack이 찾지 못해 실패했다. Next.js의 `serverExternalPackages`에 unzipper만 지정해 Node.js가 서버에서 직접 로드하도록 했다.
+- 설정 변경 후 별도 사본에서 `npm run verify:isolated` 통과(exit 0). ESLint, 도메인 172건, PWA 문법, Turbopack 빌드, TypeScript, 인증 설정, Origin 49건, 단축어 접수 15건, API 경로 50건을 확인했다. Excel 내보내기·미리보기·반영 경로 3개의 빌드 파일 목록에 unzipper가 포함됐다.
+- 추가 HTTP 검증에서는 격리 빌드의 빈 DB 주소 때문에 다운로드가 503으로 차단됐다. 운영 키 없이 로컬 모의 서버 주소만 지정해 다시 빌드한 뒤 다운로드 200과 합성 거래 10개 열 일치, 동일 파일 업로드 미리보기 200(유효 1건, 오류 0건), 손상 파일 반영 차단을 확인했다.
+- 운영 DB 반영, 커밋·push·GitHub Actions 실행·배포는 진행하지 않았다.
