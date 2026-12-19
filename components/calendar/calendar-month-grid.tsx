@@ -62,7 +62,7 @@ export function CalendarMonthGrid({
         touchAction: "manipulation",
       }}
     >
-      <div className="grid grid-cols-7 border-b border-[var(--border)] bg-[var(--surface-subtle)] text-center text-[11px] font-semibold text-[var(--text-muted)]">
+      <div className="grid grid-cols-7 border-b border-[var(--border)] bg-[var(--surface-subtle)] text-center text-xs font-semibold text-[var(--text-muted)]">
         {weekdays.map((day) => (
           <div
             key={day}
@@ -98,6 +98,7 @@ export function CalendarMonthGrid({
               key={day.date}
               type="button"
               aria-pressed={isSelected}
+              aria-current={day.isToday ? "date" : undefined}
               onPointerDown={(event) => {
                 if (event.pointerType !== "mouse") {
                   clearTextSelection();
@@ -156,7 +157,7 @@ export function CalendarMonthGrid({
               onDragStart={(event) => event.preventDefault()}
               className={[
                 "flex min-h-16 select-none flex-col items-start border-b border-r border-[var(--border)] px-0.5 py-1 text-left transition focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--focus-ring)]",
-                getDayCellBackgroundClass(day.isCurrentMonth, isWeekendColumn, day.isToday),
+                getDayCellBackgroundClass(day.isCurrentMonth, isWeekendColumn),
                 isSelected ? "ring-2 ring-inset ring-[var(--accent-strong)]" : "",
               ].join(" ")}
               aria-label={`${day.date}${day.isToday ? ", 오늘" : ""}${hasTransactions ? `, ${formatFullAmount(dailyTotal, currency)}${toneLabel ? `, ${toneLabel}` : ""}` : ", 거래 기록 없음"}. 날짜 선택`}
@@ -169,20 +170,15 @@ export function CalendarMonthGrid({
             >
               <span
                 className={[
-                  "inline-flex h-6 max-w-full items-center gap-0.5 whitespace-nowrap rounded-md px-0.5 text-xs font-semibold leading-none tabular-nums",
+                  "my-0.5 flex h-5 w-full items-center justify-center text-[0.8125rem] leading-none tabular-nums",
                   day.isToday
-                    ? "text-[var(--warning-fg)]"
+                    ? "bg-[var(--accent)] font-bold text-[var(--accent-fg)]"
                     : day.isCurrentMonth
-                      ? "text-[var(--foreground)]"
-                      : "text-[var(--text-muted)] opacity-75",
+                      ? "font-semibold text-[var(--foreground)]"
+                      : "font-semibold text-[var(--text-muted)] opacity-75",
                 ].join(" ")}
               >
-                <span>{day.dayNumber}</span>
-                {day.isToday && (
-                  <span className="inline-flex shrink-0 rounded bg-[var(--warning-fg)] px-1 py-0.5 text-[11px] font-semibold leading-none text-[var(--warning-bg)]">
-                    오늘
-                  </span>
-                )}
+                {day.dayNumber}
               </span>
               {hasTransactions && (
                 <div className="mt-1 w-full min-w-0">
@@ -207,11 +203,7 @@ export function CalendarMonthGrid({
   );
 }
 
-function getDayCellBackgroundClass(isCurrentMonth: boolean, isWeekendColumn: boolean, isToday: boolean) {
-  if (isToday) {
-    return "bg-[var(--warning-bg)] text-[var(--warning-fg)]";
-  }
-
+function getDayCellBackgroundClass(isCurrentMonth: boolean, isWeekendColumn: boolean) {
   if (!isCurrentMonth) {
     return "bg-[var(--surface-subtle)] text-[var(--text-muted)]";
   }

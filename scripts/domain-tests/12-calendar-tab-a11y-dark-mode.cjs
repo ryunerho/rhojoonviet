@@ -100,9 +100,10 @@ test("CalendarMonthGrid: aria-pressed·단일 탭/소비 수준 aria-label·이�
   const { CalendarMonthGrid } = requireProject("components/calendar/calendar-month-grid.tsx");
   const { light, dark } = readLightAndDarkTokens();
 
-  // 라이트·다크 모드에서 소비 수준 시맨틱 토큰 4.5:1+ 명암비 보장
+  // 라이트·다크 모드에서 오늘 날짜와 소비 수준의 명암비를 확인한다.
   for (const [modeName, tokens] of [["light", light], ["dark", dark]]) {
     for (const [bg, fg] of [
+      ["--accent", "--accent-fg"],
       ["--success-bg", "--success-fg"],
       ["--warning-bg", "--warning-fg"],
       ["--danger-bg", "--danger-fg"],
@@ -201,10 +202,19 @@ test("CalendarMonthGrid: aria-pressed·단일 탭/소비 수준 aria-label·이�
     assert.doesNotMatch(badgeHtml, /[↓•↑]/, "달력 셀 금액 잘림 방지를 위해 ↓/•/↑ 기호를 표시하지 않아야 합니다");
   }
 
-  // 오늘 배지 11px 이상
-  const todayBadgeMatch = html.match(/<span[^>]*>오늘<\/span>/);
-  assert.ok(todayBadgeMatch, "오늘 배지가 렌더링되어야 합니다");
-  assert.match(todayBadgeMatch[0], /(?:^|[\s"])(text-\[11px\]|text-xs)(?=[\s"])/);
+  // 오늘은 숫자 행만 강조하고, 선택한 날짜와 구분한다.
+  const today = byDate["2026-11-01"];
+  assert.equal(today.props["aria-current"], "date");
+  assert.match(today.props["aria-label"], /오늘/);
+  assert.equal(byDate["2026-11-02"].props["aria-current"], undefined);
+  const todayNumber = today.props.children[0];
+  assert.equal(todayNumber.props.children, 1);
+  assert.match(todayNumber.props.className, /text-\[0\.8125rem\]/);
+  assert.match(todayNumber.props.className, /\bw-full\b/);
+  assert.match(todayNumber.props.className, /bg-\[var\(--accent\)\]/);
+  assert.match(todayNumber.props.className, /text-\[var\(--accent-fg\)\]/);
+  assert.doesNotMatch(todayNumber.props.className, /rounded-full/);
+  assert.match(tree.props.children[0].props.className, /\btext-xs\b/);
 
   // 4. 기존 더블탭·더블클릭·롱프레스(D-004) 제스처 유지 확인
   const cell = byDate["2026-11-03"];
@@ -252,7 +262,7 @@ test("CalendarDayDetail: tabular-nums·시맨틱 다크 토큰·focus-visible �
   assert.doesNotMatch(filledHtml, FORBIDDEN_HARDCODES, "CalendarDayDetail(내역 있음)에 하드코딩 라이트 색상이 없어야 합니다");
   assert.doesNotMatch(filledHtml, FORBIDDEN_TINY_TEXT);
   assert.match(filledHtml, /bg-\[var\(--surface\)\]/);
-  assert.doesNotMatch(filledHtml, /\+\s*소비 입력/);
+  assert.doesNotMatch(filledHtml, /소비 입력/);
 
   const filledTree = CalendarDayDetail(baseProps);
   const dayTotalEl = findElements(filledTree, (n) => n.props && n.props["data-selected-day-total"])[0];
@@ -293,13 +303,13 @@ test("CalendarDayDetail: tabular-nums·시맨틱 다크 토큰·focus-visible �
   };
   const emptyHtml = renderToStaticMarkup(React.createElement(CalendarDayDetail, emptyProps));
   assert.doesNotMatch(emptyHtml, FORBIDDEN_HARDCODES, "CalendarDayDetail(빈 상태)에 하드코딩 라이트 색상이 없어야 합니다");
-  assert.doesNotMatch(emptyHtml, /\+\s*소비 입력/);
+  assert.doesNotMatch(emptyHtml, /소비 입력/);
 
   // 3. 선택 날짜가 없을 때도 '+ 소비 입력' 버튼이 나오지 않는다
   const noDateTree = CalendarDayDetail({ ...emptyProps, selectedDate: null });
   const noDateAddButtons = findElements(
     noDateTree,
-    (n) => n.type === "button" && renderToStaticMarkup(n).includes("+ 소비 입력"),
+    (n) => n.type === "button" && renderToStaticMarkup(n).includes("소비 입력"),
   );
   assert.equal(noDateAddButtons.length, 0);
 });
@@ -384,7 +394,7 @@ test("CalendarBankNotificationList: 분류 대기 금액 tabular-nums·시맨틱
   }
 });
 
-test("CalendarView: 월 헤더 연·월 중복 제거·사용자 친화 문구·tabular-nums·'+ 소비 입력' 시트 오픈·시맨틱 토큰을 충족한다", () => {
+test("CalendarView: 월 헤더 연·월 중복 제거·사용자 친화 문구·tabular-nums·제스처로 소비 입력 시트 오픈·시맨틱 토큰을 충족한다", () => {
   const { CalendarMonthGrid } = requireProject("components/calendar/calendar-month-grid.tsx");
   const { CalendarDayDetail } = requireProject("components/calendar/calendar-day-detail.tsx");
   const { CalendarBankNotificationList } = requireProject("components/calendar/calendar-bank-notification-list.tsx");

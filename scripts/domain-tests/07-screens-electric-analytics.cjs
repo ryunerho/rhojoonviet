@@ -78,7 +78,7 @@ test("Task 70: analytics compares with the same period last month and shows a da
   const view = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
   assert.match(view, /const elapsedDays = getAnalyticsElapsedDays\(month, getTodayDateValue\(\)\);/);
   assert.doesNotMatch(view, /previousQuery|getChangePercent/, "Task 73 removed the last-month comparison and its extra request");
-  assert.match(view, /\{hasDisplayData && averageLine && \(/, "Task 72 replaced the labeled line with the compact average line");
+  assert.match(view, /\{hasDisplayData && averageLine && \(/);
   assert.match(view, /\{formatDateLabel\(transaction\.spentDate\)\}/);
   assert.match(view, /window\.setTimeout\(\(\) => setEditMessage\(""\), EDIT_MESSAGE_CLEAR_MS\)/);
   assert.match(view, /<PieChart summaries=\{summaries\} \/>/, "chart is unchanged");
@@ -110,7 +110,7 @@ test("Task 72: day totals and analytics averages show both currencies, and delet
   assert.match(analytics, /const secondaryCurrency = currency === "KRW" \? \(selectedCurrency === "KRW" \? null : selectedCurrency\) : "KRW";/);
   assert.match(analytics, /getDailyAverage\(sumTransactions\(averageTransactions, secondaryCurrency, ratesToKrw\), elapsedDays, secondaryCurrency\)/);
   assert.match(analytics, /\{hasDisplayData && averageLine && \(/);
-  assert.doesNotMatch(analytics, /일평균 \$\{/);
+  assert.doesNotMatch(analytics, /일평균 · 주거비 제외/);
 
   const calendar = ["components/calendar/calendar-view.tsx", "components/calendar/calendar-bank-notification-list.tsx", "components/calendar/calendar-month-grid.tsx", "components/calendar/calendar-day-detail.tsx", "components/calendar/use-calendar-day-gestures.ts", "components/calendar/calendar-format.ts"].map((file) => fs.readFileSync(path.join(rootDir, file), "utf8")).join("\n");
   assert.match(calendar, /const secondaryCurrency = currency === "KRW" \? \(selectedCurrency === "KRW" \? null : selectedCurrency\) : "KRW";/);
@@ -191,11 +191,11 @@ test("Task 73: red delete icon, no delete warning copy, month and category total
 
   const calendar = fs.readFileSync(path.join(rootDir, "components/calendar/calendar-view.tsx"), "utf8");
   assert.match(calendar, /const monthSecondaryTotal = secondaryCurrency\s*\? sumTransactions\(transactions, secondaryCurrency, ratesToKrw\)\s*: null;/);
-  assert.match(calendar, /\{formatFullAmount\(monthTotal, currency\)\}\s*<\/p>\s*\{secondaryCurrency && monthSecondaryTotal !== null && \(\s*<p data-month-secondary-total className="mt-1 text-xs tabular-nums text-\[var\(--header-secondary\)\]">\s*\{formatFullAmount\(monthSecondaryTotal, secondaryCurrency\)\}/, "same style as the analytics average line, right under the month total");
+  assert.match(calendar, /\{formatFullAmount\(monthTotal, currency\)\}\s*<\/p>\s*\{secondaryCurrency && monthSecondaryTotal !== null && \(\s*<p data-month-secondary-total className="mt-1 text-xs tabular-nums text-\[var\(--header-secondary\)\]">\s*\{formatFullAmount\(monthSecondaryTotal, secondaryCurrency\)\}/, "secondary currency, right under the month total");
   const analytics = fs.readFileSync(path.join(rootDir, "components/analytics/analytics-view.tsx"), "utf8");
-  assert.match(analytics, /<p data-analytics-comparison className="mt-1 text-xs tabular-nums text-\[var\(--header-secondary\)\]">/, "month total second line copies this style");
+  assert.match(analytics, /data-month-secondary-total/);
   assert.match(analytics, /const selectedCategoryTotal = sumTransactions\(selectedTransactions, currency, ratesToKrw\);/);
-  assert.match(analytics, /<span data-category-detail-total className="ml-3 shrink-0 text-xs font-semibold tabular-nums text-\[var\(--text-secondary\)\]">\s*\{selectedTransactions\.length\}건 · \{formatFullAmount\(selectedCategoryTotal, currency\)\}\s*\{secondaryCurrency && selectedCategorySecondaryTotal !== null && ` \/ \$\{formatFullAmount\(selectedCategorySecondaryTotal, secondaryCurrency\)\}`\}/);
+  assert.match(analytics, /data-category-detail-total[^>]*wrap-anywhere/);
 
   const base = { loading: false, refreshing: false, hasData: true, supabaseConfigured: true, error: "", errorKind: null, retry: () => {} };
   const tx = (id, amountVnd, amountKrw) => ({ ...monthlyTransaction, id, category: "식비", amountVnd, amountKrw, inputCurrency: "VND", inputAmount: amountVnd });
@@ -215,6 +215,16 @@ test("Task 74: daily average leaves out housing, and the rate status label sits 
   assert.ok(line);
   assert.equal([line.props.children].flat().join(""), "100,000 VND / 5,200 KRW", "housing is excluded from both currencies");
   assert.match(view.text, /34,100,000 VND/, "month total still includes housing");
+  const secondaryTotal = view.nodes.find((node) => node.props?.["data-month-secondary-total"]);
+  assert.equal(secondaryTotal.props.children, "1,773,200 KRW", "보조 월 합계도 주거비를 포함해야 합니다");
+  assert.match(view.text, /총 소비 100,000 VND \/ 5,200 KRW 34,100,000 VND 1,773,200 KRW/);
+  assert.doesNotMatch(view.text, /일평균|주거비 제외/);
+  const header = view.nodes.find((node) => node.type === "header");
+  const [, labelRow, amountRow] = header.props.children;
+  assert.equal(labelRow.props.children[0].props.children, "총 소비");
+  assert.equal(labelRow.props.children[1], line);
+  assert.match(line.props.className, /text-right/);
+  assert.equal(amountRow.props.children[1].type, "CurrencyToggle");
   const onlyRent = renderAnalyticsForQuery({ ...base, transactions: [tx("rent", "주거", "31000000", "1612000")] });
   const rentLine = onlyRent.nodes.find((node) => node.props && node.props["data-analytics-comparison"]);
   assert.equal([rentLine.props.children].flat().join(""), "0 VND / 0 KRW");

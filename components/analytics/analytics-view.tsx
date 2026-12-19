@@ -109,6 +109,9 @@ export function AnalyticsView() {
   const dailyAverage = getDailyAverage(sumTransactions(averageTransactions, currency, ratesToKrw), elapsedDays, currency);
   // 표시 통화가 아닌 쪽(VND면 KRW, KRW면 설정 통화). 설정 통화가 KRW면 없음.
   const secondaryCurrency = currency === "KRW" ? (selectedCurrency === "KRW" ? null : selectedCurrency) : "KRW";
+  const secondaryTotal = secondaryCurrency
+    ? sumTransactions(transactions, secondaryCurrency, ratesToKrw)
+    : null;
   const secondaryAverage = secondaryCurrency
     ? getDailyAverage(sumTransactions(averageTransactions, secondaryCurrency, ratesToKrw), elapsedDays, secondaryCurrency)
     : null;
@@ -140,15 +143,22 @@ export function AnalyticsView() {
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-[var(--accent-fg)]">
         <MonthNav month={month} setMonth={setMonth} label="분석 조회 월" />
 
-        <div className="flex items-end justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-[var(--header-secondary)]">총 소비</p>
-            <p className="mt-1 break-words text-2xl font-semibold tabular-nums">
+        <div className="flex items-baseline justify-between gap-2 text-xs text-[var(--header-secondary)]">
+          <p className="shrink-0">총 소비</p>
+          {hasDisplayData && averageLine && (
+            <p data-analytics-comparison className="text-right tabular-nums wrap-anywhere">
+              {averageLine}
+            </p>
+          )}
+        </div>
+        <div className="mt-1 flex flex-wrap items-end justify-end gap-3">
+          <div className="min-w-0 flex-auto wrap-anywhere">
+            <p className="break-words text-2xl font-semibold tabular-nums">
               {hasDisplayData ? formatFullAmount(totalAmount, currency) : "—"}
             </p>
-            {hasDisplayData && averageLine && (
-              <p data-analytics-comparison className="mt-1 text-xs tabular-nums text-[var(--header-secondary)]">
-                {averageLine}
+            {hasDisplayData && secondaryCurrency && secondaryTotal !== null && (
+              <p data-month-secondary-total className="mt-1 text-xs tabular-nums text-[var(--header-secondary)]">
+                {formatFullAmount(secondaryTotal, secondaryCurrency)}
               </p>
             )}
           </div>
@@ -232,12 +242,12 @@ export function AnalyticsView() {
       </section>
 
       <section className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-3">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <p className="text-sm font-semibold text-[var(--foreground)]">
             {effectiveSelectedCategory ? `${effectiveSelectedCategory} 상세` : "카테고리 선택"}
           </p>
           {selectedTransactions.length > 0 && (
-            <span data-category-detail-total className="ml-3 shrink-0 text-xs font-semibold tabular-nums text-[var(--text-secondary)]">
+            <span data-category-detail-total className="text-balance text-xs font-semibold tabular-nums wrap-anywhere text-[var(--text-secondary)]">
               {selectedTransactions.length}건 · {formatFullAmount(selectedCategoryTotal, currency)}
               {secondaryCurrency && selectedCategorySecondaryTotal !== null && ` / ${formatFullAmount(selectedCategorySecondaryTotal, secondaryCurrency)}`}
             </span>

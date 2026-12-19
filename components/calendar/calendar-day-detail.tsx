@@ -32,14 +32,14 @@ export function CalendarDayDetail({
 }: CalendarDayDetailProps) {
   return (
     <section className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 text-[var(--foreground)]">
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className="text-sm font-semibold text-[var(--foreground)]">
           {selectedDate ? formatDateLabel(selectedDate) : "날짜 선택"}
         </p>
         {loading ? (
           <span className="text-xs text-[var(--text-muted)]">불러오는 중</span>
         ) : selectedTransactions.length > 0 && (
-          <span data-selected-day-total className="ml-3 shrink-0 text-xs font-semibold tabular-nums text-[var(--text-secondary)]">
+          <span data-selected-day-total className="text-balance text-xs font-semibold tabular-nums wrap-anywhere text-[var(--text-secondary)]">
             {selectedTransactions.length}건 · {formatFullAmount(selectedTotal, currency)}
             {secondaryCurrency && selectedSecondaryTotal !== null && ` / ${formatFullAmount(selectedSecondaryTotal, secondaryCurrency)}`}
           </span>

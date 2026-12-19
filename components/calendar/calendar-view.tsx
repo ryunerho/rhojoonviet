@@ -209,8 +209,8 @@ export function CalendarView() {
       <header className="rounded-md bg-[var(--accent)] px-4 pb-4 pt-3 text-[var(--accent-fg)]">
         <MonthNav month={month} setMonth={setMonth} label="달력 조회 월" onBeforeChange={() => setSelectedDate(null)} />
 
-        <div className="flex items-end justify-between gap-3">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0 flex-auto wrap-anywhere">
             <p className="text-xs text-[var(--header-secondary)]">월 총 소비</p>
             <p className="mt-1 break-words text-2xl font-semibold tabular-nums">
               {formatFullAmount(monthTotal, currency)}
